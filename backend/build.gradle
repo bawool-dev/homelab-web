@@ -37,3 +37,12 @@ dependencies {
 tasks.named('test') {
     useJUnitPlatform()
 }
+
+// 로컬 Windows 등에서 MariaDB 없이 화면을 미리 확인하기 위한 전용 태스크 (운영 bootJar에는 H2 미포함)
+tasks.register('bootRunLocal', JavaExec) {
+    group = 'application'
+    description = 'Runs the backend locally with H2 MariaDB-compatible mode and sample preview data'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.homelab.web.LocalPreviewLauncher'
+    args = ['--spring.profiles.active=local-h2']
+}

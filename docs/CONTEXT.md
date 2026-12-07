@@ -13,9 +13,12 @@
 - [완료] M1-3 화면설계([SCREEN_DESIGN.md](SCREEN_DESIGN.md)) 및 REST API 상세 명세([API_SPEC.md](API_SPEC.md)) — 노션 4개 문서 동기화 완료
 - [완료] M2-1 Spring Boot 3.4.5(Java 21, Gradle 8.14) 백엔드 초기 생성, Flyway `V1__init.sql` 적용, KST JPA Auditing, 공통 응답·예외·Security/CSRF 기반 구축 및 테스트 통과
 - [완료] M2-2 관리자 인증·인가(`/api/v1/auth/*`, 5회 실패 10분 잠금, 초기 관리자 환경변수 부트스트랩) 구현 및 통합 테스트 통과 (9/9)
-- [완료] M2-3 전체 도메인 API(`profile`, `category`, `media`, `post`, `project`, `home`, `admin/dashboard`) 구현 및 통합 테스트 통과 (20/20, N+1·SQLi·Magic Bytes·2단계 삭제 검증 완료)
-- [진행 예정] M2 백엔드 GitHub 커밋·푸시 및 M3 React 프론트엔드 MVP 개발
-- [미착수] M4 배포·운영(Docker Compose·Nginx·HTTPS·백업), M5 1차 오픈, M6 2차 확장
+- [완료] M2-3 전체 도메인 API(`profile`, `category`, `media`, `post`, `project`, `home`, `admin/dashboard`) 구현, 통합 테스트 통과(20/20), GitHub 푸시 완료
+- [완료] M3-1 React + Vite + TypeScript + Tailwind CSS 프론트엔드 초기 구축, API 클라이언트·AuthContext·MarkdownViewer·PageMeta 완료 및 프로덕션 빌드 통과
+- [완료] M3-2 공개 6화면 구현 (`PublicLayout`, Home, About, IT Lab 목록·상세, Projects 목록·상세, 404) + 로컬 H2 실시간 프리뷰 태스크(`bootRunLocal`) 구성
+- [완료] M3-3 관리자 7화면 구현 (`AdminLayout/Guard`, 로그인, 대시보드, 게시글+카테고리 모달·편집기, 프로젝트, 프로필, 이미지 2단계 삭제) 및 `tsc && vite build` 통과 (M3 완료)
+- [진행 예정] M3 GitHub 커밋·푸시 및 M4 배포·운영(`Dockerfile`, `docker-compose.yml`, Nginx HTTPS·Rate Limit, 백업·복구 스크립트)
+- [미착수] M5 1차 오픈(실제 콘텐츠 등록·인수 조건 점검), M6 2차 확장(다이어리·일정·TODO)
 
 ## 2.1 확정된 설계 결정사항
 - `post` / `project` 테이블·도메인·API·화면 분리 유지
