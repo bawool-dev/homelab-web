@@ -16,9 +16,10 @@
 - [완료] M2-3 전체 도메인 API(`profile`, `category`, `media`, `post`, `project`, `home`, `admin/dashboard`) 구현, 통합 테스트 통과(20/20), GitHub 푸시 완료
 - [완료] M3-1 React + Vite + TypeScript + Tailwind CSS 프론트엔드 초기 구축, API 클라이언트·AuthContext·MarkdownViewer·PageMeta 완료 및 프로덕션 빌드 통과
 - [완료] M3-2 공개 6화면 구현 (`PublicLayout`, Home, About, IT Lab 목록·상세, Projects 목록·상세, 404) + 로컬 H2 실시간 프리뷰 태스크(`bootRunLocal`) 구성
-- [완료] M3-3 관리자 7화면 구현 (`AdminLayout/Guard`, 로그인, 대시보드, 게시글+카테고리 모달·편집기, 프로젝트, 프로필, 이미지 2단계 삭제) 및 `tsc && vite build` 통과 (M3 완료)
-- [진행 예정] M3 GitHub 커밋·푸시 및 M4 배포·운영(`Dockerfile`, `docker-compose.yml`, Nginx HTTPS·Rate Limit, 백업·복구 스크립트)
-- [미착수] M5 1차 오픈(실제 콘텐츠 등록·인수 조건 점검), M6 2차 확장(다이어리·일정·TODO)
+- [완료] M3-3 관리자 7화면 구현 (`AdminLayout/Guard`, 로그인, 대시보드, 게시글+카테고리 모달·편집기, 프로젝트, 프로필, 이미지 2단계 삭제) 및 `tsc && vite build` 통과 (M3 완료, GitHub 푸시 완료)
+- [완료] M4 배포·운영 코드 및 가이드 구축 (`Dockerfile` 2종, `docker-compose.yml`, Nginx HTTPS/TLS 1.2+/Rate Limit, 백업·복구·배포 스크립트, [OPERATIONS.md](OPERATIONS.md))
+- [진행 예정] M4 실서버 적용(Proxmox Ubuntu VM 배포·HTTPS 발급·백업 복구 리허설) 및 M5 1차 MVP 오픈
+- [미착수] M6 2차 확장(다이어리·일정·TODO)
 
 ## 2.1 확정된 설계 결정사항
 - `post` / `project` 테이블·도메인·API·화면 분리 유지

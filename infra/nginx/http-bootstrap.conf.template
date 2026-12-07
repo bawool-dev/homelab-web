@@ -1,0 +1,15 @@
+# 최초 Let's Encrypt 인증서 발급 직전 임시 HTTP(80) 전용 설정 (init-letsencrypt.sh 사용)
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${DOMAIN_NAME};
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 200 "Homelab Web TLS bootstrap in progress\n";
+        add_header Content-Type text/plain;
+    }
+}

@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# 일일 MariaDB 전체 백업 + 업로드 이미지 백업 + 7일 순환 보관 + 외부 저장소 복사 (NFR-016, NFR-017)
+# cron 예시 (매일 새벽 02:00): 0 2 * * * /opt/homelab-web/infra/scripts/backup.sh >> /var/log/homelab-backup.log 2>&1
+set -euo pipefail
+
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$PROJECT_DIR"
+
+if [[ ! -f .env ]]; then
+  echo "[ERROR] .env 파일이 없습니다." >&2
+  exit 1
+fi
+
+set -a
+source .env
+set +a
+
+BACKUP_DIR="${BACKUP_DIR:-/var/backups/homelab-web}"
+RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-7}"
+UPLOAD_SRC="${HOST_UPLOAD_DIR:-./data/uploads}"
+DATE_TAG="$(date '+%Y-%m-%d')"
+
+DB_ARCHIVE="${BACKUP_DIR}/db-${DATE_TAG}.sql.gz"
+UPLOAD_ARCHIVE="${BACKUP_DIR}/uploads-${DATE_TAG}.tar.gz"
+
+mkdir -p "$BACKUP_DIR"
+
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] 1) MariaDB 백업 시작 -> ${DB_ARCHIVE}"
+docker compose exec -T -e MYSQL_PWD="${DB_PASSWORD}" db \
+  mariadb-dump \
+    --user="${DB_USERNAME:-homelab}" \
+    --single-transaction \
+    --quick \
+    --routines \
+    --triggers \
+    --default-character-set=utf8mb4 \
+    "${DB_NAME:-homelab}" | gzip -9 > "${DB_ARCHIVE}"
+
+chmod 600 "${DB_ARCHIVE}"
+
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] 2) 업로드 이미지 백업 시작 -> ${UPLOAD_ARCHIVE}"
+mkdir -p "${UPLOAD_SRC}"
+tar -czf "${UPLOAD_ARCHIVE}" -C "${UPLOAD_SRC}" .
+chmod 600 "${UPLOAD_ARCHIVE}"
+
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] 3) ${RETENTION_DAYS}일 초과 백업 정리"
+find "$BACKUP_DIR" -maxdepth 1 -type f \( -name "db-*.sql.gz" -o -name "uploads-*.tar.gz" \) -mtime +"$((RETENTION_DAYS - 1))" -delete
+
+if [[ -n "${OFFSITE_BACKUP_DIR:-}" ]]; then
+  echo "[$(date '+%Y-%m-%d %H:%M:%S')] 4) 외부 저장소(NAS/별도 디스크) 동기화 -> ${OFFSITE_BACKUP_DIR}"
+  mkdir -p "${OFFSITE_BACKUP_DIR}"
+  cp -p "${DB_ARCHIVE}" "${UPLOAD_ARCHIVE}" "${OFFSITE_BACKUP_DIR}/"
+  find "${OFFSITE_BACKUP_DIR}" -maxdepth 1 -type f \( -name "db-*.sql.gz" -o -name "uploads-*.tar.gz" \) -mtime +"$((RETENTION_DAYS - 1))" -delete
+else
+  echo "[WARN] OFFSITE_BACKUP_DIR 미설정: NFR-016 충족을 위해 운영 VM 외부 저장소(NAS/다른 디스크) 경로를 설정하세요."
+fi
+
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] 백업 완료"
+ls -lh "$BACKUP_DIR"

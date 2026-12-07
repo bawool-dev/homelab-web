@@ -1,0 +1,116 @@
+# HTTP(80): ACME 챌린지 외 모든 요청은 HTTPS(443)로 301 리다이렉트 (NFR-005)
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${DOMAIN_NAME};
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+# HTTPS(443): TLS 1.2 이상만 허용 (NFR-005)
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name ${DOMAIN_NAME};
+
+    ssl_certificate     /etc/letsencrypt/live/${DOMAIN_NAME}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${DOMAIN_NAME}/privkey.pem;
+
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers HIGH:!aNULL:!MD5:!3DES;
+    ssl_prefer_server_ciphers on;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 10m;
+
+    # 보안 헤더
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    # FR-028: 이미지 5MB 업로드 + 멀티파트 여유분 6MB
+    client_max_body_size 6m;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # NFR-013, NFR-020: Actuator 및 숨김 파일 외부 접근 원천 차단
+    location ^~ /actuator {
+        return 403;
+    }
+    location ~ /\.(?!well-known) {
+        return 404;
+    }
+
+    # NFR-019: 로그인 API 엄격한 Rate Limit (분당 5회 + burst 5)
+    location = /api/v1/auth/login {
+        limit_req zone=login_limit burst=5 nodelay;
+        proxy_pass http://app:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # NFR-019: 관리자 API Rate Limit (+ 필요 시 허용 IP/VPN 제한 주석 해제)
+    location ^~ /api/v1/admin/ {
+        limit_req zone=admin_limit burst=20 nodelay;
+        # allow 192.168.10.0/24;
+        # allow 10.8.0.0/24;
+        # deny all;
+
+        proxy_pass http://app:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # 공개 및 기타 인증 API 프록시
+    location ^~ /api/ {
+        proxy_pass http://app:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # FR-028, NFR-012: 업로드 이미지 정적 서빙 (캐시 + nosniff)
+    location ^~ /uploads/ {
+        alias /var/www/uploads/;
+        expires 30d;
+        add_header Cache-Control "public, max-age=2592000";
+        add_header X-Content-Type-Options "nosniff" always;
+        try_files $uri =404;
+    }
+
+    # Vite 빌드 해시 에셋 장기 캐시 (NFR-012)
+    location ^~ /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        try_files $uri =404;
+    }
+
+    # NFR-019: 관리자 화면 IP 제한 적용 시 아래 블록 주석 해제
+    location ^~ /admin {
+        # allow 192.168.10.0/24;
+        # allow 10.8.0.0/24;
+        # deny all;
+        try_files $uri $uri/ /index.html;
+    }
+
+    # React SPA 라우팅 폴백
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
