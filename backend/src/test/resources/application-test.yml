@@ -1,0 +1,23 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:homelab_test;MODE=MariaDB;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        generate_statistics: true
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+app:
+  upload:
+    dir: ${java.io.tmpdir}/homelab-web-test-uploads
+  admin:
+    username: testadmin
+    initial-password: TestPassword123!

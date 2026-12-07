@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>홈랩 웹사이트 화면설계안 — 1차 MVP</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .nav-item.is-active {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    .viewport-frame {
+      transition: max-width 200ms ease;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-4">
+    <!-- Top Header -->
+    <header class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-[var(--border)]">
+      <div class="space-y-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="text-lg font-bold tracking-tight">홈랩 웹사이트 화면설계안 (1차 MVP)</h1>
+          <span class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)]">공개 6화면 · 관리자 7화면</span>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)]">
+          화면을 선택해 와이어프레임·모바일/데스크톱 전환·연동 API·모달 동작을 미리 확인할 수 있습니다.
+        </p>
+      </div>
+
+      <!-- Viewport Switch -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="vp-desktop" type="button" class="px-3 py-1.5 rounded-md text-xs font-medium border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">데스크톱 (1280px)</button>
+        <button id="vp-mobile" type="button" class="px-3 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer">모바일 (360px)</button>
+      </div>
+    </header>
+
+    <!-- Main Split Layout -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <!-- Left Screen Selector -->
+      <aside class="lg:col-span-3 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-4">
+        <div class="space-y-1.5">
+          <div class="px-2 text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wider">공개 화면 (Public)</div>
+          <div id="nav-public" class="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0"></div>
+        </div>
+        <div class="pt-3 border-t border-[var(--border)] space-y-1.5">
+          <div class="px-2 text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wider">관리자 화면 (Admin)</div>
+          <div id="nav-admin" class="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0"></div>
+        </div>
+      </aside>
+
+      <!-- Right Preview + Spec -->
+      <main class="lg:col-span-9 space-y-4 min-w-0">
+        <!-- Browser Chrome + Wireframe -->
+        <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--border)]">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="px-2 py-0.5 rounded font-mono text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)]" id="screen-url">/</span>
+              <span class="text-xs font-semibold text-[var(--foreground)] truncate" id="screen-title">Home</span>
+            </div>
+            <span class="text-xs text-[var(--muted-foreground)]" id="screen-reqs">FR-004 ~ FR-006</span>
+          </div>
+
+          <!-- Simulated Viewport Container -->
+          <div class="flex justify-center bg-[var(--background)] border border-[var(--border)] rounded-lg p-3 overflow-x-auto">
+            <div id="viewport" class="viewport-frame w-full max-w-full bg-[var(--card)] border border-[var(--border)] rounded-lg overflow-hidden">
+              <!-- Wireframe Rendered Here -->
+            </div>
+          </div>
+        </section>
+
+        <!-- Spec Strip -->
+        <section id="spec-panel" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <!-- Spec Rendered Here -->
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    let currentId = 'home';
+    let isMobile = false;
+    let showCategoryModal = false;
+    let showMediaDeleteModal = false;
+    let mobileMenuOpen = false;
+
+    const SCREENS = [
+      {
+        id: 'home', group: 'public', label: 'Home', url: '/', reqs: 'FR-001, FR-004 ~ 006',
+        apis: ['GET /api/v1/home'],
+        rules: [
+          '이름·한 줄 소개·핵심 역량 3~5개는 profile 테이블 연동(FR-004)',
+          '대표 프로젝트: visible=true & featured=true, sort_order ASC 최대 3개 (0개면 섹션 숨김)',
+          '최신 IT Lab 글: PUBLISHED, published_at DESC 최대 5개 + 전체 보기(/lab)'
+        ]
+      },
+      {
+        id: 'about', group: 'public', label: 'About', url: '/about', reqs: 'FR-007 ~ 009',
+        apis: ['GET /api/v1/profile'],
+        rules: [
+          '자기소개(intro)와 경력(career)은 Markdown 렌더링 + rehype-sanitize 적용',
+          '기술 스택(skills)은 분야별(Backend, DB, Frontend, Infra) 그룹 칩 표시',
+          '이메일(mailto:)·GitHub(새 탭 rel=noopener noreferrer)은 값이 비어 있으면 자동 숨김'
+        ]
+      },
+      {
+        id: 'lab-list', group: 'public', label: 'IT Lab 목록', url: '/lab?category=&q=&page=1', reqs: 'FR-010, 011, 013',
+        apis: ['GET /api/v1/categories', 'GET /api/v1/posts?category=&q=&page=1&size=10'],
+        rules: [
+          '발행(PUBLISHED) 글만 노출, 페이지당 10건, URL 쿼리와 필터·검색·페이지 번호 동기화',
+          '카테고리/검색어 변경 시 page=1 초기화, 결과 0건이면 "검색 결과 없음" 표시',
+          '썸네일 미지정(NULL) 글은 카드 우측 이미지 영역을 깔끔하게 생략'
+        ]
+      },
+      {
+        id: 'lab-detail', group: 'public', label: 'IT Lab 상세', url: '/lab/:slug', reqs: 'FR-012, NFR-003',
+        apis: ['GET /api/v1/posts/{slug}'],
+        rules: [
+          '초안(DRAFT) 또는 없는 slug 접근 시 404 페이지 표시',
+          'Markdown 코드 블록 구문 강조 + 내부 가로 스크롤(페이지 전체 가로 스크롤 금지)',
+          'HTML sanitize로 <script>, onerror 등 XSS 차단, 전체 발행 글 기준 이전/다음 글 링크 제공'
+        ]
+      },
+      {
+        id: 'projects-list', group: 'public', label: 'Projects 목록', url: '/projects?type=', reqs: 'FR-014',
+        apis: ['GET /api/v1/projects?type=&page=1&size=20'],
+        rules: [
+          'visible=true 프로젝트만 sort_order ASC, id DESC 순 표시',
+          '유형 필터 탭(전체 / DEV / INFRA) 및 카드 내 유형 배지·기술 스택·기간 표시',
+          'end_date가 NULL인 진행 중 프로젝트는 "YYYY.MM ~ 진행 중"으로 표기'
+        ]
+      },
+      {
+        id: 'projects-detail', group: 'public', label: 'Projects 상세', url: '/projects/:slug', reqs: 'FR-015',
+        apis: ['GET /api/v1/projects/{slug}'],
+        rules: [
+          '비공개(visible=false) 또는 없는 slug 접근 시 404 표시',
+          '제목·유형·기간·역할·기술 스택·GitHub/데모 링크(빈 링크 숨김)·본문(MD) 표시',
+          '상세 진입 시 페이지 title 및 OG 메타(og:title, og:description, og:image) 갱신(FR-003)'
+        ]
+      },
+      {
+        id: 'admin-login', group: 'admin', label: '로그인', url: '/admin/login', reqs: 'FR-016 ~ 019, NFR-002',
+        apis: ['GET /api/v1/auth/csrf', 'POST /api/v1/auth/login'],
+        rules: [
+          '로그인 실패 시 아이디/비번 구분 없이 "아이디 또는 비밀번호가 올바르지 않습니다" 표시',
+          '5회 연속 실패 시 10분 계정 잠금(423) 및 IP·시각 로깅(비밀번호 로깅 금지)',
+          '세션 쿠키 HttpOnly·Secure·SameSite=Lax + 30분 비활동 만료'
+        ]
+      },
+      {
+        id: 'admin-dashboard', group: 'admin', label: '대시보드', url: '/admin', reqs: 'FR-018, FR-020',
+        apis: ['GET /api/v1/auth/me', 'GET /api/v1/admin/dashboard'],
+        rules: [
+          '미인증 상태에서 /admin/** 접근 시 /admin/login으로 즉시 리다이렉트',
+          '발행/초안 게시글 수, 전체/공개 프로젝트 수 집계 카드 4개 표시',
+          '게시글·프로젝트 통합 최근 수정 5건(유형 배지 + 편집 화면 바로가기)'
+        ]
+      },
+      {
+        id: 'admin-posts', group: 'admin', label: '게시글 + 카테고리 모달', url: '/admin/posts', reqs: 'FR-022, FR-026',
+        apis: ['GET /api/v1/admin/posts', 'GET/POST/PUT/DELETE /api/v1/admin/categories'],
+        rules: [
+          '초안 포함 전체 목록(updated_at DESC), 상태·카테고리 필터 및 삭제 확인 모달 제공',
+          '상단 [카테고리 관리] 버튼 클릭 시 경량 모달에서 카테고리 CRUD (아래 버튼으로 모달 체험 가능)',
+          '게시글이 연결된 카테고리 삭제 시 409 CATEGORY_IN_USE 오류 메시지 표시 후 거부'
+        ]
+      },
+      {
+        id: 'admin-post-form', group: 'admin', label: '게시글 작성/수정', url: '/admin/posts/new', reqs: 'FR-021, 023, 029',
+        apis: ['POST/PUT /api/v1/admin/posts', 'POST /api/v1/admin/media'],
+        rules: [
+          '필수: 제목·slug(^[a-z0-9-]+$)·카테고리·본문. 중복 slug 시 409 오류 표시',
+          '데스크톱은 좌우 분할(Markdown 입력 / 실시간 미리보기), 모바일은 편집·미리보기 탭 전환',
+          '[이미지 삽입] 업로드 시 커서 위치에 ![name](/uploads/...) 자동 삽입, 최초 published_at 유지'
+        ]
+      },
+      {
+        id: 'admin-projects', group: 'admin', label: '프로젝트 관리', url: '/admin/projects', reqs: 'FR-024, FR-025',
+        apis: ['GET/POST/PUT/DELETE /api/v1/admin/projects'],
+        rules: [
+          'sort_order(기본 100), visible(공개), featured(Home 대표) 상태를 한눈에 관리',
+          '등록/수정 폼에서 DEV/INFRA, 기술 스택 칩, 기간(end_date >= start_date), 링크 URL 검증',
+          '삭제 전 확인 모달 표시, 공개 해제 시 /projects와 Home에서 즉시 제외'
+        ]
+      },
+      {
+        id: 'admin-profile', group: 'admin', label: '프로필 관리', url: '/admin/profile', reqs: 'FR-027',
+        apis: ['GET /api/v1/admin/profile', 'PUT /api/v1/admin/profile'],
+        rules: [
+          '단일 행(id=1) 수정 폼: 이름, headline, 핵심 역량 1~5개, intro(MD), career(MD), skills 그룹, 연락처',
+          '이메일·GitHub URL 형식 검증(빈 값은 허용하여 미노출 처리)',
+          '저장 즉시 Home(/)과 About(/about) 화면에 반영'
+        ]
+      },
+      {
+        id: 'admin-media', group: 'admin', label: '이미지 관리', url: '/admin/media', reqs: 'FR-028 ~ 030',
+        apis: ['GET /api/v1/admin/media', 'POST /api/v1/admin/media', 'DELETE /api/v1/admin/media/{id}?force='],
+        rules: [
+          '5MB 이하 jpg/png/webp/gif 업로드(확장자 + 실제 Magic Bytes 검증), URL 복사 지원',
+          '대표 이미지 사용 중 배지 표시 — 아래 [삭제] 버튼 클릭 시 2단계 경고 모달 체험 가능',
+          '모달 확인 시 ?force=true 삭제 → thumbnail_id 자동 SET NULL + DB 커밋 후 디스크 파일 삭제'
+        ]
+      }
+    ];
+
+    function publicShell(activeNav, bodyHtml) {
+      const links = [
+        { k: 'home', label: 'Home' },
+        { k: 'about', label: 'About' },
+        { k: 'lab', label: 'IT Lab' },
+        { k: 'projects', label: 'Projects' }
+      ];
+      return `
+        <div class="flex flex-col min-h-[420px]">
+          <div class="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between bg-[var(--card)]">
+            <span class="font-bold text-sm tracking-tight">BW.lab</span>
+            ${isMobile ? `
+              <button id="burger-btn" type="button" class="px-2 py-1 rounded border border-[var(--border)] text-xs cursor-pointer">${mobileMenuOpen ? '✕' : '☰ 메뉴'}</button>
+            ` : `
+              <nav class="flex items-center gap-4 text-xs">
+                ${links.map(l => `<span class="${activeNav === l.k ? 'font-bold text-[var(--primary)] underline underline-offset-4' : 'text-[var(--muted-foreground)]'}">${l.label}</span>`).join('')}
+              </nav>
+            `}
+          </div>
+          ${isMobile && mobileMenuOpen ? `
+            <div class="px-4 py-2 border-b border-[var(--border)] bg-[var(--secondary)] flex flex-col gap-1.5 text-xs">
+              ${links.map(l => `<span class="${activeNav === l.k ? 'font-bold text-[var(--primary)]' : 'text-[var(--foreground)]'}">${l.label}</span>`).join('')}
+            </div>
+          ` : ''}
+          <div class="p-4 sm:p-5 flex-1 space-y-5 bg-[var(--background)]">
+            ${bodyHtml}
+          </div>
+          <footer class="px-4 py-3 border-t border-[var(--border)] flex items-center justify-between text-xs text-[var(--muted-foreground)] bg-[var(--card)]">
+            <span>© 2026 BW</span>
+            <span class="text-[var(--link)]">GitHub ↗</span>
+          </footer>
+        </div>
+      `;
+    }
+
+    function adminShell(activeMenu, bodyHtml) {
+      const menus = [
+        { k: 'dashboard', label: '대시보드' },
+        { k: 'posts', label: '게시글 관리' },
+        { k: 'projects', label: '프로젝트 관리' },
+        { k: 'profile', label: '프로필 관리' },
+        { k: 'media', label: '이미지 관리' }
+      ];
+      if (isMobile) {
+        return `
+          <div class="flex flex-col min-h-[420px]">
+            <div class="px-3 py-2.5 border-b border-[var(--border)] bg-[var(--secondary)] flex items-center justify-between text-xs">
+              <span class="font-bold">Admin</span>
+              <div class="flex items-center gap-2">
+                <span class="text-[var(--muted-foreground)]">사이트 ↗</span>
+                <span class="text-[var(--error)]">로그아웃</span>
+              </div>
+            </div>
+            <div class="px-3 py-2 border-b border-[var(--border)] flex gap-1.5 overflow-x-auto whitespace-nowrap bg-[var(--card)] text-xs">
+              ${menus.map(m => `<span class="px-2 py-1 rounded ${activeMenu === m.k ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold' : 'text-[var(--muted-foreground)]'}">${m.label}</span>`).join('')}
+            </div>
+            <div class="p-3.5 flex-1 bg-[var(--background)] space-y-4">${bodyHtml}</div>
+          </div>
+        `;
+      }
+      return `
+        <div class="grid grid-cols-12 min-h-[440px]">
+          <div class="col-span-3 border-r border-[var(--border)] bg-[var(--secondary)] p-3 flex flex-col justify-between">
+            <div class="space-y-3">
+              <div class="px-2 font-bold text-xs tracking-tight">BW.lab Admin</div>
+              <div class="space-y-1 text-xs">
+                ${menus.map(m => `<div class="px-2.5 py-1.5 rounded ${activeMenu === m.k ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold' : 'text-[var(--foreground)]'}">${m.label}</div>`).join('')}
+              </div>
+            </div>
+            <div class="pt-3 border-t border-[var(--border)] px-2 space-y-1.5 text-xs">
+              <div class="text-[var(--link)]">공개 사이트 ↗</div>
+              <div class="text-[var(--error)]">로그아웃</div>
+            </div>
+          </div>
+          <div class="col-span-9 p-4 bg-[var(--background)] space-y-4 relative">${bodyHtml}</div>
+        </div>
+      `;
+    }
+
+    function renderWireframe(id) {
+      const grid3 = isMobile ? 'grid-cols-1' : 'grid-cols-3';
+      const grid2 = isMobile ? 'grid-cols-1' : 'grid-cols-2';
+      const grid4 = isMobile ? 'grid-cols-2' : 'grid-cols-4';
+
+      switch (id) {
+        case 'home':
+          return publicShell('home', `
+            <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 space-y-3">
+              <div class="space-y-1">
+                <div class="text-base font-bold">BW</div>
+                <div class="text-xs text-[var(--muted-foreground)]">백엔드 개발과 홈랩 인프라를 직접 설계·운영하는 엔지니어</div>
+              </div>
+              <div class="flex flex-wrap gap-2 text-xs">
+                <span class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">About 더보기</span>
+                <span class="px-2.5 py-1 rounded border border-[var(--border)]">Projects 보기</span>
+              </div>
+              <div class="grid ${grid3} gap-2.5 pt-2">
+                ${[
+                  ['Backend Engineering', 'Java·Spring Boot REST API 및 데이터 모델 설계'],
+                  ['Homelab & Infra', 'Proxmox VE·Docker·Nginx 셀프 호스팅 운영'],
+                  ['Troubleshooting', '장애 원인 분석과 재현 가능한 기술 문서화']
+                ].map(([t, d]) => `
+                  <div class="rounded border border-[var(--border)] bg-[var(--background)] p-2.5 space-y-1">
+                    <div class="text-xs font-semibold">${t}</div>
+                    <div class="text-xs text-[var(--muted-foreground)]">${d}</div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between">
+                <div class="text-xs font-bold">대표 프로젝트 (최대 3개 · 0개면 숨김)</div>
+                <span class="text-xs text-[var(--link)]">전체 보기 →</span>
+              </div>
+              <div class="grid ${grid3} gap-3">
+                ${[
+                  ['개인 홈랩 웹사이트', 'DEV', ['Java 21', 'Spring Boot', 'React']],
+                  ['Proxmox 클러스터 구축', 'INFRA', ['Proxmox VE', 'Ubuntu', 'Nginx']],
+                  ['DB 자동 백업 파이프라인', 'INFRA', ['MariaDB', 'Shell', 'Cron']]
+                ].map(([t, ty, tags]) => `
+                  <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+                    <div class="h-20 bg-[var(--secondary)] flex items-center justify-center text-xs text-[var(--muted-foreground)] border-b border-[var(--border)]">썸네일 16:9</div>
+                    <div class="p-2.5 space-y-1.5">
+                      <div class="flex items-center justify-between gap-1">
+                        <span class="text-xs font-semibold truncate">${t}</span>
+                        <span class="px-1.5 py-0.5 rounded text-xs bg-[var(--secondary)] border border-[var(--border)]">${ty}</span>
+                      </div>
+                      <div class="text-xs text-[var(--muted-foreground)]">프로젝트 요약 2줄 미리보기...</div>
+                      <div class="flex flex-wrap gap-1">
+                        ${tags.map(tg => `<span class="px-1.5 py-0.5 rounded text-xs bg-[var(--background)] border border-[var(--border)]">${tg}</span>`).join('')}
+                      </div>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <div class="text-xs font-bold">최신 IT Lab 글 (최대 5개)</div>
+                <span class="text-xs text-[var(--link)]">전체 보기 →</span>
+              </div>
+              <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] divide-y divide-[var(--card-border)] text-xs">
+                ${[
+                  ['홈랩 구축기', 'Proxmox VE Ubuntu Server VM 초기 세팅', '2026-12-07'],
+                  ['트러블슈팅', 'MariaDB 11.4 utf8mb4 + KST 시간대 정합성 점검', '2026-12-05'],
+                  ['기술 문서', 'Spring Security 6 SPA 세션·CSRF 설정 정리', '2026-12-02']
+                ].map(([cat, title, date]) => `
+                  <div class="px-3 py-2 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <span class="shrink-0 px-1.5 py-0.5 rounded bg-[var(--secondary)] border border-[var(--border)]">${cat}</span>
+                      <span class="truncate font-medium">${title}</span>
+                    </div>
+                    <span class="shrink-0 text-[var(--muted-foreground)] font-mono">${date}</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `);
+
+        case 'about':
+          return publicShell('about', `
+            <div class="space-y-1">
+              <div class="text-base font-bold">About</div>
+              <div class="text-xs text-[var(--muted-foreground)]">BW · 백엔드 개발과 홈랩 인프라를 직접 설계·운영하는 엔지니어</div>
+            </div>
+            <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 space-y-2 text-xs">
+              <div class="font-bold">자기소개 (Markdown)</div>
+              <p class="text-[var(--muted-foreground)] leading-relaxed">Java·Spring Boot 백엔드 개발과 개인 Proxmox 홈랩 서버 운영을 기록합니다. 직접 설계하고 검증한 인프라·개발 경험을 정리합니다.</p>
+            </div>
+            <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 space-y-2 text-xs">
+              <div class="font-bold">경력 (Markdown)</div>
+              <ul class="list-disc pl-4 space-y-1 text-[var(--muted-foreground)]">
+                <li><strong>2023.01 ~ 현재</strong> · 소속명 · 백엔드 개발 및 사내 시스템 운영</li>
+                <li><strong>2021.03 ~ 2022.12</strong> · 이전 소속 · 웹 애플리케이션 개발</li>
+              </ul>
+            </div>
+            <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 space-y-2.5 text-xs">
+              <div class="font-bold">기술 스택 (분야별 그룹)</div>
+              ${[
+                ['Backend', ['Java 21', 'Spring Boot 3', 'Spring Data JPA', 'Spring Security']],
+                ['Database', ['MariaDB 11.4', 'Flyway']],
+                ['Infra', ['Proxmox VE', 'Docker Compose', 'Nginx', 'Ubuntu Server']]
+              ].map(([g, items]) => `
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="w-20 font-semibold text-[var(--muted-foreground)]">${g}</span>
+                  ${items.map(i => `<span class="px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)]">${i}</span>`).join('')}
+                </div>
+              `).join('')}
+            </div>
+            <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 flex flex-wrap gap-4 text-xs">
+              <span><strong>Email:</strong> <span class="text-[var(--link)]">user@example.com</span></span>
+              <span><strong>GitHub:</strong> <span class="text-[var(--link)]">github.com/bawool-dev ↗</span></span>
+            </div>
+          `);
+
+        case 'lab-list':
+          return publicShell('lab', `
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="flex flex-wrap gap-1.5 text-xs">
+                <span class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">전체</span>
+                <span class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]">홈랩 구축기</span>
+                <span class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]">기술 문서</span>
+                <span class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]">트러블슈팅</span>
+              </div>
+              <div class="px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs text-[var(--muted-foreground)]">🔍 제목·요약 검색 (?q=)</div>
+            </div>
+            <div class="space-y-2.5">
+              ${[
+                ['홈랩 구축기', '2026-12-07', 'Proxmox VE Ubuntu Server VM 초기 세팅', '고정 IP, SSH 키 인증, 방화벽 설정까지 한 번에 정리합니다.', true],
+                ['트러블슈팅', '2026-12-05', 'MariaDB 11.4 Hibernate validate JSON 컬럼 대응', 'MariaDB JSON 별칭(LONGTEXT) 매핑 이슈 해결 기록입니다.', false]
+              ].map(([cat, dt, title, sum, hasThumb]) => `
+                <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3.5 flex items-center justify-between gap-3">
+                  <div class="space-y-1 min-w-0">
+                    <div class="flex items-center gap-2 text-xs">
+                      <span class="px-1.5 py-0.5 rounded bg-[var(--secondary)] border border-[var(--border)]">${cat}</span>
+                      <span class="text-[var(--muted-foreground)] font-mono">${dt}</span>
+                    </div>
+                    <div class="text-sm font-semibold truncate">${title}</div>
+                    <div class="text-xs text-[var(--muted-foreground)]">${sum}</div>
+                  </div>
+                  ${hasThumb ? `<div class="shrink-0 w-24 h-16 rounded bg-[var(--secondary)] border border-[var(--border)] flex items-center justify-center text-xs text-[var(--muted-foreground)]">썸네일</div>` : ''}
+                </div>
+              `).join('')}
+            </div>
+            <div class="flex justify-center gap-1.5 text-xs pt-1">
+              <span class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)]">&lt;</span>
+              <span class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">1</span>
+              <span class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]">2</span>
+              <span class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]">&gt;</span>
+            </div>
+          `);
+
+        case 'lab-detail':
+          return publicShell('lab', `
+            <article class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 sm:p-5 space-y-4">
+              <div class="space-y-2 pb-3 border-b border-[var(--border)]">
+                <span class="px-2 py-0.5 rounded text-xs bg-[var(--secondary)] border border-[var(--border)]">홈랩 구축기</span>
+                <h2 class="text-base font-bold">Proxmox VE Ubuntu Server VM 초기 세팅</h2>
+                <div class="text-xs text-[var(--muted-foreground)] font-mono">발행: 2026-12-07 · 수정: 2026-12-08</div>
+              </div>
+              <div class="h-28 rounded bg-[var(--secondary)] border border-[var(--border)] flex items-center justify-center text-xs text-[var(--muted-foreground)]">대표 이미지 (선택 · width: 100%)</div>
+              <div class="space-y-2.5 text-xs leading-relaxed">
+                <div class="font-bold text-sm">1. 네트워크 및 방화벽 설정</div>
+                <p class="text-[var(--muted-foreground)]">Markdown 본문이 HTML sanitize 후 안전하게 렌더링됩니다.</p>
+                <div class="rounded bg-[var(--background)] border border-[var(--border)] p-2.5 font-mono text-xs overflow-x-auto whitespace-nowrap">
+                  sudo ufw allow 80/tcp &amp;&amp; sudo ufw allow 443/tcp &amp;&amp; sudo ufw enable  # 코드 블록 내부 가로 스크롤
+                </div>
+              </div>
+              <div class="pt-3 border-t border-[var(--border)] flex flex-col sm:flex-row justify-between gap-2 text-xs">
+                <span class="text-[var(--link)]">← 이전 글: Docker Compose 네트워크 분리</span>
+                <span class="text-[var(--link)]">다음 글: Nginx HTTPS 자동 갱신 →</span>
+              </div>
+              <div class="text-center">
+                <span class="inline-block px-3 py-1 rounded border border-[var(--border)] text-xs">목록으로 (/lab)</span>
+              </div>
+            </article>
+          `);
+
+        case 'projects-list':
+          return publicShell('projects', `
+            <div class="flex gap-1.5 text-xs">
+              <span class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">전체</span>
+              <span class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]">개발 (DEV)</span>
+              <span class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]">인프라 (INFRA)</span>
+            </div>
+            <div class="grid ${grid3} gap-3">
+              ${[
+                ['개인 홈랩 웹사이트', 'DEV', '2026.12 ~ 진행 중', ['Java 21', 'Spring Boot', 'React']],
+                ['Proxmox VE 홈랩', 'INFRA', '2026.10 ~ 진행 중', ['Proxmox', 'Ubuntu', 'Docker']],
+                ['사내 자동화 배치', 'DEV', '2026.03 ~ 2026.08', ['Spring Batch', 'MariaDB']]
+              ].map(([t, ty, period, tags]) => `
+                <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+                  <div class="h-20 bg-[var(--secondary)] border-b border-[var(--border)] flex items-center justify-center text-xs text-[var(--muted-foreground)]">썸네일</div>
+                  <div class="p-3 space-y-1.5 text-xs">
+                    <div class="flex items-center justify-between gap-1">
+                      <span class="font-semibold truncate">${t}</span>
+                      <span class="px-1.5 py-0.5 rounded bg-[var(--secondary)] border border-[var(--border)]">${ty}</span>
+                    </div>
+                    <div class="text-[var(--muted-foreground)] font-mono">${period}</div>
+                    <div class="text-[var(--muted-foreground)]">프로젝트 요약 설명...</div>
+                    <div class="flex flex-wrap gap-1 pt-0.5">
+                      ${tags.map(tg => `<span class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)]">${tg}</span>`).join('')}
+                    </div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          `);
+
+        case 'projects-detail':
+          return publicShell('projects', `
+            <article class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 sm:p-5 space-y-4 text-xs">
+              <div class="space-y-2 pb-3 border-b border-[var(--border)]">
+                <div class="flex items-center gap-2">
+                  <span class="px-2 py-0.5 rounded bg-[var(--secondary)] border border-[var(--border)] font-semibold">DEV</span>
+                  <span class="font-mono text-[var(--muted-foreground)]">2026.12 ~ 진행 중</span>
+                </div>
+                <h2 class="text-base font-bold">개인 홈랩 웹사이트</h2>
+                <div class="text-[var(--muted-foreground)]">역할: 기획 · 백엔드 · 프론트엔드 · 인프라 단독 구축</div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${['Java 21', 'Spring Boot 3', 'MariaDB 11.4', 'React', 'Docker'].map(tg => `<span class="px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)]">${tg}</span>`).join('')}
+                </div>
+                <div class="flex gap-2 pt-1">
+                  <span class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)]">GitHub ↗</span>
+                  <span class="px-2.5 py-1 rounded border border-[var(--border)]">Demo ↗</span>
+                </div>
+              </div>
+              <div class="space-y-2">
+                <div class="font-bold text-sm">아키텍처 및 주요 구현 (Markdown)</div>
+                <p class="text-[var(--muted-foreground)] leading-relaxed">Proxmox VE 상의 Ubuntu Server VM에서 Docker Compose(Nginx + Spring Boot + MariaDB)로 운영합니다.</p>
+              </div>
+              <div class="pt-2 border-t border-[var(--border)] text-center">
+                <span class="inline-block px-3 py-1 rounded border border-[var(--border)]">목록으로 (/projects)</span>
+              </div>
+            </article>
+          `);
+
+        case 'admin-login':
+          return `
+            <div class="min-h-[380px] flex items-center justify-center p-5 bg-[var(--background)]">
+              <div class="w-full max-w-xs rounded-xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-4 text-xs">
+                <div class="space-y-1 text-center">
+                  <div class="text-base font-bold">관리자 로그인</div>
+                  <div class="text-[var(--muted-foreground)]">BW.lab 콘텐츠 관리</div>
+                </div>
+                <div class="space-y-2.5">
+                  <div class="space-y-1">
+                    <div class="font-medium">아이디</div>
+                    <div class="px-3 py-2 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)]">admin</div>
+                  </div>
+                  <div class="space-y-1">
+                    <div class="font-medium">비밀번호</div>
+                    <div class="px-3 py-2 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)]">••••••••</div>
+                  </div>
+                </div>
+                <div class="px-3 py-2 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-center font-semibold">로그인</div>
+                <div class="p-2.5 rounded border border-[var(--error)] text-[var(--error)]">
+                  예시 오류: 아이디 또는 비밀번호가 올바르지 않습니다. (5회 실패 시 10분 잠금)
+                </div>
+              </div>
+            </div>
+          `;
+
+        case 'admin-dashboard':
+          return adminShell('dashboard', `
+            <div class="flex items-center justify-between">
+              <div class="text-sm font-bold">대시보드</div>
+              <div class="flex gap-1.5 text-xs">
+                <span class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)]">+ 새 글</span>
+                <span class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]">+ 새 프로젝트</span>
+              </div>
+            </div>
+            <div class="grid ${grid4} gap-2.5 text-xs">
+              ${[
+                ['발행 게시글', '12'],
+                ['초안 게시글', '3'],
+                ['전체 프로젝트', '5'],
+                ['공개 프로젝트', '4']
+              ].map(([k, v]) => `
+                <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3">
+                  <div class="text-[var(--muted-foreground)]">${k}</div>
+                  <div class="text-lg font-bold font-mono mt-1">${v}</div>
+                </div>
+              `).join('')}
+            </div>
+            <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3.5 space-y-2 text-xs">
+              <div class="font-bold">최근 수정 콘텐츠 (게시글 + 프로젝트 통합 5건)</div>
+              <div class="divide-y divide-[var(--card-border)]">
+                ${[
+                  ['POST', 'Proxmox VE Ubuntu VM 초기 세팅', 'PUBLISHED', '10분 전'],
+                  ['PROJECT', '개인 홈랩 웹사이트', '공개 · 대표', '1시간 전'],
+                  ['POST', 'Nginx Rate Limit 설정 메모', 'DRAFT', '어제']
+                ].map(([ty, t, st, tm]) => `
+                  <div class="py-2 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <span class="px-1.5 py-0.5 rounded bg-[var(--secondary)] border border-[var(--border)] font-mono">${ty}</span>
+                      <span class="truncate font-medium">${t}</span>
+                    </div>
+                    <div class="shrink-0 flex items-center gap-2">
+                      <span class="text-[var(--muted-foreground)]">${st}</span>
+                      <span class="text-[var(--link)]">수정</span>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `);
+
+        case 'admin-posts':
+          return adminShell('posts', `
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="text-sm font-bold">게시글 관리</div>
+              <div class="flex gap-1.5">
+                <button id="open-cat-modal" type="button" class="px-2.5 py-1 rounded border border-[var(--primary)] text-[var(--primary)] bg-[var(--card)] font-medium cursor-pointer">카테고리 관리 모달 ${showCategoryModal ? '닫기' : '열기'}</button>
+                <span class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">+ 새 글 작성</span>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2 text-xs">
+              <span class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]">상태: 전체 ▾</span>
+              <span class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]">카테고리: 전체 ▾</span>
+              <span class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)]">🔍 검색...</span>
+            </div>
+            <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] overflow-x-auto text-xs">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                    <th class="p-2.5">제목</th>
+                    <th class="p-2.5">카테고리</th>
+                    <th class="p-2.5">상태</th>
+                    <th class="p-2.5">수정일</th>
+                    <th class="p-2.5">관리</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[var(--card-border)]">
+                  <tr>
+                    <td class="p-2.5 font-medium">Proxmox VM 초기 세팅</td>
+                    <td class="p-2.5">홈랩 구축기</td>
+                    <td class="p-2.5"><span class="px-1.5 py-0.5 rounded bg-[var(--secondary)]">PUBLISHED</span></td>
+                    <td class="p-2.5 font-mono text-[var(--muted-foreground)]">2026-12-07</td>
+                    <td class="p-2.5 space-x-2"><span class="text-[var(--link)]">수정</span><span class="text-[var(--error)]">삭제</span></td>
+                  </tr>
+                  <tr>
+                    <td class="p-2.5 font-medium">Nginx Rate Limit 메모</td>
+                    <td class="p-2.5">기술 문서</td>
+                    <td class="p-2.5"><span class="px-1.5 py-0.5 rounded border border-[var(--border)]">DRAFT</span></td>
+                    <td class="p-2.5 font-mono text-[var(--muted-foreground)]">2026-12-06</td>
+                    <td class="p-2.5 space-x-2"><span class="text-[var(--link)]">수정</span><span class="text-[var(--error)]">삭제</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            ${showCategoryModal ? `
+              <div class="rounded-xl border-2 border-[var(--primary)] bg-[var(--card)] p-4 space-y-3 text-xs shadow-lg">
+                <div class="flex items-center justify-between pb-2 border-b border-[var(--border)]">
+                  <span class="font-bold">카테고리 관리 모달 (FR-026)</span>
+                  <button id="close-cat-modal" type="button" class="text-[var(--muted-foreground)] cursor-pointer">✕ 닫기</button>
+                </div>
+                <div class="grid ${grid3} gap-2">
+                  <div class="px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)]">이름 (예: 네트워크)</div>
+                  <div class="px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)]">slug (예: network)</div>
+                  <div class="px-2 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-center font-medium">+ 추가</div>
+                </div>
+                <div class="divide-y divide-[var(--card-border)]">
+                  ${[
+                    ['홈랩 구축기', 'homelab', '10', '글 5건 (삭제 불가 · 409)'],
+                    ['기술 문서', 'tech-docs', '20', '글 4건 (삭제 불가 · 409)'],
+                    ['트러블슈팅', 'troubleshooting', '30', '글 0건 → 삭제 가능']
+                  ].map(([n, s, o, st]) => `
+                    <div class="py-1.5 flex items-center justify-between gap-2">
+                      <span><strong>${n}</strong> <span class="font-mono text-[var(--muted-foreground)]">(${s}, #${o})</span></span>
+                      <span class="text-[var(--muted-foreground)]">${st}</span>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
+          `);
+
+        case 'admin-post-form':
+          return adminShell('posts', `
+            <div class="flex items-center justify-between text-xs">
+              <div class="text-sm font-bold">게시글 작성 / 수정</div>
+              <div class="flex gap-1.5">
+                <span class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)]">초안 저장</span>
+                <span class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">발행하기</span>
+              </div>
+            </div>
+            <div class="grid ${grid2} gap-2.5 text-xs">
+              <div class="px-3 py-2 rounded border border-[var(--border)] bg-[var(--card)]">제목 * : Proxmox VM 초기 세팅</div>
+              <div class="px-3 py-2 rounded border border-[var(--border)] bg-[var(--card)] font-mono">slug * : proxmox-vm-setup</div>
+              <div class="px-3 py-2 rounded border border-[var(--border)] bg-[var(--card)]">카테고리 * : 홈랩 구축기 ▾</div>
+              <div class="px-3 py-2 rounded border border-[var(--border)] bg-[var(--card)] flex justify-between"><span>대표 이미지: 선택됨</span><span class="text-[var(--link)]">변경/해제</span></div>
+            </div>
+            <div class="px-3 py-2 rounded border border-[var(--border)] bg-[var(--card)] text-xs text-[var(--muted-foreground)]">요약 (목록 카드·검색·OG description)</div>
+            <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] overflow-hidden text-xs">
+              <div class="px-3 py-2 bg-[var(--secondary)] border-b border-[var(--border)] flex items-center justify-between">
+                <span class="font-semibold">Markdown 본문 ${isMobile ? '(편집 | 미리보기 탭)' : '(좌: 편집 / 우: 실시간 미리보기)'}</span>
+                <span class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--link)]">🖼 이미지 삽입</span>
+              </div>
+              <div class="grid ${grid2} divide-y sm:divide-y-0 sm:divide-x divide-[var(--border)]">
+                <div class="p-3 font-mono text-[var(--muted-foreground)] min-h-[120px]">## 1. 환경 준비<br />![설치 화면](/uploads/2026/12/uuid.webp)<br />- Ubuntu 24.04 LTS</div>
+                ${!isMobile ? `<div class="p-3 space-y-1.5"><div class="font-bold">1. 환경 준비</div><div class="h-12 rounded bg-[var(--secondary)] flex items-center justify-center text-[var(--muted-foreground)]">이미지 미리보기</div><div>• Ubuntu 24.04 LTS</div></div>` : ''}
+              </div>
+            </div>
+          `);
+
+        case 'admin-projects':
+          return adminShell('projects', `
+            <div class="flex items-center justify-between text-xs">
+              <div class="text-sm font-bold">프로젝트 관리</div>
+              <span class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">+ 새 프로젝트</span>
+            </div>
+            <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] overflow-x-auto text-xs">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                    <th class="p-2.5">순서</th>
+                    <th class="p-2.5">제목</th>
+                    <th class="p-2.5">유형</th>
+                    <th class="p-2.5">공개</th>
+                    <th class="p-2.5">대표</th>
+                    <th class="p-2.5">관리</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[var(--card-border)]">
+                  <tr>
+                    <td class="p-2.5 font-mono font-bold">10</td>
+                    <td class="p-2.5 font-medium">개인 홈랩 웹사이트</td>
+                    <td class="p-2.5">DEV</td>
+                    <td class="p-2.5 text-[var(--success)] font-semibold">ON</td>
+                    <td class="p-2.5 text-[var(--primary)] font-semibold">★ 대표</td>
+                    <td class="p-2.5 space-x-2"><span class="text-[var(--link)]">수정</span><span class="text-[var(--error)]">삭제</span></td>
+                  </tr>
+                  <tr>
+                    <td class="p-2.5 font-mono">100</td>
+                    <td class="p-2.5 font-medium">내부 모니터링 테스트</td>
+                    <td class="p-2.5">INFRA</td>
+                    <td class="p-2.5 text-[var(--muted-foreground)]">OFF</td>
+                    <td class="p-2.5 text-[var(--muted-foreground)]">-</td>
+                    <td class="p-2.5 space-x-2"><span class="text-[var(--link)]">수정</span><span class="text-[var(--error)]">삭제</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 text-xs text-[var(--muted-foreground)]">
+              등록/수정 폼 항목: 제목, slug, 유형(DEV/INFRA), 요약, 기술 스택 칩, 역할, 시작일·종료일(진행 중이면 비움), GitHub/Demo URL, 대표 이미지, 공개·대표 체크박스, 표시 순서(기본 100), Markdown 본문
+            </div>
+          `);
+
+        case 'admin-profile':
+          return adminShell('profile', `
+            <div class="flex items-center justify-between text-xs">
+              <div class="text-sm font-bold">프로필 관리 (단일 레코드 id=1)</div>
+              <span class="px-3 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">저장</span>
+            </div>
+            <div class="grid ${grid2} gap-2.5 text-xs">
+              <div class="px-3 py-2 rounded border border-[var(--border)] bg-[var(--card)]">이름: BW</div>
+              <div class="px-3 py-2 rounded border border-[var(--border)] bg-[var(--card)]">이메일: user@example.com</div>
+              <div class="col-span-full px-3 py-2 rounded border border-[var(--border)] bg-[var(--card)]">한 줄 소개(headline): 백엔드 개발과 홈랩 인프라를 직접 설계·운영하는 엔지니어</div>
+              <div class="col-span-full px-3 py-2 rounded border border-[var(--border)] bg-[var(--card)]">GitHub URL: https://github.com/bawool-dev</div>
+            </div>
+            <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 space-y-2 text-xs">
+              <div class="flex justify-between"><span class="font-semibold">Home 핵심 역량 (1~5개)</span><span class="text-[var(--link)]">+ 항목 추가</span></div>
+              <div class="grid ${grid2} gap-2">
+                <div class="p-2 rounded bg-[var(--background)] border border-[var(--border)]"><strong>Backend Engineering</strong> — REST API 설계</div>
+                <div class="p-2 rounded bg-[var(--background)] border border-[var(--border)]"><strong>Homelab &amp; Infra</strong> — Proxmox·Docker 운영</div>
+              </div>
+            </div>
+            <div class="grid ${grid2} gap-2.5 text-xs">
+              <div class="p-3 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)]">자기소개 (Markdown 편집)</div>
+              <div class="p-3 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)]">경력 (Markdown 편집)</div>
+            </div>
+            <div class="p-3 rounded border border-[var(--border)] bg-[var(--card)] text-xs flex justify-between">
+              <span><strong>분야별 기술 스택:</strong> Backend(4), Database(2), Frontend(1), Infra(4)</span>
+              <span class="text-[var(--link)]">+ 분야 추가</span>
+            </div>
+          `);
+
+        case 'admin-media':
+          return adminShell('media', `
+            <div class="flex items-center justify-between text-xs">
+              <div class="text-sm font-bold">이미지 관리</div>
+              <span class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">+ 이미지 업로드 (5MB 이하)</span>
+            </div>
+            <div class="grid ${grid3} gap-3 text-xs">
+              <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+                <div class="h-20 bg-[var(--secondary)] flex items-center justify-center text-[var(--muted-foreground)] border-b border-[var(--border)]">architecture.png</div>
+                <div class="p-2.5 space-y-1.5">
+                  <div class="font-medium truncate">architecture.png</div>
+                  <div class="text-[var(--muted-foreground)] font-mono">248 KB · 2026-12-07</div>
+                  <div class="px-1.5 py-0.5 rounded inline-block border border-[var(--warning)] text-[var(--warning)] font-medium">대표 이미지 사용 중 (2건)</div>
+                  <div class="flex justify-between pt-1">
+                    <span class="text-[var(--link)]">URL 복사</span>
+                    <button id="open-media-modal" type="button" class="text-[var(--error)] font-semibold cursor-pointer">삭제 (경고 체험)</button>
+                  </div>
+                </div>
+              </div>
+              <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+                <div class="h-20 bg-[var(--secondary)] flex items-center justify-center text-[var(--muted-foreground)] border-b border-[var(--border)]">proxmox-ui.webp</div>
+                <div class="p-2.5 space-y-1.5">
+                  <div class="font-medium truncate">proxmox-ui.webp</div>
+                  <div class="text-[var(--muted-foreground)] font-mono">112 KB · 2026-12-05</div>
+                  <div class="text-[var(--muted-foreground)]">미사용</div>
+                  <div class="flex justify-between pt-1">
+                    <span class="text-[var(--link)]">URL 복사</span>
+                    <span class="text-[var(--error)]">삭제</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            ${showMediaDeleteModal ? `
+              <div class="rounded-xl border-2 border-[var(--error)] bg-[var(--card)] p-4 space-y-2.5 text-xs shadow-lg">
+                <div class="font-bold text-[var(--error)]">⚠ 대표 이미지로 사용 중인 파일입니다 (409 MEDIA_IN_USE)</div>
+                <p class="text-[var(--foreground)]">이 이미지를 삭제하면 아래 2건의 대표 이미지가 자동으로 해제(SET NULL)됩니다. 본문 Markdown에 삽입된 경우에도 표시되지 않습니다.</p>
+                <ul class="list-disc pl-4 text-[var(--muted-foreground)]">
+                  <li>[게시글] Proxmox VE Ubuntu VM 초기 세팅</li>
+                  <li>[프로젝트] 개인 홈랩 웹사이트</li>
+                </ul>
+                <div class="flex justify-end gap-2 pt-1">
+                  <button id="close-media-modal" type="button" class="px-3 py-1 rounded border border-[var(--border)] cursor-pointer">취소</button>
+                  <button id="confirm-media-modal" type="button" class="px-3 py-1 rounded bg-[var(--error)] text-[var(--primary-foreground)] font-semibold cursor-pointer">그래도 삭제 (?force=true)</button>
+                </div>
+              </div>
+            ` : ''}
+          `);
+      }
+    }
+
+    function renderAll() {
+      const pubNav = document.getElementById('nav-public');
+      const admNav = document.getElementById('nav-admin');
+      pubNav.innerHTML = '';
+      admNav.innerHTML = '';
+
+      SCREENS.forEach(s => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `nav-item shrink-0 lg:w-full text-left px-2.5 py-1.5 rounded-md text-xs font-medium border border-transparent hover:border-[var(--border)] cursor-pointer ${currentId === s.id ? 'is-active' : 'text-[var(--foreground)]'}`;
+        btn.textContent = s.label;
+        btn.addEventListener('click', () => {
+          currentId = s.id;
+          showCategoryModal = false;
+          showMediaDeleteModal = false;
+          mobileMenuOpen = false;
+          renderAll();
+        });
+        (s.group === 'public' ? pubNav : admNav).appendChild(btn);
+      });
+
+      const cur = SCREENS.find(s => s.id === currentId);
+      document.getElementById('screen-url').textContent = cur.url;
+      document.getElementById('screen-title').textContent = cur.label;
+      document.getElementById('screen-reqs').textContent = cur.reqs;
+
+      const vp = document.getElementById('viewport');
+      vp.style.maxWidth = isMobile ? '360px' : '100%';
+      vp.innerHTML = renderWireframe(currentId);
+
+      // Wire interactive demo buttons inside wireframes
+      const burger = document.getElementById('burger-btn');
+      if (burger) burger.addEventListener('click', () => { mobileMenuOpen = !mobileMenuOpen; renderAll(); });
+      const openCat = document.getElementById('open-cat-modal');
+      if (openCat) openCat.addEventListener('click', () => { showCategoryModal = !showCategoryModal; renderAll(); });
+      const closeCat = document.getElementById('close-cat-modal');
+      if (closeCat) closeCat.addEventListener('click', () => { showCategoryModal = false; renderAll(); });
+      const openMedia = document.getElementById('open-media-modal');
+      if (openMedia) openMedia.addEventListener('click', () => { showMediaDeleteModal = true; renderAll(); });
+      const closeMedia = document.getElementById('close-media-modal');
+      if (closeMedia) closeMedia.addEventListener('click', () => { showMediaDeleteModal = false; renderAll(); });
+      const confirmMedia = document.getElementById('confirm-media-modal');
+      if (confirmMedia) confirmMedia.addEventListener('click', () => { showMediaDeleteModal = false; renderAll(); });
+
+      document.getElementById('spec-panel').innerHTML = `
+        <div class="space-y-1.5">
+          <div class="font-semibold text-[var(--foreground)]">연동 API</div>
+          <ul class="space-y-1 font-mono text-[var(--muted-foreground)]">
+            ${cur.apis.map(a => `<li>${a}</li>`).join('')}
+          </ul>
+        </div>
+        <div class="space-y-1.5">
+          <div class="font-semibold text-[var(--foreground)]">핵심 동작 · 검증 규칙</div>
+          <ul class="list-disc pl-4 space-y-1 text-[var(--foreground)]">
+            ${cur.rules.map(r => `<li>${r}</li>`).join('')}
+          </ul>
+        </div>
+      `;
+    }
+
+    document.getElementById('vp-desktop').addEventListener('click', () => {
+      isMobile = false;
+      mobileMenuOpen = false;
+      document.getElementById('vp-desktop').className = 'px-3 py-1.5 rounded-md text-xs font-medium border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer';
+      document.getElementById('vp-mobile').className = 'px-3 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer';
+      renderAll();
+    });
+    document.getElementById('vp-mobile').addEventListener('click', () => {
+      isMobile = true;
+      document.getElementById('vp-mobile').className = 'px-3 py-1.5 rounded-md text-xs font-medium border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer';
+      document.getElementById('vp-desktop').className = 'px-3 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer';
+      renderAll();
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>

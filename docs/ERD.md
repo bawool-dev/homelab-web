@@ -238,9 +238,9 @@ erDiagram
 
 ## 4. MariaDB 11.4 + Spring Data JPA (Hibernate 6) 매핑 주의사항
 
-1. **JSON 컬럼과 `ddl-auto: validate`:**
-   - MariaDB 11.4에서 `JSON`은 내부적으로 `LONGTEXT` + `CHECK (json_valid(col))` 별칭으로 저장됩니다.
-   - JPA 엔티티에서는 Jackson 기반 `AttributeConverter` 또는 `@JdbcTypeCode(SqlTypes.JSON)`와 `@Column(columnDefinition = "LONGTEXT")`를 조합하면 `ddl-auto: validate`가 오류 없이 통과합니다.
+1. **JSON 문자열 컬럼 (`LONGTEXT`)과 `ddl-auto: validate`:**
+   - MariaDB 11.4에서 `JSON`은 내부적으로 `LONGTEXT` 별칭으로 저장되며, H2 테스트 환경과 `ddl-auto: validate` 일관성을 위해 `core_competencies`, `skills`, `tech_stack`을 `LONGTEXT` + Jackson `AttributeConverter`(`AbstractJsonListConverter`)로 매핑했습니다.
+   - `project.featured` / `visible`은 MariaDB(`TINYINT(1)` 동치)와 H2 양쪽 호환을 위해 `BOOLEAN NOT NULL DEFAULT FALSE`를 사용합니다.
 2. **DB `ENUM` 대신 `VARCHAR + CHECK` 사용 이유:**
    - Hibernate 6 `@Enumerated(EnumType.STRING)`과 충돌 없이 동작하며, 추후 상태/유형 값 추가 시 테이블 리빌드 없이 안전하게 변경할 수 있습니다.
 3. **KST 시간대 일관성 (`NFR-011`):**

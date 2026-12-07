@@ -10,9 +10,12 @@
 - [완료] 요구사항 정의서 작성
 - [완료] M1-1 화면별 필요 항목 검토 및 4가지 설계 체크포인트 확정
 - [완료] M1-2 MariaDB 11.4 ERD 확정([ERD.md](ERD.md)) 및 Flyway 초기 SQL 작성([V1__init.sql](sql/V1__init.sql))
-- [완료] M1-3 화면설계([SCREEN_DESIGN.md](SCREEN_DESIGN.md)) 및 REST API 상세 명세([API_SPEC.md](API_SPEC.md))
-- [진행 예정] M2 프로젝트 초기 생성 및 백엔드 MVP 개발
-- [미착수] M3 프론트엔드 구현, M4 배포·운영, M5 1차 오픈, M6 2차 확장
+- [완료] M1-3 화면설계([SCREEN_DESIGN.md](SCREEN_DESIGN.md)) 및 REST API 상세 명세([API_SPEC.md](API_SPEC.md)) — 노션 4개 문서 동기화 완료
+- [완료] M2-1 Spring Boot 3.4.5(Java 21, Gradle 8.14) 백엔드 초기 생성, Flyway `V1__init.sql` 적용, KST JPA Auditing, 공통 응답·예외·Security/CSRF 기반 구축 및 테스트 통과
+- [완료] M2-2 관리자 인증·인가(`/api/v1/auth/*`, 5회 실패 10분 잠금, 초기 관리자 환경변수 부트스트랩) 구현 및 통합 테스트 통과 (9/9)
+- [완료] M2-3 전체 도메인 API(`profile`, `category`, `media`, `post`, `project`, `home`, `admin/dashboard`) 구현 및 통합 테스트 통과 (20/20, N+1·SQLi·Magic Bytes·2단계 삭제 검증 완료)
+- [진행 예정] M2 백엔드 GitHub 커밋·푸시 및 M3 React 프론트엔드 MVP 개발
+- [미착수] M4 배포·운영(Docker Compose·Nginx·HTTPS·백업), M5 1차 오픈, M6 2차 확장
 
 ## 2.1 확정된 설계 결정사항
 - `post` / `project` 테이블·도메인·API·화면 분리 유지
@@ -32,3 +35,4 @@
 ## 4. 협업 방식
 - 완료된 항목과 예정 항목을 명확히 구분할 것
 - 각 단계마다 명령어, 설정 이유, 보안 주의사항, 검증 방법을 함께 제시할 것
+- 각 단계/업무 완료 시 별도 요청이 없어도 노션 `HomeLab` 폴더(`42fcfd70-ef34-813c-ad84-c81668f81561`)에 해당 작업 정리 페이지를 자동 작성할 것
