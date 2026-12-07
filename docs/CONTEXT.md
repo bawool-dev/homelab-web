@@ -1,0 +1,34 @@
+# 개인 홈랩 웹사이트 프로젝트 컨텍스트
+
+## 1. 프로젝트 개요
+- 목표: 기업 홈페이지 형태의 개인 PR, IT 포트폴리오, 홈랩 기술 문서(IT Lab) 운영 및 2차 개인 관리(다이어리·일정·TODO) 확장
+- 스택: Java 17+, Spring Boot 3.x, Spring Data JPA, Spring Security, Bean Validation, MariaDB 11.4, Flyway, React
+- 배포: Proxmox VE(pve01) → Ubuntu Server VM → Docker Compose, Nginx, Let's Encrypt
+- 상세 기획서: 노션 '개인 홈랩 웹사이트 개발 요구사항 정의서' 참조
+
+## 2. 현재 진행 상태 (2026-12-07 기준)
+- [완료] 요구사항 정의서 작성
+- [완료] M1-1 화면별 필요 항목 검토 및 4가지 설계 체크포인트 확정
+- [완료] M1-2 MariaDB 11.4 ERD 확정([ERD.md](ERD.md)) 및 Flyway 초기 SQL 작성([V1__init.sql](sql/V1__init.sql))
+- [완료] M1-3 화면설계([SCREEN_DESIGN.md](SCREEN_DESIGN.md)) 및 REST API 상세 명세([API_SPEC.md](API_SPEC.md))
+- [진행 예정] M2 프로젝트 초기 생성 및 백엔드 MVP 개발
+- [미착수] M3 프론트엔드 구현, M4 배포·운영, M5 1차 오픈, M6 2차 확장
+
+## 2.1 확정된 설계 결정사항
+- `post` / `project` 테이블·도메인·API·화면 분리 유지
+- 정렬: `post`(공개 `published_at DESC, id DESC` / 관리자 `updated_at DESC, id DESC`), `project`(`sort_order ASC, id DESC`, 기본값 `100`)
+- 카테고리 관리: `category` 테이블 + Flyway 초기 데이터(3종) + `/admin/posts` 경량 모달 (`post.category_id`는 `ON DELETE RESTRICT`)
+- Home 핵심 역량: `profile.core_competencies` JSON 컬럼(`{ title, description }[]`) 연동
+- `media` 삭제 시 `thumbnail_id`: `ON DELETE SET NULL` + 경고 모달 확인 후 즉시 삭제(`force=true` 2단계 확인)
+- Slug 규칙: 영문 소문자·숫자·하이픈(`^[a-z0-9-]+$`)
+- About 확장(`extra_links`, `avatar_media_id`): 1차 제외, 추후 필요 시 확장
+
+## 3. 핵심 원칙
+- 1차 MVP는 디자인보다 관리자 등록 → 공개 조회 흐름 완성을 우선함
+- URL 숨김이 아닌 Spring Security 기반 인증·인가(`/api/v1/admin/**` 보호) 적용
+- 태그·댓글·소셜 로그인·S3·K8s·CI/CD 자동화는 1차 범위에서 제외
+- Proxmox/내부 관리 화면은 외부 직접 공개 금지, 가정용 네트워크와 분리 운영
+
+## 4. 협업 방식
+- 완료된 항목과 예정 항목을 명확히 구분할 것
+- 각 단계마다 명령어, 설정 이유, 보안 주의사항, 검증 방법을 함께 제시할 것
