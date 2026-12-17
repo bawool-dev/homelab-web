@@ -6,7 +6,7 @@
 - 배포: Proxmox VE(pve01) → Ubuntu Server VM → Docker Compose, Nginx, Let's Encrypt
 - 상세 기획서: 노션 '개인 홈랩 웹사이트 개발 요구사항 정의서' 참조
 
-## 2. 현재 진행 상태 (2026-12-07 기준)
+## 2. 현재 진행 상태 (2026-12-17 기준)
 - [완료] 요구사항 정의서 작성
 - [완료] M1-1 화면별 필요 항목 검토 및 4가지 설계 체크포인트 확정
 - [완료] M1-2 MariaDB 11.4 ERD 확정([ERD.md](ERD.md)) 및 Flyway 초기 SQL 작성([V1__init.sql](sql/V1__init.sql))
@@ -18,7 +18,9 @@
 - [완료] M3-2 공개 6화면 구현 (`PublicLayout`, Home, About, IT Lab 목록·상세, Projects 목록·상세, 404) + 로컬 H2 실시간 프리뷰 태스크(`bootRunLocal`) 구성
 - [완료] M3-3 관리자 7화면 구현 (`AdminLayout/Guard`, 로그인, 대시보드, 게시글+카테고리 모달·편집기, 프로젝트, 프로필, 이미지 2단계 삭제) 및 `tsc && vite build` 통과 (M3 완료, GitHub 푸시 완료)
 - [완료] M4 배포·운영 코드 및 가이드 구축 (`Dockerfile` 2종, `docker-compose.yml`, Nginx HTTPS/TLS 1.2+/Rate Limit, 백업·복구·배포 스크립트, [OPERATIONS.md](OPERATIONS.md))
-- [진행 예정] M4 실서버 적용(Proxmox Ubuntu VM 배포·HTTPS 발급·백업 복구 리허설) 및 M5 1차 MVP 오픈
+- [완료] M4 실서버 배포 완료(집 Proxmox Ubuntu VM 배포, 초기 콘텐츠·관리자·백업 Cron 구성, Cloudflare 도메인 및 이중 공유기 포트포워딩 연결)
+- [완료] UI 리디자인 기획 및 최종 시안 확정([UI_REDESIGN_PLAN.md](UI_REDESIGN_PLAN.md)) — `BW >_ lab` 브랜드/파비콘, 저부하·고가독성 Home(추상 Hero + 50:50 Sticky Core Capabilities) 및 Canvas 0개 Project Detail 케이스스터디 확정
+- [진행 예정] `frontend/` UI 리디자인 실제 코드 반영·빌드 검증 및 실서버 운영 보안·안정성 점검
 - [미착수] M6 2차 확장(다이어리·일정·TODO)
 
 ## 2.1 확정된 설계 결정사항
