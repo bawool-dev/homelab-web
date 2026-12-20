@@ -1,13 +1,14 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { motion } from 'motion/react';
-import { ArrowUpRight, Search, X } from 'lucide-react';
+import { ArrowUpRight, MessageCircle, Search, X } from 'lucide-react';
 import { publicApi } from '../../api/publicApi';
 import { extractApiError } from '../../api/client';
 import type { CategoryData, PageResponse, PostSummary } from '../../types/api';
 import { PageMeta } from '../../components/common/PageMeta';
 import { Pagination } from '../../components/common/Pagination';
 import { EmptyView, ErrorView, LoadingView } from '../../components/common/StateViews';
+import { BUDDIES, openBuddyChat } from '../../content/buddies';
 import { formatDate } from '../../utils/format';
 
 export function LabListPage() {
@@ -67,36 +68,49 @@ export function LabListPage() {
   };
 
   return (
-    <div className="w-full bg-white text-[#1A1A1C]">
+    <div className="w-full bg-[#FAF7F2] text-[#2B2520]">
       <PageMeta title="IT Lab" description="홈랩 구축기, 기술 문서, 트러블슈팅 기록" />
 
-      {/* Dark Atmospheric Subpage Header */}
-      <section
-        className="relative overflow-hidden bg-[#0A0B0D] px-5 pb-16 pt-32 text-white sm:px-8 sm:pb-20 sm:pt-36"
-        style={{
-          backgroundImage:
-            'radial-gradient(ellipse 65% 85% at 88% 105%, rgba(0, 229, 212, 0.36) 0%, rgba(14, 147, 144, 0.22) 42%, rgba(10, 11, 13, 0) 72%)',
-        }}
-      >
-        <div className="mx-auto max-w-6xl">
-          <p className="font-mono text-xs font-bold tracking-[0.2em] text-[#00E5D4] uppercase">
-            IT Lab
-          </p>
-          <motion.h1
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45 }}
-            className="mt-3 font-display text-4xl font-extrabold tracking-tight text-white sm:text-6xl"
-          >
-            기술 문서 &amp; 홈랩 기록
-          </motion.h1>
-          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-white/70 sm:text-base">
-            Proxmox, Linux, Docker, 네트워크, 보안 구축 과정과 실전 트러블슈팅을 정리합니다.
-          </p>
+      {/* Warm Sage Subpage Header with Buggy */}
+      <section className="border-b border-[#E8DFD3] bg-gradient-to-b from-[#EBF3ED]/85 to-[#FAF7F2] px-5 py-12 sm:px-8 sm:py-16">
+        <div className="mx-auto flex max-w-[1400px] flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
+          <div className="space-y-3">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#CBE0D1] bg-white px-3 py-1 font-mono text-xs font-semibold text-[#436B4E]">
+              IT Lab · Guided by buggy
+            </span>
+            <motion.h1
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35 }}
+              className="font-display text-3xl font-extrabold tracking-tight text-[#2B2520] sm:text-5xl"
+            >
+              기술 문서 &amp; 홈랩 기록
+            </motion.h1>
+            <p className="max-w-2xl text-sm leading-relaxed text-[#62574D] sm:text-base">
+              Proxmox, Linux, Docker, 백엔드, 보안 구축 과정과 원인부터 파고든 실전 트러블슈팅을 기록합니다.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => openBuddyChat({ buddyId: 'buggy' })}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#CBE0D1] bg-white px-3.5 py-2 text-xs font-semibold text-[#436B4E] shadow-2xs transition-colors hover:bg-[#5B8A68] hover:text-white"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              <span>buggy에게 문서 찾기</span>
+            </button>
+            <img
+              src={BUDDIES.buggy.sprites.alt}
+              alt="책을 읽는 buggy"
+              className="h-24 w-24 shrink-0 animate-buddy-breathe object-contain sm:h-28 sm:w-28"
+              draggable={false}
+            />
+          </div>
         </div>
       </section>
 
-      <div className="mx-auto max-w-6xl space-y-8 px-5 py-12 sm:px-8 sm:py-16">
+      <div className="mx-auto max-w-[1400px] space-y-7 px-5 py-10 sm:px-8 sm:py-12">
         {/* 카테고리 필 탭 + 키워드 검색 */}
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-2 overflow-x-auto pb-1 md:pb-0">
@@ -105,8 +119,8 @@ export function LabListPage() {
               onClick={() => updateParams({ category: '', page: 1 })}
               className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition-colors ${
                 !category
-                  ? 'border-[#013E3E] bg-[#013E3E] text-white'
-                  : 'border-[#DCE4E4] bg-[#F4F8F8] text-[#5A6468] hover:border-[#0E9390]/45 hover:text-[#141619]'
+                  ? 'border-[#2B2520] bg-[#2B2520] text-[#FAF7F2]'
+                  : 'border-[#E5DACB] bg-white text-[#62574D] hover:border-[#5B8A68] hover:text-[#436B4E]'
               }`}
             >
               전체
@@ -118,8 +132,8 @@ export function LabListPage() {
                 onClick={() => updateParams({ category: cat.slug, page: 1 })}
                 className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition-colors ${
                   category === cat.slug
-                    ? 'border-[#0E9390] bg-[#0E9390] text-white'
-                    : 'border-[#DCE4E4] bg-[#F4F8F8] text-[#5A6468] hover:border-[#0E9390]/45 hover:text-[#141619]'
+                    ? 'border-[#5B8A68] bg-[#5B8A68] text-white'
+                    : 'border-[#E5DACB] bg-white text-[#62574D] hover:border-[#5B8A68] hover:text-[#436B4E]'
                 }`}
               >
                 {cat.name}
@@ -128,13 +142,13 @@ export function LabListPage() {
           </div>
 
           <form onSubmit={handleSearchSubmit} className="relative w-full md:w-72">
-            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64676E]" />
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8C7E71]" />
             <input
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="제목 · 요약 검색..."
-              className="w-full rounded-full border border-[#DCE4E4] bg-[#F4F8F8] py-2.5 pl-10 pr-9 text-sm text-[#141619] placeholder:text-[#5A6468] transition-colors focus:border-[#0E9390] focus:bg-white focus:outline-none"
+              className="w-full rounded-full border border-[#E5DACB] bg-white py-2.5 pl-10 pr-9 text-sm text-[#2B2520] placeholder:text-[#9B8E80] transition-colors focus:border-[#5B8A68] focus:outline-none"
             />
             {searchInput && (
               <button
@@ -143,7 +157,7 @@ export function LabListPage() {
                   setSearchInput('');
                   updateParams({ q: '', page: 1 });
                 }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64676E] hover:text-[#1A1A1C]"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8C7E71] hover:text-[#2B2520]"
                 aria-label="검색어 지우기"
               >
                 <X className="h-4 w-4" />
@@ -163,32 +177,32 @@ export function LabListPage() {
           />
         ) : (
           <>
-            <div className="space-y-4">
+            <div className="space-y-3.5">
               {result.data.map((post, idx) => (
                 <motion.div
                   key={post.id}
-                  initial={{ opacity: 0, y: 12 }}
+                  initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.3, delay: idx * 0.04 }}
+                  transition={{ duration: 0.25, delay: idx * 0.03 }}
                 >
                   <Link
                     to={`/lab/${post.slug}`}
-                    className="group flex flex-col justify-between gap-5 rounded-3xl border border-[#DCE4E4] bg-white p-6 transition-all duration-300 hover:-translate-y-0.5 hover:border-[#0E9390] sm:flex-row sm:items-center sm:p-7"
+                    className="cozy-card group flex flex-col justify-between gap-5 rounded-3xl p-5 sm:flex-row sm:items-center sm:p-6"
                   >
                     <div className="min-w-0 flex-1 space-y-2">
                       <div className="flex flex-wrap items-center gap-2.5 text-xs">
-                        <span className="rounded-full border border-[#0E9390]/40 bg-[#F4F8F8] px-3 py-0.5 font-mono font-semibold text-[#0E9390]">
+                        <span className="rounded-full bg-[#EBF3ED] px-3 py-0.5 font-mono font-semibold text-[#436B4E]">
                           {post.category.name}
                         </span>
-                        <time className="font-mono text-[#5A6468]">{formatDate(post.publishedAt)}</time>
+                        <time className="font-mono text-[#8C7E71]">{formatDate(post.publishedAt)}</time>
                       </div>
 
-                      <h2 className="font-display text-lg font-bold text-[#141619] transition-colors group-hover:text-[#0E9390] sm:text-xl">
+                      <h2 className="font-display text-lg font-bold text-[#2B2520] transition-colors group-hover:text-[#436B4E] sm:text-xl">
                         {post.title}
                       </h2>
 
                       {post.summary && (
-                        <p className="line-clamp-2 text-sm leading-relaxed text-[#5A6468]">
+                        <p className="line-clamp-2 text-sm leading-relaxed text-[#62574D]">
                           {post.summary}
                         </p>
                       )}
@@ -196,7 +210,7 @@ export function LabListPage() {
 
                     <div className="flex items-center justify-between gap-4 sm:justify-end">
                       {post.thumbnailUrl && (
-                        <div className="h-36 w-full shrink-0 overflow-hidden rounded-2xl border border-[#DCE4E4] bg-[#F4F8F8] sm:h-24 sm:w-36">
+                        <div className="h-36 w-full shrink-0 overflow-hidden rounded-2xl border border-[#E8DFD3] bg-[#F4EFE6] sm:h-24 sm:w-36">
                           <img
                             src={post.thumbnailUrl}
                             alt={post.title}
@@ -204,7 +218,7 @@ export function LabListPage() {
                           />
                         </div>
                       )}
-                      <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#DCE4E4] text-[#141619] transition-all group-hover:border-[#0E9390] group-hover:bg-[#0E9390] group-hover:text-white sm:inline-flex">
+                      <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#E5DACB] bg-[#FAF7F2] text-[#4A4038] transition-all group-hover:border-[#5B8A68] group-hover:bg-[#5B8A68] group-hover:text-white sm:inline-flex">
                         <ArrowUpRight className="h-4 w-4" />
                       </span>
                     </div>

@@ -1,0 +1,179 @@
+import buggyMain from '../assets/buddies/buggy_main.png';
+import buggyAvatar from '../assets/buddies/buggy_avatar.png';
+import buggyRead from '../assets/buddies/buggy_read.png';
+import buggyAha from '../assets/buddies/buggy_aha.png';
+import buggyInspect from '../assets/buddies/buggy_inspect.png';
+
+import lumoMain from '../assets/buddies/lumo_main.png';
+import lumoAvatar from '../assets/buddies/lumo_avatar.png';
+import lumoGlow from '../assets/buddies/lumo_glow.png';
+import lumoMug from '../assets/buddies/lumo_mug.png';
+import lumoStar from '../assets/buddies/lumo_star.png';
+
+import pipMain from '../assets/buddies/pip_main.png';
+import pipAvatar from '../assets/buddies/pip_avatar.png';
+import pipDash from '../assets/buddies/pip_dash.png';
+import pipCheck from '../assets/buddies/pip_check.png';
+import pipCelebrate from '../assets/buddies/pip_celebrate.png';
+
+import deskScene from '../assets/buddies/desk_scene.png';
+
+export type BuddyId = 'buggy' | 'lumo' | 'pip';
+
+export interface BuddyProfile {
+  id: BuddyId;
+  name: string;
+  titleKo: string;
+  titleEn: string;
+  tagline: string;
+  domainLabel: string;
+  route: string;
+  color: string;
+  colorDeep: string;
+  softBg: string;
+  borderColor: string;
+  sprites: {
+    main: string;
+    avatar: string;
+    active: string;
+    react: string;
+    alt: string;
+  };
+  idleLines: string[];
+  clickLines: string[];
+  ragGreeting: string;
+  quickQuestions: string[];
+}
+
+export const DESK_SCENE_IMAGE = deskScene;
+
+export const BUDDIES: Record<BuddyId, BuddyProfile> = {
+  buggy: {
+    id: 'buggy',
+    name: 'buggy',
+    titleKo: '스마트 탐험가',
+    titleEn: 'Curious & Smart Explorer',
+    tagline: '트러블슈팅 기록과 기술 문서를 돋보기로 꼼꼼히 찾아드려요.',
+    domainLabel: 'IT Lab · 트러블슈팅 & RAG 검색',
+    route: '/lab',
+    color: '#7A9E7E',
+    colorDeep: '#4F7253',
+    softBg: '#EEF4EF',
+    borderColor: '#CEE0D0',
+    sprites: {
+      main: buggyMain,
+      avatar: buggyAvatar,
+      active: buggyInspect,
+      react: buggyAha,
+      alt: buggyRead,
+    },
+    idleLines: [
+      '오, 이건 원리를 파보면 재밌겠는데?',
+      '어디 재미있는 로그 없나?',
+      '코드랑 에러 원인 추적 중...',
+      'Proxmox 서버 상태 양호!',
+    ],
+    clickLines: [
+      '오, 이건 원리를 파보면 재밌겠는데?',
+      '코드 분석이나 에러 디버깅, 저한테 물어보세요!',
+      '돋보기로 문서 속 핵심만 쏙 뽑아올게요.',
+    ],
+    ragGreeting:
+      '오, 이건 원리를 파보면 재밌겠는데? 호기심 많은 스마트 탐험가 buggy예요! 코드 분석, 에러·디버깅, 기술 개념이나 홈랩 자료 조사가 궁금하면 물어보세요.',
+    quickQuestions: [
+      'Docker랑 Proxmox 홈랩 구조 원리 알려줘',
+      'Spring Boot 에러 디버깅 팁이 궁금해',
+      'AI RAG는 어떤 구조로 붙일 예정이야?',
+    ],
+  },
+  lumo: {
+    id: 'lumo',
+    name: 'lumo',
+    titleKo: '따뜻한 아이디어 지킴이',
+    titleEn: 'Cozy Idea Keeper',
+    tagline: '개발자 이야기와 번뜩이는 아이디어를 따뜻하게 간직해요.',
+    domainLabel: 'About · 개발자 소개 & 아이디어',
+    route: '/about',
+    color: '#F4C553',
+    colorDeep: '#B37B12',
+    softBg: '#FEF7E2',
+    borderColor: '#F5DF9F',
+    sprites: {
+      main: lumoMain,
+      avatar: lumoAvatar,
+      active: lumoGlow,
+      react: lumoStar,
+      alt: lumoMug,
+    },
+    idleLines: [
+      '좋은 생각이야, 이렇게 묶어보면 어떨까?',
+      '따뜻한 커피 한 잔 어때요?',
+      '반짝이는 아이디어 정리 중 ✨',
+      '편하게 둘러보고 가세요',
+    ],
+    clickLines: [
+      '좋은 생각이야, 이렇게 묶어보면 어떨까?',
+      '글쓰기나 기획 브레인스토밍, 같이 해볼까? ✨',
+      '복잡한 생각도 따뜻하게 정리해 줄게!',
+    ],
+    ragGreeting:
+      '좋은 생각이야, 이렇게 묶어보면 어떨까? 따뜻한 아이디어 지킴이 lumo야 ✨ 글쓰기, 브레인스토밍, 기획 구조화나 일상 생각 정리를 도와줄게.',
+    quickQuestions: [
+      '블로그 글쓰기 구조화 아이디어 도와줘',
+      '새 사이드 프로젝트 기획 브레인스토밍 하자',
+      'BW.lab 소개 문구 느낌 어때?',
+    ],
+  },
+  pip: {
+    id: 'pip',
+    name: 'pip',
+    titleKo: '행동대장 해결사',
+    titleEn: 'Energetic Action Buddy',
+    tagline: '프로젝트 구축부터 배포까지, 직접 해내고 체크하는 행동대장!',
+    domainLabel: 'Projects · 구축 & 배포 아카이브',
+    route: '/projects',
+    color: '#E06D53',
+    colorDeep: '#B84734',
+    softBg: '#FCEEE9',
+    borderColor: '#F3C8BC',
+    sprites: {
+      main: pipMain,
+      avatar: pipAvatar,
+      active: pipDash,
+      react: pipCelebrate,
+      alt: pipCheck,
+    },
+    idleLines: [
+      '좋아! 지금 바로 해치우자!',
+      '할 일 체크리스트 확인 중!',
+      '오늘도 배포 완료! 가즈아!',
+      'Docker 컨테이너 전부 Healthy!',
+    ],
+    clickLines: [
+      '좋아! 지금 바로 해치우자!',
+      '할 일 정리랑 3줄 요약은 나한테 맡겨!',
+      '체크 완료! 다음 목표도 거뜬해!',
+    ],
+    ragGreeting:
+      '좋아! 지금 바로 해치우자! 에너지 넘치는 행동대장 pip이야! 할 일 정리, 일정 체크, 3줄 요약이나 프로젝트 구경까지 빠르게 도와줄게!',
+    quickQuestions: [
+      '오늘 할 일 3줄 요약하고 체크리스트 짜줘',
+      '대표 프로젝트 바로 보여줘!',
+      '오늘도 개발 화이팅 응원해 줘!',
+    ],
+  },
+};
+
+export const BUDDY_LIST: BuddyProfile[] = [BUDDIES.buggy, BUDDIES.lumo, BUDDIES.pip];
+
+/** Custom browser event name to open the AI RAG Buddy drawer from anywhere */
+export const OPEN_BUDDY_CHAT_EVENT = 'bwlab:open-buddy-chat';
+
+export interface OpenBuddyChatDetail {
+  buddyId?: BuddyId;
+  initialPrompt?: string;
+}
+
+export function openBuddyChat(detail: OpenBuddyChatDetail = {}) {
+  window.dispatchEvent(new CustomEvent<OpenBuddyChatDetail>(OPEN_BUDDY_CHAT_EVENT, { detail }));
+}

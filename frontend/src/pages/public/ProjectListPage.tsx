@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { motion } from 'motion/react';
-import { ArrowUpRight, FolderGit2 } from 'lucide-react';
+import { ArrowUpRight, FolderGit2, MessageCircle } from 'lucide-react';
 import { publicApi } from '../../api/publicApi';
 import { extractApiError } from '../../api/client';
 import type { PageResponse, ProjectSummary } from '../../types/api';
 import { PageMeta } from '../../components/common/PageMeta';
 import { Pagination } from '../../components/common/Pagination';
 import { EmptyView, ErrorView, LoadingView } from '../../components/common/StateViews';
+import { BUDDIES, openBuddyChat } from '../../content/buddies';
 import { formatPeriod } from '../../utils/format';
 
 const TYPE_TABS = [
@@ -51,36 +52,49 @@ export function ProjectListPage() {
   };
 
   return (
-    <div className="w-full bg-white text-[#1A1A1C]">
+    <div className="w-full bg-[#FAF7F2] text-[#2B2520]">
       <PageMeta title="Projects" description="개발 및 홈랩 인프라 프로젝트 포트폴리오" />
 
-      {/* Dark Atmospheric Subpage Header */}
-      <section
-        className="relative overflow-hidden bg-[#0A0B0D] px-5 pb-16 pt-32 text-white sm:px-8 sm:pb-20 sm:pt-36"
-        style={{
-          backgroundImage:
-            'radial-gradient(ellipse 65% 85% at 15% 105%, rgba(0, 229, 212, 0.34) 0%, rgba(14, 147, 144, 0.28) 45%, rgba(10, 11, 13, 0) 75%)',
-        }}
-      >
-        <div className="mx-auto max-w-6xl">
-          <p className="font-mono text-xs font-bold tracking-[0.2em] text-[#00E5D4] uppercase">
-            Projects
-          </p>
-          <motion.h1
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45 }}
-            className="mt-3 font-display text-4xl font-extrabold tracking-tight text-white sm:text-6xl"
-          >
-            프로젝트 포트폴리오
-          </motion.h1>
-          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-white/70 sm:text-base">
-            직접 설계하고 구축·운영한 개발(DEV) 및 홈랩 인프라(INFRA) 프로젝트입니다.
-          </p>
+      {/* Warm Terracotta Header with Pip */}
+      <section className="border-b border-[#E8DFD3] bg-gradient-to-b from-[#FCECE8]/80 to-[#FAF7F2] px-5 py-12 sm:px-8 sm:py-16">
+        <div className="mx-auto flex max-w-[1400px] flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
+          <div className="space-y-3">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F2C9C0] bg-white px-3 py-1 font-mono text-xs font-semibold text-[#B84734]">
+              Projects · Guided by pip
+            </span>
+            <motion.h1
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35 }}
+              className="font-display text-3xl font-extrabold tracking-tight text-[#2B2520] sm:text-5xl"
+            >
+              프로젝트 포트폴리오
+            </motion.h1>
+            <p className="max-w-2xl text-sm leading-relaxed text-[#62574D] sm:text-base">
+              직접 설계하고 구축·배포까지 끝낸 개발(DEV) 및 홈랩 인프라(INFRA) 결과물입니다.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => openBuddyChat({ buddyId: 'pip' })}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#F2C9C0] bg-white px-3.5 py-2 text-xs font-semibold text-[#B84734] shadow-2xs transition-colors hover:bg-[#D45B46] hover:text-white"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              <span>pip에게 추천받기</span>
+            </button>
+            <img
+              src={BUDDIES.pip.sprites.alt}
+              alt="체크리스트를 든 pip"
+              className="h-24 w-24 shrink-0 animate-buddy-breathe object-contain sm:h-28 sm:w-28"
+              draggable={false}
+            />
+          </div>
         </div>
       </section>
 
-      <div className="mx-auto max-w-6xl space-y-8 px-5 py-12 sm:px-8 sm:py-16">
+      <div className="mx-auto max-w-[1400px] space-y-7 px-5 py-10 sm:px-8 sm:py-12">
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
           {TYPE_TABS.map((tab) => (
             <button
@@ -89,8 +103,8 @@ export function ProjectListPage() {
               onClick={() => setFilter(tab.value, 1)}
               className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition-colors ${
                 type === tab.value
-                  ? 'border-[#013E3E] bg-[#013E3E] text-white'
-                  : 'border-[#DCE4E4] bg-[#F4F8F8] text-[#5A6468] hover:border-[#0E9390]/45 hover:text-[#141619]'
+                  ? 'border-[#D45B46] bg-[#D45B46] text-white'
+                  : 'border-[#E5DACB] bg-white text-[#62574D] hover:border-[#D45B46] hover:text-[#B84734]'
               }`}
             >
               {tab.label}
@@ -115,15 +129,15 @@ export function ProjectListPage() {
                 return (
                   <motion.div
                     key={proj.id}
-                    initial={{ opacity: 0, y: 16 }}
+                    initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.35, delay: idx * 0.05 }}
+                    transition={{ duration: 0.3, delay: idx * 0.04 }}
                   >
                     <Link
                       to={`/projects/${proj.slug}`}
-                      className="group flex h-full flex-col overflow-hidden rounded-3xl border border-[#DCE4E4] bg-white transition-all duration-300 hover:-translate-y-1 hover:border-[#0E9390]"
+                      className="cozy-card group flex h-full flex-col overflow-hidden rounded-3xl"
                     >
-                      <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#0A0B0D]">
+                      <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#F4EFE6]">
                         {proj.thumbnailUrl ? (
                           <img
                             src={proj.thumbnailUrl}
@@ -132,53 +146,53 @@ export function ProjectListPage() {
                           />
                         ) : (
                           <div
-                            className="flex h-full w-full flex-col justify-between p-6 text-white"
+                            className="flex h-full w-full flex-col justify-between p-5"
                             style={{
-                              backgroundImage:
+                              background:
                                 idx % 2 === 0
-                                  ? 'radial-gradient(ellipse 80% 70% at 85% 90%, rgba(0,229,212,0.5), rgba(14,147,144,0.28) 45%, rgba(10,11,13,0) 75%)'
-                                  : 'radial-gradient(ellipse 80% 70% at 15% 85%, rgba(14,147,144,0.6), rgba(1,62,62,0.35) 45%, rgba(10,11,13,0) 75%)',
+                                  ? 'linear-gradient(135deg, #FCECE8 0%, #FDF5DF 100%)'
+                                  : 'linear-gradient(135deg, #EBF3ED 0%, #F4EFE6 100%)',
                             }}
                           >
                             <div className="flex items-center justify-between">
-                              <span className="font-mono text-[11px] uppercase tracking-wider text-[#8FE3DB]/75">
+                              <span className="font-mono text-[11px] font-semibold text-[#6E6257]">
                                 {proj.slug}
                               </span>
-                              <FolderGit2 className="h-5 w-5 text-[#00E5D4]" />
+                              <FolderGit2 className="h-5 w-5 text-[#D45B46]" />
                             </div>
-                            <p className="font-display text-2xl font-bold leading-tight tracking-tight text-white">
+                            <p className="font-display text-xl font-extrabold leading-snug text-[#2B2520]">
                               {proj.title}
                             </p>
                           </div>
                         )}
-                        <span className="absolute left-4 top-4 rounded-full border border-white/15 bg-[#0A0B0D]/80 px-3 py-1 font-mono text-[11px] font-semibold text-[#8FE3DB] backdrop-blur-md">
+                        <span className="absolute left-3.5 top-3.5 rounded-full border border-white/60 bg-white/90 px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#B84734] backdrop-blur-sm">
                           {proj.type}
                         </span>
                       </div>
 
-                      <div className="flex flex-1 flex-col p-6">
+                      <div className="flex flex-1 flex-col p-5">
                         <div className="flex items-start justify-between gap-2">
-                          <h2 className="text-lg font-bold leading-snug text-[#141619] transition-colors group-hover:text-[#0E9390]">
+                          <h2 className="font-display text-lg font-bold leading-snug text-[#2B2520] transition-colors group-hover:text-[#B84734]">
                             {proj.title}
                           </h2>
-                          <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-[#5A6468] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#0E9390]" />
+                          <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-[#8C7E71] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#D45B46]" />
                         </div>
-                        {period && <p className="mt-1 font-mono text-xs text-[#5A6468]">{period}</p>}
-                        <p className="mt-2.5 line-clamp-2 flex-1 text-sm leading-relaxed text-[#5A6468]">
+                        {period && <p className="mt-1 font-mono text-xs text-[#8C7E71]">{period}</p>}
+                        <p className="mt-2 line-clamp-2 flex-1 text-sm leading-relaxed text-[#62574D]">
                           {proj.summary}
                         </p>
                         {proj.techStack.length > 0 && (
-                          <div className="mt-4 flex flex-wrap gap-1.5 border-t border-[#DCE4E4] pt-4">
+                          <div className="mt-4 flex flex-wrap gap-1.5 border-t border-[#F1EAE0] pt-3.5">
                             {proj.techStack.slice(0, 5).map((tech) => (
                               <span
                                 key={tech}
-                                className="rounded-full border border-[#0E9390]/30 bg-[#F4F8F8] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#013E3E]"
+                                className="rounded-full bg-[#F4EFE6] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#4A4038]"
                               >
                                 {tech}
                               </span>
                             ))}
                             {proj.techStack.length > 5 && (
-                              <span className="rounded-full bg-[#F4F8F8] px-2.5 py-0.5 font-mono text-[11px] text-[#5A6468]">
+                              <span className="rounded-full bg-[#F4EFE6] px-2.5 py-0.5 font-mono text-[11px] text-[#8C7E71]">
                                 +{proj.techStack.length - 5}
                               </span>
                             )}

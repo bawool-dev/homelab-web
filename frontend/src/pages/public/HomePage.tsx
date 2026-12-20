@@ -1,20 +1,36 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { motion } from 'motion/react';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  BookOpen,
+  FolderGit2,
+  MessageCircle,
+  Server,
+  Sparkles,
+} from 'lucide-react';
 import { publicApi } from '../../api/publicApi';
 import { extractApiError } from '../../api/client';
 import type { HomeData, SkillGroup } from '../../types/api';
 import { PageMeta } from '../../components/common/PageMeta';
 import { Hero } from '../../components/home/Hero';
-import {
-  ApproachStageSection,
-  CoreScrollytellingSection,
-  FaqSection,
-  ManifestoSection,
-  PrecisionBentoSection,
-  StackPlaygroundSection,
-  TelemetryAchieveSection,
-} from '../../components/home/AboutMeSections';
-import { WorkSection } from '../../components/home/WorkSection';
-import { intro } from '../../content/me';
+import { BUDDIES, BUDDY_LIST, openBuddyChat } from '../../content/buddies';
+import { formatDate, formatPeriod } from '../../utils/format';
+
+const FALLBACK_SKILLS: SkillGroup[] = [
+  { category: 'Backend', items: ['Java 21', 'Spring Boot 3.4', 'JPA', 'MariaDB'] },
+  { category: 'Frontend', items: ['React 19', 'TypeScript', 'Tailwind CSS', 'Vite'] },
+  { category: 'Homelab & Infra', items: ['Proxmox VE', 'Ubuntu 24.04', 'Docker', 'Nginx', 'TLS 1.3'] },
+  { category: 'Next Up', items: ['AI RAG Pipeline', 'Vector Search', 'Self-Hosted LLM'] },
+];
+
+const HOMELAB_SPECS = [
+  { label: 'Hypervisor', value: 'Proxmox VE 9.3 (pve01)' },
+  { label: 'App Node', value: 'Ubuntu 24.04 · Docker Compose' },
+  { label: 'Security', value: 'Let’s Encrypt TLS 1.3 · UFW' },
+  { label: 'Reliability', value: 'systemd Daily Backup · Uptime Kuma' },
+];
 
 export function HomePage() {
   const [data, setData] = useState<HomeData | null>(null);
@@ -40,36 +56,417 @@ export function HomePage() {
       .catch(() => {});
   }, []);
 
-  return (
-    <div className="w-full">
-      <PageMeta title="Home" description={data?.profile.headline || intro} />
+  const displaySkills = skills.length > 0 ? skills : FALLBACK_SKILLS;
+  const latestPosts = data?.latestPosts ?? [];
+  const featuredProjects = data?.featuredProjects ?? [];
 
-      {/* 1. Optical Teal/Cyan Precision Hero with 3D BW.lab Sculpture */}
+  return (
+    <div className="w-full bg-[#FAF8F3]">
+      <PageMeta
+        title="Home"
+        description={data?.profile.headline || 'AI Buddies와 함께 기록하는 개인 홈랩 연구실'}
+      />
+
+      {/* 1. Living Buggy & Friends Free-Roaming Hero + Ask-a-Buddy RAG Bar */}
       <Hero name={data?.profile.name || 'BW'} />
 
-      {/* 2. Blur-to-Sharp Optical Focus Manifesto (Weekends signature) */}
-      <ManifestoSection />
+      {/* 2. Meet Buggy & Friends — Practical Entry Cards */}
+      <section className="mx-auto max-w-[1400px] px-5 py-6 sm:px-8">
+        <div className="mb-5 flex items-end justify-between gap-4">
+          <div>
+            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#8C7E71]">
+              AI Buddies
+            </p>
+            <h2 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[#2B2520]">
+              세 친구가 안내하는 BW.lab
+            </h2>
+          </div>
+          <span className="hidden rounded-full border border-[#E5DACB] bg-white px-3 py-1 font-mono text-[11px] text-[#6E6257] sm:inline-flex">
+            각 영역 탐색 + 추후 AI RAG 역할 분담
+          </span>
+        </div>
 
-      {/* 3. 4-Column Viewfinder Stage + Continuous Rolling Ruler (iCore signature) */}
-      <ApproachStageSection />
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {BUDDY_LIST.map((b, idx) => (
+            <motion.div
+              key={b.id}
+              initial={{ opacity: 0, y: 12 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.25 }}
+              transition={{ duration: 0.35, delay: idx * 0.06 }}
+              className="cozy-card flex flex-col justify-between rounded-3xl p-5"
+            >
+              <div>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <span
+                      className="inline-block rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold"
+                      style={{ backgroundColor: b.softBg, color: b.colorDeep }}
+                    >
+                      {b.domainLabel}
+                    </span>
+                    <h3 className="mt-2 font-display text-xl font-extrabold text-[#2B2520]">
+                      {b.name}{' '}
+                      <span className="text-sm font-semibold text-[#6E6257]">· {b.titleKo}</span>
+                    </h3>
+                  </div>
+                  <img
+                    src={b.sprites.alt}
+                    alt={b.name}
+                    className="h-16 w-16 shrink-0 object-contain"
+                    draggable={false}
+                  />
+                </div>
+                <p className="mt-3 text-sm leading-relaxed text-[#62574D]">{b.tagline}</p>
+              </div>
 
-      {/* 4. 3-Tone Staggered Hardware Bento (iCore signature) */}
-      <PrecisionBentoSection />
+              <div className="mt-5 flex items-center gap-2 border-t border-[#F1EAE0] pt-4">
+                <Link
+                  to={b.route}
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+                  style={{ backgroundColor: b.color }}
+                >
+                  <span>바로 가기</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => openBuddyChat({ buddyId: b.id })}
+                  className="inline-flex items-center gap-1 rounded-2xl border border-[#E5DACB] bg-[#FAF7F2] px-3 py-2 text-xs font-semibold text-[#4A4038] transition-colors hover:border-[#2B2520] hover:bg-white"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  <span>대화</span>
+                </button>
+              </div>
+            </motion.div>
+          ))}
+        </div>
+      </section>
 
-      {/* 5. Deep Dark Split Scrollytelling + Cyan Progress Bar (Soijeong strength) */}
-      <CoreScrollytellingSection competencies={data?.profile.coreCompetencies ?? []} />
+      {/* 3. Latest IT Lab Posts — Guided by Buggy */}
+      <section className="mx-auto max-w-[1400px] px-5 py-10 sm:px-8">
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <img
+              src={BUDDIES.buggy.sprites.avatar}
+              alt="buggy"
+              className="h-12 w-12 rounded-full border border-[#CBE0D1] bg-[#EBF3ED] shadow-2xs"
+            />
+            <div>
+              <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#5B8A68]">
+                IT Lab · Latest Notes
+              </p>
+              <h2 className="font-display text-2xl font-extrabold tracking-tight text-[#2B2520]">
+                최근 트러블슈팅 &amp; 기술 기록
+              </h2>
+            </div>
+          </div>
 
-      {/* 6. Featured Projects + Cleanroom IT Lab / Now Tabs */}
-      <WorkSection data={data} loading={loading} error={error} onRetry={load} />
+          <Link
+            to="/lab"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#CBE0D1] bg-[#EBF3ED] px-4 py-2 text-xs font-semibold text-[#436B4E] transition-colors hover:bg-[#5B8A68] hover:text-white"
+          >
+            <span>IT Lab 전체 보기</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
 
-      {/* 7. Giant Background Type Behind Telemetry KPI Cards (Weekends signature) */}
-      <TelemetryAchieveSection />
+        {loading ? (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {[0, 1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="h-32 animate-pulse rounded-3xl border border-[#E8DFD3] bg-white/70"
+              />
+            ))}
+          </div>
+        ) : error ? (
+          <div className="flex flex-col items-center justify-between gap-4 rounded-3xl border border-[#E8DFD3] bg-white p-6 text-center sm:flex-row sm:text-left">
+            <div className="flex items-center gap-4">
+              <img src={BUDDIES.buggy.sprites.active} alt="buggy" className="h-14 w-14 object-contain" />
+              <div>
+                <p className="text-sm font-bold text-[#2B2520]">
+                  백엔드 API 연결 대기 중이에요
+                </p>
+                <p className="mt-0.5 text-xs text-[#6E6257]">
+                  실서버(`bwlab.dev`)에서는 DB에 저장된 최신 IT Lab 글이 자동으로 표시됩니다.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={load}
+              className="rounded-full border border-[#CBE0D1] bg-[#EBF3ED] px-4 py-2 text-xs font-semibold text-[#436B4E] hover:bg-[#5B8A68] hover:text-white"
+            >
+              다시 불러오기
+            </button>
+          </div>
+        ) : latestPosts.length === 0 ? (
+          <div className="flex items-center gap-4 rounded-3xl border border-dashed border-[#DFD4C4] bg-white/70 p-7">
+            <img src={BUDDIES.buggy.sprites.alt} alt="buggy" className="h-14 w-14 object-contain" />
+            <div>
+              <p className="text-sm font-bold text-[#2B2520]">아직 발행된 IT Lab 글이 없어요</p>
+              <p className="mt-0.5 text-xs text-[#6E6257]">
+                관리자 화면에서 첫 번째 트러블슈팅이나 홈랩 구축 기록을 작성해 보세요!
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {latestPosts.slice(0, 6).map((post) => (
+              <Link
+                key={post.id}
+                to={`/lab/${post.slug}`}
+                className="cozy-card group flex items-start justify-between gap-4 rounded-3xl p-5"
+              >
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="rounded-full bg-[#EBF3ED] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#436B4E]">
+                      {post.category.name}
+                    </span>
+                    <time className="font-mono text-[11px] text-[#8C7E71]">
+                      {formatDate(post.publishedAt)}
+                    </time>
+                  </div>
+                  <h3 className="line-clamp-2 font-display text-base font-bold text-[#2B2520] transition-colors group-hover:text-[#436B4E] sm:text-lg">
+                    {post.title}
+                  </h3>
+                </div>
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#F4EFE6] text-[#5B8A68] transition-colors group-hover:bg-[#5B8A68] group-hover:text-white">
+                  <BookOpen className="h-4 w-4" />
+                </span>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
 
-      {/* 8. Interactive Draggable Tech Stack Playground (Weekends tactile vibe) */}
-      <StackPlaygroundSection skills={skills} />
+      {/* 4. Featured Projects — Guided by Pip */}
+      <section className="mx-auto max-w-[1400px] px-5 py-10 sm:px-8">
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <img
+              src={BUDDIES.pip.sprites.avatar}
+              alt="pip"
+              className="h-12 w-12 rounded-full border border-[#F2C9C0] bg-[#FCECE8] shadow-2xs"
+            />
+            <div>
+              <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#D45B46]">
+                Projects · Built &amp; Shipped
+              </p>
+              <h2 className="font-display text-2xl font-extrabold tracking-tight text-[#2B2520]">
+                대표 프로젝트 아카이브
+              </h2>
+            </div>
+          </div>
 
-      {/* 9. Dark 3D Dotted Globe + Neon-Cyan Fade Glass FAQ Stage (iCore signature) */}
-      <FaqSection dark />
+          <Link
+            to="/projects"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#F2C9C0] bg-[#FCECE8] px-4 py-2 text-xs font-semibold text-[#B84734] transition-colors hover:bg-[#D45B46] hover:text-white"
+          >
+            <span>프로젝트 전체 보기</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        {loading ? (
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                className="h-64 animate-pulse rounded-3xl border border-[#E8DFD3] bg-white/70"
+              />
+            ))}
+          </div>
+        ) : featuredProjects.length === 0 ? (
+          <div className="flex items-center gap-4 rounded-3xl border border-dashed border-[#DFD4C4] bg-white/70 p-7">
+            <img src={BUDDIES.pip.sprites.alt} alt="pip" className="h-14 w-14 object-contain" />
+            <div>
+              <p className="text-sm font-bold text-[#2B2520]">
+                {error
+                  ? '실서버 연결 시 대표 프로젝트 카드가 표시됩니다'
+                  : '등록된 대표 프로젝트가 아직 없어요'}
+              </p>
+              <p className="mt-0.5 text-xs text-[#6E6257]">
+                Projects 페이지에서 개발(DEV) 및 홈랩 인프라(INFRA) 프로젝트를 확인할 수 있어요.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {featuredProjects.slice(0, 6).map((proj, idx) => {
+              const period = formatPeriod(proj.startDate, proj.endDate);
+              return (
+                <Link
+                  key={proj.id}
+                  to={`/projects/${proj.slug}`}
+                  className="cozy-card group flex h-full flex-col overflow-hidden rounded-3xl"
+                >
+                  <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#F4EFE6]">
+                    {proj.thumbnailUrl ? (
+                      <img
+                        src={proj.thumbnailUrl}
+                        alt={proj.title}
+                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div
+                        className="flex h-full w-full flex-col justify-between p-5"
+                        style={{
+                          background:
+                            idx % 2 === 0
+                              ? 'linear-gradient(135deg, #FCECE8 0%, #FDF5DF 100%)'
+                              : 'linear-gradient(135deg, #EBF3ED 0%, #F4EFE6 100%)',
+                        }}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono text-[11px] font-semibold text-[#6E6257]">
+                            {proj.slug}
+                          </span>
+                          <FolderGit2 className="h-5 w-5 text-[#D45B46]" />
+                        </div>
+                        <p className="font-display text-xl font-extrabold leading-snug text-[#2B2520]">
+                          {proj.title}
+                        </p>
+                      </div>
+                    )}
+                    <span className="absolute left-3.5 top-3.5 rounded-full border border-white/60 bg-white/90 px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#B84734] backdrop-blur-sm">
+                      {proj.type}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-1 flex-col p-5">
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="font-display text-base font-bold text-[#2B2520] transition-colors group-hover:text-[#B84734]">
+                        {proj.title}
+                      </h3>
+                      <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-[#8C7E71] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#D45B46]" />
+                    </div>
+                    {period && <p className="mt-1 font-mono text-[11px] text-[#8C7E71]">{period}</p>}
+                    <p className="mt-2 line-clamp-2 flex-1 text-xs leading-relaxed text-[#62574D] sm:text-sm">
+                      {proj.summary}
+                    </p>
+                    {proj.techStack.length > 0 && (
+                      <div className="mt-4 flex flex-wrap gap-1.5 border-t border-[#F1EAE0] pt-3">
+                        {proj.techStack.slice(0, 4).map((tech) => (
+                          <span
+                            key={tech}
+                            className="rounded-full bg-[#F4EFE6] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#4A4038]"
+                          >
+                            {tech}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* 5. Cozy Homelab Desk & Tech Stack — Guided by Lumo */}
+      <section className="mx-auto max-w-[1400px] px-5 py-10 sm:px-8">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          {/* Homelab Live Environment Card */}
+          <div className="rounded-3xl border border-[#F3DFAB] bg-[#FDF5DF]/65 p-6 sm:p-7 lg:col-span-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <img
+                  src={BUDDIES.lumo.sprites.avatar}
+                  alt="lumo"
+                  className="h-11 w-11 rounded-full border border-[#F3DFAB] bg-white"
+                />
+                <div>
+                  <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#B37B12]">
+                    Self-Hosted Lab
+                  </p>
+                  <h2 className="font-display text-lg font-extrabold text-[#2B2520]">
+                    직접 운영하는 홈랩 환경
+                  </h2>
+                </div>
+              </div>
+              <Server className="h-5 w-5 text-[#D99B26]" />
+            </div>
+
+            <dl className="mt-5 space-y-2.5">
+              {HOMELAB_SPECS.map((spec) => (
+                <div
+                  key={spec.label}
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-[#F3DFAB]/80 bg-white/85 px-3.5 py-2.5 text-xs"
+                >
+                  <dt className="font-mono font-semibold text-[#8C7E71]">{spec.label}</dt>
+                  <dd className="text-right font-semibold text-[#2B2520]">{spec.value}</dd>
+                </div>
+              ))}
+            </dl>
+
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#B37B12]">
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>Next Milestone: AI RAG 연동</span>
+              </span>
+              <Link
+                to="/about"
+                className="inline-flex items-center gap-1 text-xs font-bold text-[#2B2520] hover:text-[#B37B12]"
+              >
+                <span>About 더 보기</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          </div>
+
+          {/* Practical Skills Overview Card */}
+          <div className="rounded-3xl border border-[#E8DFD3] bg-white p-6 sm:p-7 lg:col-span-7">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#8C7E71]">
+                  Toolbox &amp; Stack
+                </p>
+                <h2 className="mt-0.5 font-display text-lg font-extrabold text-[#2B2520]">
+                  주로 다루는 기술과 도구
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  openBuddyChat({
+                    buddyId: 'lumo',
+                    initialPrompt: '주로 사용하는 기술 스택이 궁금해요',
+                  })
+                }
+                className="rounded-full border border-[#E5DACB] bg-[#FAF7F2] px-3 py-1.5 text-xs font-semibold text-[#4A4038] transition-colors hover:border-[#D99B26] hover:text-[#B37B12]"
+              >
+                lumo에게 물어보기
+              </button>
+            </div>
+
+            <div className="mt-5 divide-y divide-[#F1EAE0]">
+              {displaySkills.map((group) => (
+                <div
+                  key={group.category}
+                  className="flex flex-col gap-2 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
+                >
+                  <span className="w-32 shrink-0 font-mono text-xs font-semibold text-[#6E6257]">
+                    {group.category}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {group.items.map((item) => (
+                      <span
+                        key={item}
+                        className="rounded-full border border-[#E8DFD3] bg-[#FAF7F2] px-3 py-1 font-mono text-xs font-medium text-[#2B2520]"
+                      >
+                        {item}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

@@ -36,21 +36,21 @@ export function LabDetailPage() {
 
   if (loading) {
     return (
-      <div className="min-h-[60vh] bg-white pt-32">
+      <div className="min-h-[60vh] bg-[#FAF7F2] pt-24">
         <LoadingView />
       </div>
     );
   }
   if (notFound) {
     return (
-      <div className="min-h-[60vh] bg-white pt-32">
+      <div className="min-h-[60vh] bg-[#FAF7F2] pt-24">
         <NotFoundPage />
       </div>
     );
   }
   if (error || !post) {
     return (
-      <div className="min-h-[60vh] bg-white px-5 pt-32">
+      <div className="min-h-[60vh] bg-[#FAF7F2] px-5 pt-24">
         <ErrorView message={error || '게시글을 불러올 수 없습니다.'} />
       </div>
     );
@@ -60,53 +60,47 @@ export function LabDetailPage() {
   const updDate = formatDate(post.updatedAt);
 
   return (
-    <article className="w-full bg-white text-[#1A1A1C]">
+    <article className="w-full bg-[#FAF7F2] text-[#2B2520]">
       <PageMeta
         title={post.title}
         description={post.summary || post.title}
         ogImage={post.thumbnailUrl}
       />
 
-      {/* Dark Editorial Post Header */}
-      <header
-        className="relative overflow-hidden bg-[#0A0B0D] px-5 pb-14 pt-32 text-white sm:px-8 sm:pb-16 sm:pt-36"
-        style={{
-          backgroundImage:
-            'radial-gradient(ellipse 65% 80% at 85% 110%, rgba(0, 229, 212, 0.36) 0%, rgba(14, 147, 144, 0.22) 45%, rgba(10, 11, 13, 0) 74%)',
-        }}
-      >
-        <div className="mx-auto max-w-3xl space-y-4">
+      {/* Warm Clean Reading Header */}
+      <header className="border-b border-[#E8DFD3] bg-gradient-to-b from-[#EBF3ED]/70 to-[#FAF7F2] px-5 py-12 sm:px-8 sm:py-16">
+        <div className="mx-auto max-w-4xl space-y-4">
           <div className="flex flex-wrap items-center gap-3">
             <Link
               to={`/lab?category=${encodeURIComponent(post.category.slug)}`}
-              className="inline-block rounded-full border border-[#00E5D4]/45 bg-[#013E3E]/70 px-3.5 py-1 font-mono text-xs font-semibold text-[#8FE3DB] transition-colors hover:bg-[#0E9390] hover:text-white"
+              className="inline-block rounded-full border border-[#CBE0D1] bg-white px-3.5 py-1 font-mono text-xs font-semibold text-[#436B4E] transition-colors hover:bg-[#5B8A68] hover:text-white"
             >
               {post.category.name}
             </Link>
-            <div className="flex flex-wrap items-center gap-x-4 font-mono text-xs text-white/55">
+            <div className="flex flex-wrap items-center gap-x-4 font-mono text-xs text-[#8C7E71]">
               <span>발행 {pubDate}</span>
               {updDate && updDate !== pubDate && <span>수정 {updDate}</span>}
             </div>
           </div>
 
-          <h1 className="font-display text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl">
+          <h1 className="font-display text-3xl font-extrabold leading-tight tracking-tight text-[#2B2520] sm:text-4xl">
             {post.title}
           </h1>
           {post.summary && (
-            <p className="text-sm leading-relaxed text-white/70 sm:text-base">{post.summary}</p>
+            <p className="text-sm leading-relaxed text-[#62574D] sm:text-base">{post.summary}</p>
           )}
         </div>
       </header>
 
       {/* Body Container */}
-      <div className="mx-auto max-w-3xl space-y-10 px-5 py-12 sm:px-8 sm:py-16">
+      <div className="mx-auto max-w-4xl space-y-8 px-5 py-10 sm:px-8 sm:py-12">
         {post.thumbnailUrl && (
-          <div className="overflow-hidden rounded-3xl border border-[#E4E7EB] bg-[#F6F6F6]">
+          <div className="overflow-hidden rounded-3xl border border-[#E8DFD3] bg-[#F4EFE6]">
             <img src={post.thumbnailUrl} alt={post.title} className="max-h-[28rem] w-full object-cover" />
           </div>
         )}
 
-        <div className="rounded-3xl border border-[#E4E7EB] bg-white p-6 sm:p-10">
+        <div className="rounded-3xl border border-[#E8DFD3] bg-white p-6 shadow-2xs sm:p-10">
           <MarkdownViewer content={post.content} />
         </div>
 
@@ -116,12 +110,12 @@ export function LabDetailPage() {
             {post.previousPost && (
               <Link
                 to={`/lab/${post.previousPost.slug}`}
-                className="group flex h-full flex-col rounded-3xl border border-[#DCE4E4] bg-[#F4F8F8] p-5 transition-all hover:border-[#0E9390] hover:bg-white"
+                className="cozy-card group flex h-full flex-col rounded-3xl p-5"
               >
-                <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#5A6468]">
-                  <ArrowLeft className="h-3.5 w-3.5 text-[#0E9390]" /> 이전 글
+                <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#8C7E71]">
+                  <ArrowLeft className="h-3.5 w-3.5 text-[#5B8A68]" /> 이전 글
                 </span>
-                <span className="mt-1.5 line-clamp-1 text-sm font-bold text-[#141619] group-hover:text-[#0E9390]">
+                <span className="mt-1.5 line-clamp-1 text-sm font-bold text-[#2B2520] group-hover:text-[#436B4E]">
                   {post.previousPost.title}
                 </span>
               </Link>
@@ -131,12 +125,12 @@ export function LabDetailPage() {
             {post.nextPost && (
               <Link
                 to={`/lab/${post.nextPost.slug}`}
-                className="group flex h-full flex-col items-end rounded-3xl border border-[#DCE4E4] bg-[#F4F8F8] p-5 text-right transition-all hover:border-[#0E9390] hover:bg-white"
+                className="cozy-card group flex h-full flex-col items-end rounded-3xl p-5 text-right"
               >
-                <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#5A6468]">
-                  다음 글 <ArrowRight className="h-3.5 w-3.5 text-[#0E9390]" />
+                <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#8C7E71]">
+                  다음 글 <ArrowRight className="h-3.5 w-3.5 text-[#5B8A68]" />
                 </span>
-                <span className="mt-1.5 line-clamp-1 text-sm font-bold text-[#141619] group-hover:text-[#0E9390]">
+                <span className="mt-1.5 line-clamp-1 text-sm font-bold text-[#2B2520] group-hover:text-[#436B4E]">
                   {post.nextPost.title}
                 </span>
               </Link>
@@ -147,7 +141,7 @@ export function LabDetailPage() {
         <div className="text-center">
           <Link
             to="/lab"
-            className="inline-flex items-center gap-2 rounded-full border border-[#DCE4E4] bg-white px-6 py-2.5 text-sm font-semibold text-[#141619] transition-colors hover:border-[#0E9390] hover:bg-[#0E9390] hover:text-white"
+            className="inline-flex items-center gap-2 rounded-full border border-[#E5DACB] bg-white px-6 py-2.5 text-sm font-semibold text-[#2B2520] transition-colors hover:border-[#5B8A68] hover:bg-[#5B8A68] hover:text-white"
           >
             <List className="h-4 w-4" />
             IT Lab 목록으로

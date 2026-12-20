@@ -1,244 +1,903 @@
-import { type MouseEvent, useRef, useState } from 'react';
+import { type FormEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
 import {
-  motion,
-  useMotionTemplate,
-  useMotionValue,
-  useReducedMotion,
-  useScroll,
-  useSpring,
-  useTransform,
-} from 'motion/react';
-import { ArrowDown } from 'lucide-react';
-import heroSculpture from '../../assets/bwlab-hero-3d.jpg';
+  ArrowRight,
+  MessageCircle,
+  RotateCcw,
+  Send,
+  Sparkles,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  BUDDIES,
+  openBuddyChat,
+  type BuddyId,
+} from '../../content/buddies';
+import heroDeskBg from '../../assets/buddies/hero_cozy_desk_bg.jpg';
+import {
+  askBuddyAgent,
+  routeBuddy,
+  type BuddyAgentResponse,
+} from '../../services/buddyRouter';
 
 interface HeroProps {
-  name: string;
+  name?: string;
+  headline?: string;
 }
 
-export function Hero({ name }: HeroProps) {
-  const sectionRef = useRef<HTMLElement>(null);
-  const [bounceCount, setBounceCount] = useState(0);
-  const reduceMotion = useReducedMotion();
+type StageMode = 'idle' | 'peeking' | 'responding';
+type BuddyMood = 'roaming' | 'resting' | 'reacting';
 
-  // Scroll-linked subtle depth zoom & lift
-  const { scrollYProgress } = useScroll({
-    target: sectionRef,
-    offset: ['start start', 'end start'],
-  });
-  const scrollScale = useTransform(scrollYProgress, [0, 1], [1, 1.1]);
-  const scrollY = useTransform(scrollYProgress, [0, 1], [0, -40]);
-  const scrollOpacity = useTransform(scrollYProgress, [0, 0.88], [1, 0.25]);
+interface BuddyState {
+  id: BuddyId;
+  x: number; // % 10..90
+  y: number; // % 16..68 (above bottom prompt bar)
+  targetX: number;
+  targetY: number;
+  facingRight: boolean;
+  mood: BuddyMood;
+  pauseUntil: number;
+  reactUntil: number;
+  bubbleText: string | null;
+  bubbleUntil: number;
+  restPose: 'main' | 'alt';
+}
 
-  // Smooth spring-driven pointer tracking for subtle 3D parallax & ambient glow
-  const pointerX = useMotionValue(50);
-  const pointerY = useMotionValue(50);
-  const smoothX = useSpring(pointerX, { stiffness: 80, damping: 24 });
-  const smoothY = useSpring(pointerY, { stiffness: 80, damping: 24 });
+interface CrumbMarker {
+  id: number;
+  x: number;
+  y: number;
+}
 
-  const tiltY = useTransform(smoothX, [0, 100], [-6, 6]);
-  const tiltX = useTransform(smoothY, [0, 100], [5, -5]);
-  const shiftX = useTransform(smoothX, [0, 100], [-12, 12]);
-  const shiftY = useTransform(smoothY, [0, 100], [-8, 8]);
+const SAMPLE_PROMPTS: { label: string; query: string; hintBuddy: BuddyId }[] = [
+  { label: 'Docker & 홈랩 원리', query: 'Proxmox와 Docker 홈랩 서버 구조 원리 알려줘', hintBuddy: 'buggy' },
+  { label: '블로그 글 기획하기', query: '새 기술 블로그 글쓰기 아이디어 구조화 도와줘', hintBuddy: 'lumo' },
+  { label: '오늘 할 일 3줄 요약', query: '오늘 개발 할 일 3줄 요약하고 체크리스트 짜줘', hintBuddy: 'pip' },
+];
 
-  const spotlightBg = useMotionTemplate`radial-gradient(620px circle at ${smoothX}% ${smoothY}%, rgba(0, 229, 212, 0.18), rgba(14, 147, 144, 0.07) 42%, transparent 72%)`;
+function clamp(v: number, min: number, max: number) {
+  return Math.max(min, Math.min(max, v));
+}
 
-  const handleSectionMouseMove = (e: MouseEvent<HTMLElement>) => {
-    if (reduceMotion) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    pointerX.set(((e.clientX - rect.left) / rect.width) * 100);
-    pointerY.set(((e.clientY - rect.top) / rect.height) * 100);
+function pickRandom<T>(arr: T[]): T {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function getIdleBounds(id: BuddyId): { minY: number; maxY: number; speed: number } {
+  if (id === 'lumo') return { minY: 20, maxY: 48, speed: 10 }; // floats gently in sunlit air above the desk
+  if (id === 'pip') return { minY: 60, maxY: 73, speed: 16 }; // energetic hopping right on the wooden desk
+  return { minY: 59, maxY: 72, speed: 11 }; // curious left-right exploring right on the wooden desk
+}
+
+function createInitialBuddies(): Record<BuddyId, BuddyState> {
+  const now = performance.now();
+  return {
+    buggy: {
+      id: 'buggy',
+      x: 26,
+      y: 66,
+      targetX: 44,
+      targetY: 67,
+      facingRight: true,
+      mood: 'roaming',
+      pauseUntil: 0,
+      reactUntil: 0,
+      bubbleText: '오, 이건 원리를 파보면 재밌겠는데?',
+      bubbleUntil: now + 3800,
+      restPose: 'alt',
+    },
+    lumo: {
+      id: 'lumo',
+      x: 48,
+      y: 32,
+      targetX: 64,
+      targetY: 30,
+      facingRight: true,
+      mood: 'roaming',
+      pauseUntil: 0,
+      reactUntil: 0,
+      bubbleText: null,
+      bubbleUntil: 0,
+      restPose: 'main',
+    },
+    pip: {
+      id: 'pip',
+      x: 68,
+      y: 67,
+      targetX: 54,
+      targetY: 65,
+      facingRight: false,
+      mood: 'roaming',
+      pauseUntil: 0,
+      reactUntil: 0,
+      bubbleText: null,
+      bubbleUntil: 0,
+      restPose: 'main',
+    },
+  };
+}
+
+export function Hero({ headline }: HeroProps) {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const buddiesRef = useRef<Record<BuddyId, BuddyState>>(createInitialBuddies());
+  const hoveredBuddyRef = useRef<BuddyId | null>(null);
+  const stageModeRef = useRef<StageMode>('idle');
+
+  const [buddies, setBuddies] = useState<Record<BuddyId, BuddyState>>(() =>
+    createInitialBuddies(),
+  );
+  const [hoveredBuddy, setHoveredBuddy] = useState<BuddyId | null>(null);
+  const [crumb, setCrumb] = useState<CrumbMarker | null>(null);
+
+  // Prompt & Router State Machine: idle -> peeking -> responding
+  const [stageMode, setStageMode] = useState<StageMode>('idle');
+  const [question, setQuestion] = useState('');
+  const [isInputFocused, setIsInputFocused] = useState(false);
+  const [thinking, setThinking] = useState(false);
+  const [agentReply, setAgentReply] = useState<BuddyAgentResponse | null>(null);
+
+  // Live typing preview: who is raising their hand while user types!
+  const liveRoute = useMemo(() => {
+    if (!question.trim()) return null;
+    return routeBuddy(question);
+  }, [question]);
+
+  useEffect(() => {
+    stageModeRef.current = stageMode;
+  }, [stageMode]);
+
+  // Autonomous roaming loop (always runs smoothly in 'idle' mode!)
+  useEffect(() => {
+    let frameId = 0;
+    let lastTime = performance.now();
+    let lastSpeechTime = performance.now();
+
+    const step = (now: number) => {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      if (stageModeRef.current !== 'idle') {
+        frameId = window.requestAnimationFrame(step);
+        return;
+      }
+
+      const current = buddiesRef.current;
+      const next: Record<BuddyId, BuddyState> = { ...current };
+
+      const shouldChatter = now - lastSpeechTime > 5200;
+      const chatterCandidate = shouldChatter ? pickRandom<BuddyId>(['buggy', 'lumo', 'pip']) : null;
+      if (shouldChatter) lastSpeechTime = now;
+
+      (['buggy', 'lumo', 'pip'] as BuddyId[]).forEach((id) => {
+        const b = { ...current[id] };
+        const { minY, maxY, speed } = getIdleBounds(id);
+
+        if (b.bubbleText && now > b.bubbleUntil) {
+          b.bubbleText = null;
+        }
+
+        if (chatterCandidate === id && !b.bubbleText && b.mood !== 'reacting') {
+          const anyoneSpeaking = (['buggy', 'lumo', 'pip'] as BuddyId[]).some(
+            (other) => current[other].bubbleText !== null,
+          );
+          if (!anyoneSpeaking) {
+            b.bubbleText = pickRandom(BUDDIES[id].idleLines);
+            b.bubbleUntil = now + 3400;
+          }
+        }
+
+        if (b.mood === 'reacting') {
+          if (now >= b.reactUntil) {
+            b.mood = 'roaming';
+            b.targetX = clamp(12 + Math.random() * 76, 12, 88);
+            b.targetY = clamp(minY + Math.random() * (maxY - minY), minY, maxY);
+          }
+          next[id] = b;
+          return;
+        }
+
+        if (hoveredBuddyRef.current === id) {
+          b.mood = 'resting';
+          next[id] = b;
+          return;
+        }
+
+        if (b.mood === 'resting') {
+          if (now >= b.pauseUntil) {
+            b.mood = 'roaming';
+            b.targetX = clamp(12 + Math.random() * 76, 12, 88);
+            b.targetY = clamp(minY + Math.random() * (maxY - minY), minY, maxY);
+          }
+          next[id] = b;
+          return;
+        }
+
+        const dx = b.targetX - b.x;
+        const dy = b.targetY - b.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist < 1.4) {
+          b.mood = 'resting';
+          b.pauseUntil = now + 1500 + Math.random() * 2200;
+          b.restPose = Math.random() > 0.45 ? 'alt' : 'main';
+        } else {
+          const stepDist = Math.min(dist, speed * dt);
+          b.x = clamp(b.x + (dx / dist) * stepDist, 10, 90);
+          b.y = clamp(b.y + (dy / dist) * stepDist, minY, maxY);
+          if (Math.abs(dx) > 0.4) {
+            b.facingRight = dx > 0;
+          }
+        }
+
+        next[id] = b;
+      });
+
+      buddiesRef.current = next;
+      setBuddies(next);
+      frameId = window.requestAnimationFrame(step);
+    };
+
+    frameId = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(frameId);
+  }, []);
+
+  // Click empty stage in Idle mode -> buddies rush over to explore!
+  const handleStageClick = (e: MouseEvent<HTMLDivElement>) => {
+    if (stageMode === 'responding') return;
+    if (stageMode === 'peeking' && !question.trim()) {
+      setIsInputFocused(false);
+      setStageMode('idle');
+      return;
+    }
+    if (!stageRef.current || stageMode !== 'idle') return;
+
+    const rect = stageRef.current.getBoundingClientRect();
+    const clickX = clamp(((e.clientX - rect.left) / rect.width) * 100, 12, 88);
+    const clickY = clamp(((e.clientY - rect.top) / rect.height) * 100, 18, 66);
+
+    const markerId = Date.now();
+    setCrumb({ id: markerId, x: clickX, y: clickY });
+    window.setTimeout(() => {
+      setCrumb((prev) => (prev?.id === markerId ? null : prev));
+    }, 1200);
+
+    const now = performance.now();
+    const next = { ...buddiesRef.current };
+    (['buggy', 'lumo', 'pip'] as BuddyId[]).forEach((id, idx) => {
+      const { minY, maxY } = getIdleBounds(id);
+      const spreadX = (idx - 1) * 10;
+      const b = { ...next[id] };
+      b.mood = 'roaming';
+      b.pauseUntil = 0;
+      b.targetX = clamp(clickX + spreadX, 11, 89);
+      b.targetY = clamp(id === 'lumo' ? Math.min(clickY, maxY) : clickY, minY, maxY);
+      b.facingRight = b.targetX >= b.x;
+      if (id === 'buggy') {
+        b.bubbleText = '오? 저기 뭐가 있나 봐요!';
+        b.bubbleUntil = now + 2400;
+      }
+      next[id] = b;
+    });
+    buddiesRef.current = next;
+    setBuddies(next);
   };
 
-  const triggerCubeBounce = () => setBounceCount((c) => c + 1);
+  const handleBuddyClick = (e: MouseEvent<HTMLButtonElement>, id: BuddyId) => {
+    e.stopPropagation();
+
+    // If already in peeking/responding mode, clicking a buddy focuses input or switches attention
+    if (stageMode === 'responding') {
+      openBuddyChat({ buddyId: id });
+      return;
+    }
+
+    const now = performance.now();
+    const next = { ...buddiesRef.current };
+    const b = { ...next[id] };
+    b.mood = 'reacting';
+    b.reactUntil = now + 2200;
+    b.bubbleText = pickRandom(BUDDIES[id].clickLines);
+    b.bubbleUntil = now + 3800;
+    next[id] = b;
+    buddiesRef.current = next;
+    setBuddies(next);
+  };
+
+  const handleGatherAll = (e: MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    setAgentReply(null);
+    setStageMode('idle');
+    const now = performance.now();
+    const next = { ...buddiesRef.current };
+    const spots: Record<BuddyId, { x: number; y: number; line: string }> = {
+      buggy: { x: 36, y: 66, line: '집합 완료! 🔍' },
+      lumo: { x: 50, y: 34, line: '다 같이 모였어요 ✨' },
+      pip: { x: 64, y: 66, line: '준비 끝! 가즈아! 🚩' },
+    };
+
+    (['buggy', 'lumo', 'pip'] as BuddyId[]).forEach((id) => {
+      const b = { ...next[id] };
+      b.mood = 'roaming';
+      b.pauseUntil = 0;
+      b.targetX = spots[id].x;
+      b.targetY = spots[id].y;
+      b.facingRight = spots[id].x >= b.x;
+      b.bubbleText = spots[id].line;
+      b.bubbleUntil = now + 3000;
+      next[id] = b;
+    });
+    buddiesRef.current = next;
+    setBuddies(next);
+  };
+
+  const handleInputFocus = () => {
+    setIsInputFocused(true);
+    if (stageMode !== 'responding') {
+      setStageMode('peeking');
+    }
+  };
+
+  const handleInputBlur = () => {
+    setIsInputFocused(false);
+    // Return gently to idle if user didn't type anything and isn't viewing an answer
+    window.setTimeout(() => {
+      if (stageModeRef.current === 'peeking' && !inputRef.current?.value.trim()) {
+        setStageMode('idle');
+      }
+    }, 180);
+  };
+
+  const runPromptSubmit = async (rawText: string) => {
+    const text = rawText.trim();
+    if (!text || thinking) return;
+
+    setQuestion(text);
+    setThinking(true);
+    setStageMode('responding');
+
+    const [reply] = await Promise.all([
+      askBuddyAgent(text),
+      new Promise((resolve) => window.setTimeout(resolve, 360)),
+    ]);
+
+    setAgentReply(reply);
+    setThinking(false);
+  };
+
+  const handleFormSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void runPromptSubmit(question);
+  };
+
+  const resetToIdle = () => {
+    setAgentReply(null);
+    setQuestion('');
+    setThinking(false);
+    setStageMode('idle');
+  };
+
+  // Compute exact display coordinates & scale for each buddy across the 3 states!
+  const getBuddyDisplay = (id: BuddyId) => {
+    const b = buddies[id];
+    const profile = BUDDIES[id];
+
+    // 1) PEEKING STATE: all 3 huddle curiously right above the central prompt card!
+    if (stageMode === 'peeking') {
+      const peekX: Record<BuddyId, number> = { buggy: 34, lumo: 50, pip: 66 };
+      const peekTilt: Record<BuddyId, number> = { buggy: 6, lumo: 0, pip: -6 };
+      const isLiveWinner = liveRoute?.buddyId === id;
+
+      return {
+        x: peekX[id],
+        y: isLiveWinner ? 62 : 69, // matched buddy hops up excitedly right above the prompt card!
+        scale: isLiveWinner ? 1.12 : 0.98,
+        opacity: 1,
+        rotate: isLiveWinner ? 0 : peekTilt[id],
+        zIndex: isLiveWinner ? 35 : 25,
+        sprite: isLiveWinner ? profile.sprites.react : profile.sprites.main,
+        flip: false,
+        motionClass: isLiveWinner ? 'animate-buddy-hop' : 'animate-buddy-breathe',
+        bubble: isLiveWinner
+          ? id === 'buggy'
+            ? '오, 내 전문 분야인데?'
+            : id === 'lumo'
+              ? '아이디어 정리해 줄게 ✨'
+              : '좋아! 바로 맡겨!'
+          : null,
+        smoothTransition: true,
+      };
+    }
+
+    // 2) RESPONDING STATE: routed buddy zooms forward into spotlight, others wait in back!
+    if (stageMode === 'responding') {
+      const activeWinnerId: BuddyId =
+        agentReply?.buddyId ?? liveRoute?.buddyId ?? 'buggy';
+      const isWinner = id === activeWinnerId;
+
+      if (isWinner) {
+        return {
+          x: 24, // spotlight left-center standing right on the wooden desk!
+          y: 55,
+          scale: 1.28,
+          opacity: 1,
+          rotate: 0,
+          zIndex: 45,
+          sprite: thinking ? profile.sprites.active : profile.sprites.react,
+          flip: false,
+          motionClass: thinking ? 'animate-buddy-hop' : 'animate-buddy-react',
+          bubble: null, // Rendered as the big spotlight response card!
+          smoothTransition: true,
+        };
+      }
+
+      // The other 2 buddies step back gracefully on the far right, both clearly visible!
+      const waiters = (['buggy', 'lumo', 'pip'] as BuddyId[]).filter(
+        (other) => other !== activeWinnerId,
+      );
+      const waitIdx = waiters.indexOf(id);
+      return {
+        x: waitIdx === 0 ? 89 : 92,
+        y: waitIdx === 0 ? 38 : 65,
+        scale: 0.72,
+        opacity: 0.72,
+        rotate: 0,
+        zIndex: 12,
+        sprite: profile.sprites.main,
+        flip: true,
+        motionClass: 'animate-buddy-breathe',
+        bubble: null,
+        smoothTransition: true,
+      };
+    }
+
+    // 3) IDLE ROAMING STATE
+    let sprite = profile.sprites.main;
+    let motionClass = 'animate-buddy-breathe';
+
+    if (b.mood === 'reacting') {
+      sprite = profile.sprites.react;
+      motionClass = 'animate-buddy-react';
+    } else if (b.mood === 'roaming') {
+      if (id === 'pip') {
+        sprite = profile.sprites.active; // pip_dash
+        motionClass = 'animate-buddy-hop';
+      } else if (id === 'lumo') {
+        sprite = profile.sprites.active; // lumo_glow
+        motionClass = 'animate-buddy-float';
+      } else {
+        sprite = profile.sprites.main;
+        motionClass = 'animate-buddy-waddle';
+      }
+    } else {
+      sprite = b.restPose === 'alt' ? profile.sprites.alt : profile.sprites.main;
+      motionClass = id === 'lumo' ? 'animate-buddy-float' : 'animate-buddy-breathe';
+    }
+
+    return {
+      x: b.x,
+      y: b.y,
+      scale: 1,
+      opacity: 1,
+      rotate: 0,
+      zIndex: Math.round(b.y) + (hoveredBuddy === id || b.mood === 'reacting' ? 35 : 10),
+      sprite,
+      flip: !b.facingRight,
+      motionClass,
+      bubble: b.bubbleText,
+      smoothTransition: false,
+    };
+  };
+
+  const spotlightBuddy = agentReply ? BUDDIES[agentReply.buddyId] : null;
 
   return (
-    <section
-      ref={sectionRef}
-      onMouseMove={handleSectionMouseMove}
-      className="relative flex min-h-[100svh] w-full flex-col justify-between overflow-hidden bg-[#010305] px-5 pb-7 pt-24 text-white sm:px-8 sm:pb-9 sm:pt-28 lg:pt-32"
-    >
-      {/* Accessible H1 for SEO & Screen Readers */}
-      <h1 className="sr-only">{name}.lab — Homelab &amp; Engineering Portfolio</h1>
+    <section className="relative overflow-hidden bg-[#FAF8F3] pb-10 pt-5 sm:pb-14 sm:pt-7">
+      <div className="mx-auto max-w-[1400px] px-5 sm:px-8">
+        {/* Clean Editorial Top Row */}
+        <div className="flex flex-col justify-between gap-4 pb-5 sm:flex-row sm:items-end">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#E5DACB] bg-white px-3 py-1 text-xs font-semibold text-[#62574D] shadow-2xs">
+              <span className="h-2 w-2 rounded-full bg-[#7A9E7E]" />
+              <span>BW.lab · AI Buddies Playground</span>
+            </div>
+            <h1 className="font-display text-3xl font-extrabold tracking-tight text-[#2B2520] sm:text-4xl lg:text-[2.55rem] lg:leading-[1.16]">
+              {headline || '생각하고, 묻고, 만들어 보는 작은 연구실'}
+            </h1>
+            <p className="max-w-2xl text-sm leading-relaxed text-[#62574D] sm:text-[15px]">
+              질문을 입력하면{' '}
+              <strong className="font-semibold text-[#4F7253]">buggy</strong> ·{' '}
+              <strong className="font-semibold text-[#B37B12]">lumo</strong> ·{' '}
+              <strong className="font-semibold text-[#B84734]">pip</strong> 중 딱 맞는 친구가
+              앞으로 나와 답해줘요.
+            </p>
+          </div>
 
-      {/* Unified Atmospheric Bottom Teal Glow (screen-blended OVER unified #010305 canvas -> zero seam!) */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-20 mix-blend-screen"
-        style={{
-          background:
-            'radial-gradient(ellipse 90% 42% at 50% 106%, rgba(14, 147, 144, 0.42) 0%, rgba(1, 62, 62, 0.24) 44%, rgba(1, 3, 5, 0) 78%)',
-        }}
-      />
+          <div className="flex shrink-0 items-center gap-2">
+            <Link
+              to="/lab"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#2B2520] px-4 py-2.5 text-xs font-semibold text-[#FAF8F3] transition-colors hover:bg-[#4F7253] sm:text-sm"
+            >
+              <span>IT Lab 보기</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+            <Link
+              to="/projects"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#DFD4C4] bg-white px-4 py-2.5 text-xs font-semibold text-[#2B2520] transition-colors hover:border-[#E06D53] hover:text-[#B84734] sm:text-sm"
+            >
+              <span>Projects</span>
+            </Link>
+          </div>
+        </div>
 
-      {/* Subtle Ambient Cyan Spotlight */}
-      {!reduceMotion && (
-        <motion.div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-20 mix-blend-screen"
-          style={{ background: spotlightBg }}
-        />
-      )}
-
-      {/* Minimal White Slogan — Clean Architectural Header Caption */}
-      <motion.p
-        initial={reduceMotion ? false : { opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.7, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
-        className="relative z-30 mx-auto w-full max-w-7xl text-center font-display text-sm font-medium tracking-[0.26em] text-white/92 uppercase drop-shadow-[0_2px_16px_rgba(255,255,255,0.14)] sm:text-base sm:tracking-[0.28em] md:text-lg lg:text-xl"
-      >
-        TRACE. UNDERSTAND. BUILD.
-      </motion.p>
-
-      {/* Pure Clean 3D BW■lab Sculpture — Positioned Balanced Beneath Slogan */}
-      <div className="relative z-10 mx-auto -mt-6 flex w-full max-w-7xl items-start justify-center sm:-mt-20 lg:-mt-40">
-        <motion.div
-          style={
-            reduceMotion
-              ? undefined
-              : {
-                  scale: scrollScale,
-                  y: scrollY,
-                  opacity: scrollOpacity,
-                }
-          }
-          className="relative w-full max-w-7xl"
+        {/* ================================================================
+            LIVING HERO STAGE (Idle Roam -> Focus Peek -> Auto-Route Spotlight)
+            ================================================================ */}
+        <div
+          ref={stageRef}
+          onClick={handleStageClick}
+          role="region"
+          aria-label="AI Buddies 인터랙티브 히어로 캔버스"
+          className="relative flex min-h-[480px] w-full cursor-pointer select-none flex-col justify-between overflow-hidden rounded-[2rem] border border-[#E2D5C3] bg-[#FAF8F3] shadow-[0_24px_56px_-26px_rgba(64,48,34,0.24)] sm:min-h-[560px] lg:min-h-[610px]"
         >
-          <motion.button
-            type="button"
-            onClick={triggerCubeBounce}
-            aria-label="BW.lab 3D 시그니처"
-            initial={reduceMotion ? false : { opacity: 0, scale: 0.96, filter: 'blur(10px)' }}
-            animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
-            transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
-            style={
-              reduceMotion
-                ? undefined
-                : {
-                    rotateX: tiltX,
-                    rotateY: tiltY,
-                    x: shiftX,
-                    y: shiftY,
-                    transformPerspective: 1200,
-                  }
-            }
-            className="relative block w-full cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#00E5D4]"
-          >
-            {/* Seamless 4-Edge Feathered Canvas matching #010305 exactly */}
-            <div className="relative mx-auto w-full overflow-hidden">
-              <div className="relative w-full">
-                <img
-                  src={heroSculpture}
-                  alt={`${name}.lab 3D 티타늄 시그니처 워드마크`}
-                  className="mx-auto block w-full select-none object-cover object-center"
-                  draggable={false}
-                />
+          {/* Full-Bleed Cozy Hand-Drawn Wooden Desk Background */}
+          <img
+            src={heroDeskBg}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-bottom"
+          />
 
-                {/* 4-Edge Deep Obsidian Vignette Feathering into #010305 */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 z-10"
-                  style={{
-                    background: [
-                      'linear-gradient(to bottom, #010305 0%, rgba(1,3,5,0.65) 14%, rgba(1,3,5,0) 30%, rgba(1,3,5,0) 70%, rgba(1,3,5,0.78) 87%, #010305 100%)',
-                      'linear-gradient(to right, #010305 0%, rgba(1,3,5,0.75) 8%, rgba(1,3,5,0) 18%, rgba(1,3,5,0) 82%, rgba(1,3,5,0.75) 92%, #010305 100%)',
-                    ].join(', '),
+          {/* Subtle Dynamic Character Spotlight Wash (only intensifies when responding) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 transition-opacity duration-500"
+            style={{
+              background:
+                stageMode === 'responding' && spotlightBuddy
+                  ? `radial-gradient(ellipse 52% 50% at 24% 52%, ${spotlightBuddy.color}26, transparent 70%)`
+                  : 'linear-gradient(to bottom, rgba(250, 248, 243, 0.16) 0%, rgba(250, 248, 243, 0) 24%, rgba(43, 37, 32, 0.04) 100%)',
+            }}
+          />
+
+          {/* Top Status & Controls Bar */}
+          <div className="pointer-events-none relative z-30 flex items-center justify-between gap-2 px-4 pt-4 sm:px-6 sm:pt-5">
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#E5DACB] bg-white/90 px-3.5 py-1.5 text-[11px] font-semibold text-[#62574D] backdrop-blur-sm">
+              <span
+                className="h-2 w-2 animate-pulse rounded-full"
+                style={{
+                  backgroundColor:
+                    stageMode === 'responding' && spotlightBuddy
+                      ? spotlightBuddy.color
+                      : stageMode === 'peeking'
+                        ? '#F4C553'
+                        : '#7A9E7E',
+                }}
+              />
+              <span>
+                {stageMode === 'idle' &&
+                  '자유 배회 중 · 아래 입력창을 누르면 세 친구가 빼꼼 모여요!'}
+                {stageMode === 'peeking' &&
+                  (liveRoute
+                    ? `질문 분석 중 → ${BUDDIES[liveRoute.buddyId].name} (${BUDDIES[liveRoute.buddyId].titleKo})가 준비 중!`
+                    : '세 친구가 입력창 위에서 빼꼼 기다리는 중...')}
+                {stageMode === 'responding' &&
+                  (thinking
+                    ? '딱 맞는 친구를 부르는 중...'
+                    : `${spotlightBuddy?.name} (${spotlightBuddy?.titleKo})가 답변했어요!`)}
+              </span>
+            </div>
+
+            <div className="pointer-events-auto flex items-center gap-1.5">
+              {stageMode === 'responding' ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    resetToIdle();
                   }}
-                />
-
-                {/* Single Genuine 3D Luminous Cyan Cube (■) sitting flush on the baseline */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-[56.6%] top-[71.2%] z-20 w-[5.4%] -translate-x-1/2 -translate-y-full"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#E2D6C5] bg-white/95 px-3.5 py-1.5 text-[11px] font-semibold text-[#4A4038] shadow-2xs transition-colors hover:border-[#2B2520] hover:text-[#2B2520]"
                 >
-                  {/* Subtle teal floor reflection shrinking while cube is airborne */}
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>다시 놀기</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleGatherAll}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#E2D6C5] bg-white/95 px-3.5 py-1.5 text-[11px] font-semibold text-[#4A4038] shadow-2xs transition-colors hover:border-[#7A9E7E] hover:text-[#4F7253]"
+                >
+                  <Users className="h-3.5 w-3.5 text-[#7A9E7E]" />
+                  <span>다 모여라!</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Click-to-Attract Sparkle Marker (Idle Mode) */}
+          <AnimatePresence>
+            {crumb && (
+              <motion.div
+                key={crumb.id}
+                initial={{ opacity: 0.9, scale: 0.4 }}
+                animate={{ opacity: 0, scale: 2.1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.9, ease: 'easeOut' }}
+                style={{ left: `${crumb.x}%`, top: `${crumb.y}%` }}
+                className="pointer-events-none absolute z-10 h-10 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#F4C553] bg-[#F4C553]/25"
+              />
+            )}
+          </AnimatePresence>
+
+          {/* ==============================================================
+              THE THREE LIVING BUDDIES (Roam / Peek / Spotlight)
+              ============================================================== */}
+          {(['buggy', 'lumo', 'pip'] as BuddyId[]).map((id) => {
+            const profile = BUDDIES[id];
+            const d = getBuddyDisplay(id);
+            const isHovered = hoveredBuddy === id;
+
+            return (
+              <div
+                key={id}
+                style={{
+                  left: `${d.x}%`,
+                  top: `${d.y}%`,
+                  zIndex: d.zIndex,
+                  opacity: d.opacity,
+                  transform: `translate(-50%, -50%) scale(${d.scale}) rotate(${d.rotate}deg)`,
+                  transition: d.smoothTransition
+                    ? 'left 0.55s cubic-bezier(0.22, 1, 0.36, 1), top 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease'
+                    : 'transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease',
+                }}
+                className="absolute will-change-[left,top,transform]"
+              >
+                {/* Idle & Peeking Speech Bubble */}
+                <AnimatePresence>
+                  {d.bubble && (
+                    <motion.div
+                      key={`${id}-${d.bubble}`}
+                      initial={{ opacity: 0, y: 6, scale: 0.92 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -4, scale: 0.94 }}
+                      transition={{ duration: 0.2 }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openBuddyChat({ buddyId: id });
+                      }}
+                      className="pointer-events-auto absolute bottom-[calc(100%+8px)] left-1/2 z-50 w-max max-w-[215px] -translate-x-1/2 rounded-2xl border bg-white px-3 py-1.5 text-center text-[11px] font-semibold leading-snug text-[#2B2520] shadow-[0_10px_22px_-10px_rgba(43,37,32,0.24)] sm:max-w-[240px] sm:text-xs"
+                      style={{ borderColor: profile.borderColor }}
+                    >
+                      <span>{d.bubble}</span>
+                      <span
+                        className="absolute -bottom-1.5 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 border-b border-r bg-white"
+                        style={{ borderColor: profile.borderColor }}
+                      />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                <button
+                  type="button"
+                  onClick={(e) => handleBuddyClick(e, id)}
+                  onMouseEnter={() => {
+                    hoveredBuddyRef.current = id;
+                    setHoveredBuddy(id);
+                  }}
+                  onMouseLeave={() => {
+                    hoveredBuddyRef.current = null;
+                    setHoveredBuddy(null);
+                  }}
+                  aria-label={`${profile.name} (${profile.titleKo})`}
+                  className="group relative flex flex-col items-center rounded-3xl outline-none focus-visible:ring-2 focus-visible:ring-[#7A9E7E]/60"
+                >
+                  {/* Spotlight / Firefly Glow Aura */}
+                  {(id === 'lumo' || (stageMode === 'responding' && agentReply?.buddyId === id)) && (
+                    <span
+                      aria-hidden="true"
+                      className="animate-lumo-aura pointer-events-none absolute inset-0 -m-4 rounded-full blur-2xl"
+                      style={{ backgroundColor: `${profile.color}40` }}
+                    />
+                  )}
+
+                  {/* Ground Contact Shadow */}
                   <span
-                    key={`floor-glow-${bounceCount}`}
-                    className={`absolute left-1/2 top-[96%] h-[38%] w-[135%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#00E5D4]/45 blur-[8px] ${
-                      bounceCount > 0 ? 'animate-cube-floor-shadow' : ''
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute -bottom-1 left-1/2 h-3 -translate-x-1/2 rounded-full bg-[#4A392A]/15 blur-[3px] ${
+                      id === 'lumo' ? 'w-11 opacity-45' : 'w-14 opacity-75'
                     }`}
                   />
 
-                  {/* The Single 3D Perspective Cyan Cube — bounces "통-통-통!" on click */}
                   <div
-                    key={`bounce-cube-${bounceCount}`}
-                    data-testid="bouncy-cyan-cube"
-                    className={`relative aspect-square w-full origin-bottom will-change-transform ${
-                      bounceCount > 0
-                        ? bounceCount % 2 === 0
-                          ? 'animate-cube-bounce-r'
-                          : 'animate-cube-bounce-l'
-                        : ''
-                    }`}
+                    className={`relative transition-transform duration-200 group-hover:scale-110 ${d.motionClass}`}
                   >
-                    <svg
-                      viewBox="0 0 100 100"
-                      className="h-full w-full overflow-visible drop-shadow-[0_0_18px_rgba(0,229,212,0.85)]"
-                    >
-                      <defs>
-                        <linearGradient id="cube-top-face" x1="0%" y1="0%" x2="100%" y2="100%">
-                          <stop offset="0%" stopColor="#E6FFFD" />
-                          <stop offset="60%" stopColor="#8CF8EE" />
-                          <stop offset="100%" stopColor="#2EEBD8" />
-                        </linearGradient>
-                        <radialGradient id="cube-front-face" cx="42%" cy="42%" r="65%">
-                          <stop offset="0%" stopColor="#99FFF6" />
-                          <stop offset="52%" stopColor="#1DE9D8" />
-                          <stop offset="100%" stopColor="#0AA6A2" />
-                        </radialGradient>
-                        <linearGradient id="cube-side-face" x1="0%" y1="0%" x2="100%" y2="100%">
-                          <stop offset="0%" stopColor="#16C4BE" />
-                          <stop offset="100%" stopColor="#076E6C" />
-                        </linearGradient>
-                      </defs>
-
-                      <polygon
-                        points="12,18 82,18 92,8 22,8"
-                        fill="url(#cube-top-face)"
-                        stroke="#E6FFFD"
-                        strokeOpacity="0.85"
-                        strokeWidth="1.2"
-                      />
-                      <polygon
-                        points="82,18 92,8 92,84 82,94"
-                        fill="url(#cube-side-face)"
-                        stroke="#7BF5EA"
-                        strokeOpacity="0.45"
-                        strokeWidth="1"
-                      />
-                      <rect
-                        x="12"
-                        y="18"
-                        width="70"
-                        height="76"
-                        rx="3"
-                        fill="url(#cube-front-face)"
-                        stroke="#CCFFF9"
-                        strokeOpacity="0.75"
-                        strokeWidth="1.2"
-                      />
-                    </svg>
+                    <img
+                      src={d.sprite}
+                      alt={profile.name}
+                      draggable={false}
+                      style={{ transform: d.flip ? 'scaleX(-1)' : 'scaleX(1)' }}
+                      className="h-24 w-24 object-contain drop-shadow-[0_6px_12px_rgba(64,48,34,0.12)] sm:h-28 sm:w-28"
+                    />
                   </div>
-                </div>
+
+                  {/* Character Name Pill */}
+                  <span
+                    className="mt-0.5 inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold shadow-2xs transition-colors"
+                    style={{
+                      backgroundColor:
+                        isHovered || (stageMode === 'responding' && agentReply?.buddyId === id)
+                          ? profile.color
+                          : '#FFFFFF',
+                      borderColor: profile.borderColor,
+                      color:
+                        isHovered || (stageMode === 'responding' && agentReply?.buddyId === id)
+                          ? '#FFFFFF'
+                          : profile.colorDeep,
+                    }}
+                  >
+                    <span>{profile.name}</span>
+                  </span>
+                </button>
               </div>
+            );
+          })}
+
+          {/* ==============================================================
+              SPOTLIGHT RESPONSE SPEECH BUBBLE (State 3: Responding)
+              ============================================================== */}
+          <AnimatePresence>
+            {stageMode === 'responding' && agentReply && spotlightBuddy && !thinking && (
+              <motion.div
+                key={`reply-${agentReply.buddyId}-${agentReply.answer.slice(0, 12)}`}
+                initial={{ opacity: 0, y: 14, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 8, scale: 0.96 }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                onClick={(e) => e.stopPropagation()}
+                className="relative z-40 mx-4 mb-3 mt-auto self-end rounded-3xl border-2 bg-white/96 p-4 shadow-[0_20px_44px_-18px_rgba(43,37,32,0.28)] backdrop-blur-md sm:mb-4 sm:mr-[17%] sm:ml-[34%] sm:p-5"
+                style={{ borderColor: spotlightBuddy.borderColor }}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className="rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white"
+                      style={{ backgroundColor: spotlightBuddy.color }}
+                    >
+                      {spotlightBuddy.name} · {spotlightBuddy.titleKo}
+                    </span>
+                    <span className="font-mono text-[10px] text-[#8C7E71]">
+                      {agentReply.route.reason}
+                    </span>
+                    {agentReply.route.matchedKeywords.length > 0 && (
+                      <span className="hidden rounded-full bg-[#FAF8F3] px-2 py-0.5 font-mono text-[10px] text-[#6E6257] sm:inline">
+                        #{agentReply.route.matchedKeywords[0]}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={resetToIdle}
+                    aria-label="응답 닫기"
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#8C7E71] hover:bg-[#F4EFE6] hover:text-[#2B2520]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                <p
+                  className="mt-2 font-display text-sm font-extrabold sm:text-base"
+                  style={{ color: spotlightBuddy.colorDeep }}
+                >
+                  “{agentReply.leadLine}”
+                </p>
+
+                <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-[#3A322C] sm:text-sm">
+                  {agentReply.answer}
+                </p>
+
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {agentReply.links?.map((item) => (
+                    <Link
+                      key={item.to}
+                      to={item.to}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#E5DACB] bg-[#FAF8F3] px-3 py-1 text-xs font-semibold text-[#2B2520] transition-colors hover:border-[#7A9E7E] hover:bg-white"
+                    >
+                      <span>{item.label}</span>
+                      <ArrowRight className="h-3 w-3" />
+                    </Link>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openBuddyChat({
+                        buddyId: agentReply.buddyId,
+                        initialPrompt: question || undefined,
+                      })
+                    }
+                    className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+                    style={{ backgroundColor: spotlightBuddy.color }}
+                  >
+                    <MessageCircle className="h-3 w-3" />
+                    <span>채팅으로 이어가기</span>
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* ==============================================================
+              CENTERED PROMPT INPUT CARD (Anchored at Bottom of Hero Stage!)
+              Focus/Typing triggers the "빼꼼!" huddle directly above this bar!
+              ============================================================== */}
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative z-40 mx-auto mb-4 w-[calc(100%-2rem)] max-w-3xl sm:mb-6"
+          >
+            <form
+              onSubmit={handleFormSubmit}
+              className={`flex items-center gap-2 rounded-3xl border-2 bg-white/98 p-2 pl-4 shadow-[0_18px_40px_-16px_rgba(43,37,32,0.22)] backdrop-blur-md transition-all ${
+                isInputFocused
+                  ? 'border-[#7A9E7E] shadow-[0_18px_44px_-14px_rgba(122,158,126,0.34)]'
+                  : 'border-[#E5DACB]'
+              }`}
+            >
+              <Sparkles
+                className="h-4 w-4 shrink-0 transition-colors"
+                style={{
+                  color: liveRoute ? BUDDIES[liveRoute.buddyId].color : '#F4C553',
+                }}
+              />
+              <input
+                ref={inputRef}
+                type="text"
+                value={question}
+                onFocus={handleInputFocus}
+                onBlur={handleInputBlur}
+                onChange={(e) => {
+                  setQuestion(e.target.value);
+                  if (stageMode !== 'peeking') setStageMode('peeking');
+                }}
+                placeholder="무엇이든 물어보세요 — 코드 에러, 아이디어 기획, 오늘 할 일 요약..."
+                className="flex-1 bg-transparent py-1.5 text-sm text-[#2B2520] placeholder-[#9B8E80] outline-none"
+              />
+              <button
+                type="submit"
+                disabled={!question.trim() || thinking}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-bold text-white shadow-xs transition-all hover:opacity-92 disabled:opacity-40 sm:text-sm"
+                style={{
+                  backgroundColor: liveRoute ? BUDDIES[liveRoute.buddyId].color : '#2B2520',
+                }}
+              >
+                <Send className="h-3.5 w-3.5" />
+                <span>질문하기</span>
+              </button>
+            </form>
+
+            {/* Quick 1-click Demo Chips for Testing All 3 Buddies Immediately */}
+            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+              {SAMPLE_PROMPTS.map((item) => {
+                const b = BUDDIES[item.hintBuddy];
+                return (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => void runPromptSubmit(item.query)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#E5DACB] bg-white/90 px-3 py-1 text-[11px] font-semibold text-[#4A4038] backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:bg-white"
+                  >
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: b.color }}
+                    />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
             </div>
-          </motion.button>
-        </motion.div>
-      </div>
-
-      {/* Bottom Clean Bar */}
-      <div className="relative z-20 mx-auto flex w-full max-w-7xl flex-col gap-3 border-t border-white/10 pt-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="inline-flex items-center gap-2.5 font-mono text-xs text-white/60">
-          <span className="h-2 w-2 shrink-0 bg-[#00E5D4] shadow-[0_0_8px_#00E5D4]" />
-          <span>Self-Hosted on Proxmox VE · Ubuntu 24.04 · TLS 1.3</span>
+          </div>
         </div>
-
-        <a
-          href="#statement"
-          className="inline-flex items-center gap-2 self-start rounded-full border border-white/18 bg-[#0A0B0D]/60 px-4 py-2 font-mono text-xs font-medium text-white backdrop-blur-md transition-colors hover:border-[#00E5D4] hover:text-[#00E5D4] sm:self-auto"
-        >
-          <span>Scroll to explore</span>
-          <ArrowDown className="h-3.5 w-3.5 animate-bounce" aria-hidden="true" />
-        </a>
       </div>
     </section>
   );

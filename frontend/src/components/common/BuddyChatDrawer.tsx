@@ -1,0 +1,347 @@
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
+import { ArrowRight, Send, Sparkles, X } from 'lucide-react';
+import {
+  BUDDIES,
+  BUDDY_LIST,
+  OPEN_BUDDY_CHAT_EVENT,
+  type BuddyId,
+  type OpenBuddyChatDetail,
+} from '../../content/buddies';
+import { askBuddyAgent, type BuddyLinkSuggestion } from '../../services/buddyRouter';
+import { TinyBugTrioIcon } from './TinyBugTrioIcon';
+
+interface ChatMessage {
+  id: string;
+  role: 'user' | 'buddy';
+  buddyId: BuddyId;
+  leadLine?: string;
+  text: string;
+  links?: BuddyLinkSuggestion[];
+}
+
+export function BuddyChatDrawer() {
+  const [open, setOpen] = useState(false);
+  const [activeBuddy, setActiveBuddy] = useState<BuddyId>('buggy');
+  const [input, setInput] = useState('');
+  const [thinking, setThinking] = useState(false);
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    {
+      id: 'welcome-buggy',
+      role: 'buddy',
+      buddyId: 'buggy',
+      text: BUDDIES.buggy.ragGreeting,
+    },
+  ]);
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const buddy = BUDDIES[activeBuddy];
+
+  const handleSend = async (rawText: string, overrideBuddy?: BuddyId) => {
+    const text = rawText.trim();
+    if (!text || thinking) return;
+
+    const targetBuddy = overrideBuddy ?? activeBuddy;
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `u-${Date.now()}`,
+        role: 'user',
+        buddyId: targetBuddy,
+        text,
+      },
+    ]);
+    setInput('');
+    setThinking(true);
+
+    const [reply] = await Promise.all([
+      askBuddyAgent(text, overrideBuddy),
+      new Promise((resolve) => window.setTimeout(resolve, 360)),
+    ]);
+
+    setActiveBuddy(reply.buddyId);
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `b-${Date.now()}`,
+        role: 'buddy',
+        buddyId: reply.buddyId,
+        leadLine: reply.leadLine,
+        text: reply.answer,
+        links: reply.links,
+      },
+    ]);
+    setThinking(false);
+  };
+
+  useEffect(() => {
+    const onOpenEvent = (event: Event) => {
+      const detail = (event as CustomEvent<OpenBuddyChatDetail>).detail ?? {};
+      const nextBuddy = detail.buddyId ?? activeBuddy;
+      setActiveBuddy(nextBuddy);
+      setOpen(true);
+
+      if (detail.initialPrompt) {
+        void handleSend(detail.initialPrompt, detail.buddyId);
+      } else {
+        setMessages((prev) => {
+          const last = prev[prev.length - 1];
+          if (last?.role === 'buddy' && last.buddyId === nextBuddy) return prev;
+          return [
+            ...prev,
+            {
+              id: `greet-${nextBuddy}-${Date.now()}`,
+              role: 'buddy',
+              buddyId: nextBuddy,
+              text: BUDDIES[nextBuddy].ragGreeting,
+            },
+          ];
+        });
+      }
+    };
+
+    window.addEventListener(OPEN_BUDDY_CHAT_EVENT, onOpenEvent);
+    return () => window.removeEventListener(OPEN_BUDDY_CHAT_EVENT, onOpenEvent);
+  }, [activeBuddy, thinking]);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages, thinking, open]);
+
+  const switchBuddy = (nextId: BuddyId) => {
+    setActiveBuddy(nextId);
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `switch-${nextId}-${Date.now()}`,
+        role: 'buddy',
+        buddyId: nextId,
+        text: BUDDIES[nextId].ragGreeting,
+      },
+    ]);
+  };
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void handleSend(input);
+  };
+
+  return (
+    <>
+      {/* Floating Cozy Buddy Launcher Button (hides cleanly when drawer is open!) */}
+      {!open && (
+        <div className="fixed bottom-5 right-5 z-40 sm:bottom-6 sm:right-6">
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-label="AI Buddies 도우미 열기"
+            className="group flex items-center gap-2.5 rounded-full border border-[#E2D6C5] bg-white/95 py-2 pl-2 pr-4 shadow-[0_12px_32px_-10px_rgba(64,48,34,0.28)] backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-[#7A9E7E] outline-none focus-visible:ring-2 focus-visible:ring-[#7A9E7E]"
+          >
+            <span className="relative flex h-10 w-10 items-center justify-center rounded-full border border-[#E8DFD3] bg-[#FAF8F3]">
+              <TinyBugTrioIcon className="h-8 w-8" />
+            </span>
+            <span className="flex flex-col text-left leading-tight">
+              <span className="flex items-center gap-1 text-xs font-bold text-[#2B2520]">
+                <span>AI Buddies 안내</span>
+                <Sparkles className="h-3 w-3 text-[#F4C553]" />
+              </span>
+              <span className="text-[10.5px] font-medium text-[#7A6E63]">
+                글·프로젝트·아이디어 물어보기
+              </span>
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Chat Drawer Panel */}
+      <AnimatePresence>
+        {open && (
+          <motion.aside
+            initial={{ opacity: 0, y: 18, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 14, scale: 0.96 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            aria-label="AI Buddies 도우미"
+            className="fixed bottom-5 right-4 z-50 flex h-[min(575px,80vh)] w-[calc(100vw-2rem)] max-w-[400px] flex-col overflow-hidden rounded-3xl border border-[#E2D6C5] bg-[#FAF8F3] shadow-[0_24px_60px_-15px_rgba(43,37,32,0.28)] sm:bottom-6 sm:right-6"
+          >
+            {/* Header + Buddy Selector */}
+            <div className="border-b border-[#E8DFD3] bg-white px-4 pb-3 pt-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <img
+                    src={thinking ? buddy.sprites.active : buddy.sprites.avatar}
+                    alt={buddy.name}
+                    className="h-10 w-10 rounded-full bg-[#F4EFE6] object-contain p-0.5"
+                  />
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-display text-sm font-bold text-[#2B2520]">
+                        {buddy.name}
+                      </span>
+                      <span
+                        className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                        style={{ backgroundColor: buddy.softBg, color: buddy.colorDeep }}
+                      >
+                        {buddy.titleKo}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#8C7E71]">
+                      질문하면 딱 맞는 친구가 안내해요
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  aria-label="대화창 닫기"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#6E6257] transition-colors hover:bg-[#F4EFE6] hover:text-[#2B2520]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* Switch between buggy / lumo / pip */}
+              <div className="mt-3 grid grid-cols-3 gap-1.5 rounded-2xl bg-[#F4EFE6] p-1">
+                {BUDDY_LIST.map((b) => {
+                  const selected = b.id === activeBuddy;
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => switchBuddy(b.id)}
+                      className={`flex items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 text-xs font-semibold transition-all ${
+                        selected
+                          ? 'bg-white text-[#2B2520] shadow-xs'
+                          : 'text-[#6E6257] hover:text-[#2B2520]'
+                      }`}
+                    >
+                      <img src={b.sprites.avatar} alt="" className="h-5 w-5 rounded-full" />
+                      <span>{b.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Message Thread */}
+            <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
+              {messages.map((msg) => {
+                const msgBuddy = BUDDIES[msg.buddyId];
+                if (msg.role === 'user') {
+                  return (
+                    <div key={msg.id} className="flex justify-end">
+                      <div
+                        className="max-w-[82%] rounded-2xl rounded-br-md px-3.5 py-2.5 text-xs leading-relaxed text-white shadow-xs sm:text-[13px]"
+                        style={{ backgroundColor: msgBuddy.color }}
+                      >
+                        {msg.text}
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div key={msg.id} className="flex items-start gap-2">
+                    <img
+                      src={msgBuddy.sprites.avatar}
+                      alt={msgBuddy.name}
+                      className="mt-0.5 h-7 w-7 shrink-0 rounded-full"
+                    />
+                    <div className="max-w-[84%] space-y-2">
+                      <div className="rounded-2xl rounded-tl-md border border-[#E8DFD3] bg-white px-3.5 py-2.5 text-xs leading-relaxed text-[#2B2520] shadow-xs sm:text-[13px]">
+                        {msg.leadLine && (
+                          <p
+                            className="mb-1 font-display font-bold"
+                            style={{ color: msgBuddy.colorDeep }}
+                          >
+                            “{msg.leadLine}”
+                          </p>
+                        )}
+                        <p className="whitespace-pre-line">{msg.text}</p>
+                      </div>
+                      {msg.links && msg.links.length > 0 && (
+                        <div className="space-y-1.5">
+                          {msg.links.map((item) => (
+                            <Link
+                              key={`${msg.id}-${item.to}`}
+                              to={item.to}
+                              onClick={() => setOpen(false)}
+                              className="flex items-center justify-between gap-2 rounded-xl border border-[#E8DFD3] bg-white/90 px-3 py-2 text-xs transition-colors hover:border-[#7A9E7E] hover:bg-[#EEF4EF]/60"
+                            >
+                              <div className="min-w-0">
+                                <p className="truncate font-semibold text-[#2B2520]">{item.label}</p>
+                                {item.meta && (
+                                  <p className="font-mono text-[10px] text-[#8C7E71]">{item.meta}</p>
+                                )}
+                              </div>
+                              <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#7A9E7E]" />
+                            </Link>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+
+              {thinking && (
+                <div className="flex items-center gap-2 text-xs text-[#8C7E71]">
+                  <img
+                    src={buddy.sprites.react}
+                    alt=""
+                    className="h-7 w-7 shrink-0 animate-bounce object-contain"
+                  />
+                  <span className="rounded-2xl border border-[#E8DFD3] bg-white px-3 py-2">
+                    딱 맞는 친구가 답변을 준비하는 중...
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Quick Prompt Chips (clean scrollbar-free horizontal row) */}
+            <div className="border-t border-[#ECE4D8] bg-[#F4EFE6]/70 px-3 py-2">
+              <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {buddy.quickQuestions.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => void handleSend(q)}
+                    className="shrink-0 rounded-full border border-[#DFD4C4] bg-white px-2.5 py-1 text-[11px] font-medium text-[#4A4038] transition-colors hover:border-[#7A9E7E] hover:text-[#4F7253]"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Input Form */}
+            <form
+              onSubmit={onSubmit}
+              className="flex items-center gap-2 border-t border-[#E8DFD3] bg-white px-3 py-2.5"
+            >
+              <input
+                type="text"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="질문하면 자동으로 담당 버디가 답해줘요..."
+                className="flex-1 rounded-xl bg-[#FAF8F3] px-3 py-2 text-xs text-[#2B2520] placeholder-[#9B8E80] outline-none ring-1 ring-[#E8DFD3] transition-shadow focus:ring-[#7A9E7E] sm:text-[13px]"
+              />
+              <button
+                type="submit"
+                disabled={!input.trim() || thinking}
+                aria-label="질문 보내기"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white transition-opacity disabled:opacity-40"
+                style={{ backgroundColor: buddy.color }}
+              >
+                <Send className="h-4 w-4" />
+              </button>
+            </form>
+          </motion.aside>
+        )}
+      </AnimatePresence>
+    </>
+  );
+}

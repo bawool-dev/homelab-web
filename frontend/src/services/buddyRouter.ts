@@ -1,0 +1,297 @@
+import { publicApi } from '../api/publicApi';
+import type { BuddyId } from '../content/buddies';
+
+export interface BuddyRouteResult {
+  buddyId: BuddyId;
+  reason: string;
+  matchedKeywords: string[];
+  confidence: 'high' | 'medium' | 'default';
+}
+
+export interface BuddyLinkSuggestion {
+  label: string;
+  to: string;
+  meta?: string;
+}
+
+export interface BuddyAgentResponse {
+  buddyId: BuddyId;
+  route: BuddyRouteResult;
+  leadLine: string;
+  answer: string;
+  links?: BuddyLinkSuggestion[];
+  source: 'mock-router' | 'rag-api';
+}
+
+const ROUTE_RULES: Record<
+  BuddyId,
+  {
+    keywords: string[];
+    reason: string;
+    leadLines: string[];
+  }
+> = {
+  buggy: {
+    keywords: [
+      '코드', '에러', '오류', '버그', '디버깅', '트러블슈팅', '원리', '개념', '비교', '차이',
+      '분석', '로그', '조사', '검색', '문서', '왜', '어떻게', 'spring', 'java', 'react',
+      'docker', 'nginx', 'proxmox', 'linux', 'mariadb', 'sql', 'tls', 'https', 'rag',
+      '아키텍처', '네트워크', '포트', '보안', '성능', '최적화', '홈랩', '서버',
+    ],
+    reason: '기술 분석 · 디버깅 · 자료 탐색 질문',
+    leadLines: [
+      '오, 이건 원리를 파보면 재밌겠는데?',
+      '잠깐만요, 돋보기로 핵심부터 짚어볼게요!',
+      '아하! 이 구조는 차근차근 비교해 보면 깔끔해요.',
+    ],
+  },
+  lumo: {
+    keywords: [
+      '글쓰기', '글', '초안', '브레인스토밍', '아이디어', '기획', '구조화', '생각', '정리',
+      '방향', '컨셉', '디자인', '스토리', '소개', 'about', '고민', '영감', '메모', '블로그',
+      '주제', '제목', '문구', '슬로건', '어때', '추천', '이름', '느낌',
+    ],
+    reason: '아이디어 · 글쓰기 · 기획 구조화 질문',
+    leadLines: [
+      '좋은 생각이야, 이렇게 묶어보면 어떨까?',
+      '따뜻하게 흐름부터 정리해 볼게 ✨',
+      '반짝이는 포인트가 보이는데, 같이 다듬어 보자!',
+    ],
+  },
+  pip: {
+    keywords: [
+      '할 일', '할일', 'todo', '체크', '일정', '계획', '3줄', '요약', '빨리', '바로',
+      '실행', '배포', '프로젝트', '완료', '응원', '화이팅', '파이팅', '가즈아', '단계',
+      '체크리스트', '우선순위', '오늘', '지금', '액션', '로드맵', '포트폴리오',
+    ],
+    reason: '할 일 정리 · 빠른 요약 · 실행/프로젝트 질문',
+    leadLines: [
+      '좋아! 지금 바로 해치우자!',
+      '오케이! 핵심만 딱 짚고 바로 움직이자!',
+      '체크리스트 준비 끝! 지금 바로 시작해 볼까?',
+    ],
+  },
+};
+
+function pickOne<T>(arr: T[], seed: number): T {
+  return arr[Math.abs(seed) % arr.length];
+}
+
+/**
+ * Keyword-based Mock Router (synchronous, also usable for live preview while typing).
+ * Future AI RAG upgrade: replace with lightweight intent classifier or LLM router.
+ */
+export function routeBuddy(query: string): BuddyRouteResult {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) {
+    return {
+      buddyId: 'buggy',
+      reason: '기본 탐험가 대기 중',
+      matchedKeywords: [],
+      confidence: 'default',
+    };
+  }
+
+  const scores: Record<BuddyId, { score: number; matches: string[] }> = {
+    buggy: { score: 0, matches: [] },
+    lumo: { score: 0, matches: [] },
+    pip: { score: 0, matches: [] },
+  };
+
+  (['buggy', 'lumo', 'pip'] as BuddyId[]).forEach((id) => {
+    for (const kw of ROUTE_RULES[id].keywords) {
+      if (normalized.includes(kw)) {
+        scores[id].score += kw.length >= 3 ? 2 : 1;
+        scores[id].matches.push(kw);
+      }
+    }
+  });
+
+  // Deterministic tie-breaking priority: pip -> lumo -> buggy when scores tie (>0)
+  const ordered: BuddyId[] = ['pip', 'lumo', 'buggy'];
+  let bestId: BuddyId = 'buggy';
+  let bestScore = 0;
+
+  for (const id of ordered) {
+    if (scores[id].score > bestScore) {
+      bestScore = scores[id].score;
+      bestId = id;
+    }
+  }
+
+  if (bestScore === 0) {
+    // Soft heuristic fallback based on punctuation/question style
+    if (normalized.includes('?') || normalized.includes('왜') || normalized.includes('뭐')) {
+      bestId = 'buggy';
+    } else if (normalized.includes('!') || normalized.length <= 12) {
+      bestId = 'pip';
+    } else {
+      bestId = 'lumo';
+    }
+    return {
+      buddyId: bestId,
+      reason: ROUTE_RULES[bestId].reason,
+      matchedKeywords: [],
+      confidence: 'default',
+    };
+  }
+
+  return {
+    buddyId: bestId,
+    reason: ROUTE_RULES[bestId].reason,
+    matchedKeywords: scores[bestId].matches.slice(0, 4),
+    confidence: bestScore >= 2 ? 'high' : 'medium',
+  };
+}
+
+/**
+ * Main AI Agent entry point.
+ * Currently uses the keyword Mock Router + live publicApi lookup for BW.lab posts/projects.
+ *
+ * Future real AI RAG API integration:
+ *   const res = await fetch('/api/v1/rag/chat', { method: 'POST', body: JSON.stringify({ query, buddyId }) });
+ *   return res.json();
+ */
+export async function askBuddyAgent(
+  rawQuery: string,
+  forcedBuddyId?: BuddyId,
+): Promise<BuddyAgentResponse> {
+  const query = rawQuery.trim();
+  const route = forcedBuddyId
+    ? {
+        buddyId: forcedBuddyId,
+        reason: `${forcedBuddyId} 직접 지정`,
+        matchedKeywords: [],
+        confidence: 'high' as const,
+      }
+    : routeBuddy(query);
+
+  const buddyId = route.buddyId;
+  const q = query.toLowerCase();
+  const seed = query.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  const leadLine = pickOne(ROUTE_RULES[buddyId].leadLines, seed);
+
+  // Try matching real IT Lab posts from the backend when available
+  let livePostLinks: BuddyLinkSuggestion[] = [];
+  try {
+    const cleanKeyword = query
+      .replace(/[?!.,]/g, '')
+      .replace(/(알려줘|궁금해|궁금해요|보여줘|찾아줘|어떻게|무엇인가요|인가요|있나요|해줘|정리해줘)/g, '')
+      .trim();
+
+    if (cleanKeyword.length >= 2) {
+      const postRes = await publicApi.getPosts({ q: cleanKeyword, page: 1, size: 3 });
+      livePostLinks = postRes.data.map((p) => ({
+        label: p.title,
+        to: `/lab/${p.slug}`,
+        meta: p.category.name,
+      }));
+    }
+  } catch {
+    // Graceful offline preview fallback
+  }
+
+  if (livePostLinks.length > 0) {
+    return {
+      buddyId,
+      route,
+      leadLine,
+      answer:
+        buddyId === 'buggy'
+          ? `IT Lab에서 관련 기록 ${livePostLinks.length}건을 찾았어요! 원인과 해결 흐름을 바로 읽어보실 수 있어요.`
+          : buddyId === 'lumo'
+            ? `관련된 기록 ${livePostLinks.length}건을 모아봤어. 이걸 바탕으로 아이디어를 이어가면 좋겠다 ✨`
+            : `딱 맞는 기록 ${livePostLinks.length}건 바로 찾았어! 아래에서 빠르게 확인하고 적용해 보자!`,
+      links: livePostLinks,
+      source: 'mock-router',
+    };
+  }
+
+  // Domain-specific helpful mock answers by routed buddy
+  if (buddyId === 'buggy') {
+    if (q.includes('rag') || q.includes('ai')) {
+      return {
+        buddyId,
+        route,
+        leadLine,
+        answer:
+          '앞으로 홈랩 서버에 마크다운 청킹 → 임베딩 → 벡터 검색 기반 RAG 파이프라인을 붙여, IT Lab의 모든 문서를 근거로 정확하게 답할 수 있게 업그레이드할 예정이에요.',
+        links: [
+          { label: 'IT Lab 문서 아카이브', to: '/lab', meta: 'RAG 지식 소스' },
+          { label: '홈랩 환경 & About', to: '/about', meta: 'Infra Spec' },
+        ],
+        source: 'mock-router',
+      };
+    }
+
+    if (q.includes('홈랩') || q.includes('서버') || q.includes('proxmox') || q.includes('docker')) {
+      return {
+        buddyId,
+        route,
+        leadLine,
+        answer:
+          'BW.lab은 Proxmox VE 9.3 위의 Ubuntu 24.04 VM에서 Docker Compose(Spring Boot 3.4 · React 19 · MariaDB 11.4 · Nginx)로 직접 셀프 호스팅 중이며, TLS 1.3과 systemd 자동 백업까지 운영하고 있어요.',
+        links: [
+          { label: 'IT Lab 인프라 기록 보기', to: '/lab', meta: 'Homelab' },
+          { label: 'About · 서버 구성 보기', to: '/about', meta: 'Architecture' },
+        ],
+        source: 'mock-router',
+      };
+    }
+
+    return {
+      buddyId,
+      route,
+      leadLine,
+      answer: `“${query}” 주제는 원인 → 구조 → 대안 비교 순서로 파고들면 명확해져요. 추후 실제 AI RAG API가 연결되면 BW.lab 문서와 코드를 직접 근거로 분석해 드릴게요!`,
+      links: [{ label: 'IT Lab 기술 기록 탐색', to: '/lab', meta: 'buggy 추천' }],
+      source: 'mock-router',
+    };
+  }
+
+  if (buddyId === 'lumo') {
+    return {
+      buddyId,
+      route,
+      leadLine,
+      answer: `“${query}”는 ① 핵심 문제 한 줄 정의 ② 꼭 전하고 싶은 포인트 3가지 ③ 독자가 바로 얻을 가치 순서로 묶어보면 훨씬 선명해질 거야. 같이 조금씩 다듬어 볼까?`,
+      links: [
+        { label: 'About · BW의 이야기', to: '/about', meta: 'lumo 추천' },
+        { label: 'IT Lab 글감 둘러보기', to: '/lab', meta: 'Notes' },
+      ],
+      source: 'mock-router',
+    };
+  }
+
+  // pip (Action / Todo / 3-line summary / Projects)
+  if (q.includes('프로젝트') || q.includes('포트폴리오') || q.includes('배포')) {
+    try {
+      const home = await publicApi.getHome();
+      if (home.featuredProjects.length > 0) {
+        return {
+          buddyId,
+          route,
+          leadLine,
+          answer: '직접 만들고 실서버에 올린 대표 프로젝트들이야! 바로 클릭해서 아키텍처와 회고를 확인해 봐!',
+          links: home.featuredProjects.slice(0, 3).map((p) => ({
+            label: p.title,
+            to: `/projects/${p.slug}`,
+            meta: p.type,
+          })),
+          source: 'mock-router',
+        };
+      }
+    } catch {
+      // ignore offline
+    }
+  }
+
+  return {
+    buddyId,
+    route,
+    leadLine,
+    answer: `“${query}” 바로 실행 플랜 3줄 요약!\n1) 가장 작은 목표 하나만 먼저 확정하기\n2) 15분 안에 첫 결과물 띄워보기\n3) 체크리스트 완료 표시하고 다음 단계로 넘어가기!`,
+    links: [{ label: 'Projects 아카이브 바로가기', to: '/projects', meta: 'pip 추천' }],
+    source: 'mock-router',
+  };
+}
