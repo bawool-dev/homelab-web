@@ -33,26 +33,26 @@ export function AboutPage() {
       <PageMeta title="About" description={profile?.headline || '프로필 및 홈랩 소개'} />
 
       {/* Warm Cozy Subpage Header with Lumo */}
-      <section className="border-b border-[#E8DFD3] bg-gradient-to-b from-[#FDF5DF]/70 to-[#FAF7F2] px-5 py-12 sm:px-8 sm:py-16">
-        <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
-          <div className="space-y-3">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F3DFAB] bg-white px-3 py-1 font-mono text-xs font-semibold text-[#B37B12]">
+      <section className="border-b border-[#E8DFD3] bg-gradient-to-b from-[#FDF5DF]/70 to-[#FAF8F3] px-4 py-8 sm:px-8 sm:py-14">
+        <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-5 sm:flex-row sm:items-center sm:gap-6">
+          <div className="space-y-2.5 sm:space-y-3">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F3DFAB] bg-white px-3 py-1 font-mono text-[11px] font-semibold text-[#B37B12] sm:text-xs">
               About · Guided by lumo
             </span>
             <motion.h1
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.35 }}
-              className="font-display text-3xl font-extrabold tracking-tight text-[#2B2520] sm:text-5xl"
+              className="font-display text-2xl font-extrabold tracking-tight text-[#2B2520] sm:text-5xl"
             >
               {profile?.name || 'BW'}
               <span className="text-[#D99B26]">.</span>lab
             </motion.h1>
-            <p className="max-w-2xl text-sm leading-relaxed text-[#62574D] sm:text-base">
+            <p className="max-w-2xl text-[13px] leading-relaxed text-[#62574D] sm:text-base">
               {profile?.headline || '인프라 운영과 백엔드 개발을 함께 다루며 직접 홈랩을 운영하는 IT 엔지니어입니다.'}
             </p>
 
-            <div className="flex flex-wrap gap-2.5 pt-2">
+            <div className="flex flex-wrap gap-2 pt-1.5 sm:gap-2.5 sm:pt-2">
               {profile?.email && (
                 <a
                   href={`mailto:${profile.email}`}
@@ -87,14 +87,14 @@ export function AboutPage() {
           <img
             src={BUDDIES.lumo.sprites.alt}
             alt="따뜻한 머그컵을 든 lumo"
-            className="h-28 w-28 shrink-0 animate-buddy-float object-contain drop-shadow-[0_10px_18px_rgba(217,155,38,0.2)] sm:h-36 sm:w-36"
+            className="h-20 w-20 shrink-0 animate-buddy-float self-end object-contain drop-shadow-[0_10px_18px_rgba(217,155,38,0.2)] sm:h-36 sm:w-36 sm:self-auto"
             draggable={false}
           />
         </div>
       </section>
 
       {/* Main Content */}
-      <div className="mx-auto max-w-[1280px] space-y-6 px-5 py-10 sm:px-8 sm:py-14">
+      <div className="mx-auto max-w-[1280px] space-y-5 px-4 py-8 sm:space-y-6 sm:px-8 sm:py-14">
         {loading ? (
           <LoadingView />
         ) : error || !profile ? (

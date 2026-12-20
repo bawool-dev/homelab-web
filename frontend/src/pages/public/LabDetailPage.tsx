@@ -68,40 +68,40 @@ export function LabDetailPage() {
       />
 
       {/* Warm Clean Reading Header */}
-      <header className="border-b border-[#E8DFD3] bg-gradient-to-b from-[#EBF3ED]/70 to-[#FAF7F2] px-5 py-12 sm:px-8 sm:py-16">
-        <div className="mx-auto max-w-4xl space-y-4">
-          <div className="flex flex-wrap items-center gap-3">
+      <header className="border-b border-[#E8DFD3] bg-gradient-to-b from-[#EBF3ED]/70 to-[#FAF8F3] px-4 py-9 sm:px-8 sm:py-14">
+        <div className="mx-auto max-w-4xl space-y-3.5 sm:space-y-4">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
             <Link
               to={`/lab?category=${encodeURIComponent(post.category.slug)}`}
               className="inline-block rounded-full border border-[#CBE0D1] bg-white px-3.5 py-1 font-mono text-xs font-semibold text-[#436B4E] transition-colors hover:bg-[#5B8A68] hover:text-white"
             >
               {post.category.name}
             </Link>
-            <div className="flex flex-wrap items-center gap-x-4 font-mono text-xs text-[#8C7E71]">
+            <div className="flex flex-wrap items-center gap-x-3 font-mono text-[11px] text-[#8C7E71] sm:text-xs">
               <span>발행 {pubDate}</span>
               {updDate && updDate !== pubDate && <span>수정 {updDate}</span>}
             </div>
           </div>
 
-          <h1 className="font-display text-3xl font-extrabold leading-tight tracking-tight text-[#2B2520] sm:text-4xl">
+          <h1 className="font-display text-2xl font-extrabold leading-snug tracking-tight text-[#2B2520] sm:text-4xl sm:leading-tight">
             {post.title}
           </h1>
           {post.summary && (
-            <p className="text-sm leading-relaxed text-[#62574D] sm:text-base">{post.summary}</p>
+            <p className="text-[13px] leading-relaxed text-[#62574D] sm:text-base">{post.summary}</p>
           )}
         </div>
       </header>
 
       {/* Body Container */}
-      <div className="mx-auto max-w-4xl space-y-8 px-5 py-10 sm:px-8 sm:py-12">
+      <div className="mx-auto max-w-4xl space-y-7 px-4 py-7 sm:space-y-8 sm:px-8 sm:py-12">
         {post.thumbnailUrl && (
-          <div className="overflow-hidden rounded-3xl border border-[#E8DFD3] bg-[#F4EFE6]">
+          <div className="overflow-hidden rounded-2xl border border-[#E8DFD3] bg-[#F4EFE6] sm:rounded-3xl">
             <img src={post.thumbnailUrl} alt={post.title} className="max-h-[28rem] w-full object-cover" />
           </div>
         )}
 
-        <div className="rounded-3xl border border-[#E8DFD3] bg-white p-6 shadow-2xs sm:p-10">
-          <MarkdownViewer content={post.content} />
+        <div className="rounded-2xl border border-[#E8DFD3] bg-white p-5 shadow-2xs sm:rounded-3xl sm:p-10">
+          <MarkdownViewer content={post.content} className="prose-sm sm:prose-base" />
         </div>
 
         {/* 이전 / 다음 글 내비게이션 (FR-012) */}

@@ -56,26 +56,26 @@ export function ProjectListPage() {
       <PageMeta title="Projects" description="개발 및 홈랩 인프라 프로젝트 포트폴리오" />
 
       {/* Warm Terracotta Header with Pip */}
-      <section className="border-b border-[#E8DFD3] bg-gradient-to-b from-[#FCECE8]/80 to-[#FAF7F2] px-5 py-12 sm:px-8 sm:py-16">
-        <div className="mx-auto flex max-w-[1400px] flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
-          <div className="space-y-3">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F2C9C0] bg-white px-3 py-1 font-mono text-xs font-semibold text-[#B84734]">
+      <section className="border-b border-[#E8DFD3] bg-gradient-to-b from-[#FCECE8]/80 to-[#FAF8F3] px-4 py-8 sm:px-8 sm:py-14">
+        <div className="mx-auto flex max-w-[1400px] flex-col items-start justify-between gap-5 sm:flex-row sm:items-center sm:gap-6">
+          <div className="space-y-2.5 sm:space-y-3">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F2C9C0] bg-white px-3 py-1 font-mono text-[11px] font-semibold text-[#B84734] sm:text-xs">
               Projects · Guided by pip
             </span>
             <motion.h1
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.35 }}
-              className="font-display text-3xl font-extrabold tracking-tight text-[#2B2520] sm:text-5xl"
+              className="font-display text-2xl font-extrabold tracking-tight text-[#2B2520] sm:text-5xl"
             >
               프로젝트 포트폴리오
             </motion.h1>
-            <p className="max-w-2xl text-sm leading-relaxed text-[#62574D] sm:text-base">
+            <p className="max-w-2xl text-[13px] leading-relaxed text-[#62574D] sm:text-base">
               직접 설계하고 구축·배포까지 끝낸 개발(DEV) 및 홈랩 인프라(INFRA) 결과물입니다.
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:justify-end">
             <button
               type="button"
               onClick={() => openBuddyChat({ buddyId: 'pip' })}
@@ -87,15 +87,15 @@ export function ProjectListPage() {
             <img
               src={BUDDIES.pip.sprites.alt}
               alt="체크리스트를 든 pip"
-              className="h-24 w-24 shrink-0 animate-buddy-breathe object-contain sm:h-28 sm:w-28"
+              className="h-18 w-18 shrink-0 animate-buddy-breathe object-contain sm:h-28 sm:w-28"
               draggable={false}
             />
           </div>
         </div>
       </section>
 
-      <div className="mx-auto max-w-[1400px] space-y-7 px-5 py-10 sm:px-8 sm:py-12">
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      <div className="mx-auto max-w-[1400px] space-y-6 px-4 py-8 sm:space-y-7 sm:px-8 sm:py-12">
+        <div className="flex items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {TYPE_TABS.map((tab) => (
             <button
               key={tab.value || 'all'}

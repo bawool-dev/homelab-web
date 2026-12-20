@@ -72,26 +72,26 @@ export function LabListPage() {
       <PageMeta title="IT Lab" description="홈랩 구축기, 기술 문서, 트러블슈팅 기록" />
 
       {/* Warm Sage Subpage Header with Buggy */}
-      <section className="border-b border-[#E8DFD3] bg-gradient-to-b from-[#EBF3ED]/85 to-[#FAF7F2] px-5 py-12 sm:px-8 sm:py-16">
-        <div className="mx-auto flex max-w-[1400px] flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
-          <div className="space-y-3">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#CBE0D1] bg-white px-3 py-1 font-mono text-xs font-semibold text-[#436B4E]">
+      <section className="border-b border-[#E8DFD3] bg-gradient-to-b from-[#EBF3ED]/85 to-[#FAF8F3] px-4 py-8 sm:px-8 sm:py-14">
+        <div className="mx-auto flex max-w-[1400px] flex-col items-start justify-between gap-5 sm:flex-row sm:items-center sm:gap-6">
+          <div className="space-y-2.5 sm:space-y-3">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#CBE0D1] bg-white px-3 py-1 font-mono text-[11px] font-semibold text-[#436B4E] sm:text-xs">
               IT Lab · Guided by buggy
             </span>
             <motion.h1
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.35 }}
-              className="font-display text-3xl font-extrabold tracking-tight text-[#2B2520] sm:text-5xl"
+              className="font-display text-2xl font-extrabold tracking-tight text-[#2B2520] sm:text-5xl"
             >
               기술 문서 &amp; 홈랩 기록
             </motion.h1>
-            <p className="max-w-2xl text-sm leading-relaxed text-[#62574D] sm:text-base">
+            <p className="max-w-2xl text-[13px] leading-relaxed text-[#62574D] sm:text-base">
               Proxmox, Linux, Docker, 백엔드, 보안 구축 과정과 원인부터 파고든 실전 트러블슈팅을 기록합니다.
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:justify-end">
             <button
               type="button"
               onClick={() => openBuddyChat({ buddyId: 'buggy' })}
@@ -103,17 +103,17 @@ export function LabListPage() {
             <img
               src={BUDDIES.buggy.sprites.alt}
               alt="책을 읽는 buggy"
-              className="h-24 w-24 shrink-0 animate-buddy-breathe object-contain sm:h-28 sm:w-28"
+              className="h-18 w-18 shrink-0 animate-buddy-breathe object-contain sm:h-28 sm:w-28"
               draggable={false}
             />
           </div>
         </div>
       </section>
 
-      <div className="mx-auto max-w-[1400px] space-y-7 px-5 py-10 sm:px-8 sm:py-12">
+      <div className="mx-auto max-w-[1400px] space-y-6 px-4 py-8 sm:space-y-7 sm:px-8 sm:py-12">
         {/* 카테고리 필 탭 + 키워드 검색 */}
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 md:pb-0">
+        <div className="flex flex-col gap-3.5 md:flex-row md:items-center md:justify-between">
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <button
               type="button"
               onClick={() => updateParams({ category: '', page: 1 })}

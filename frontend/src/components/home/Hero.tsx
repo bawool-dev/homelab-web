@@ -52,9 +52,9 @@ interface CrumbMarker {
 }
 
 const SAMPLE_PROMPTS: { label: string; query: string; hintBuddy: BuddyId }[] = [
-  { label: 'Docker & 홈랩 원리', query: 'Proxmox와 Docker 홈랩 서버 구조 원리 알려줘', hintBuddy: 'buggy' },
-  { label: '블로그 글 기획하기', query: '새 기술 블로그 글쓰기 아이디어 구조화 도와줘', hintBuddy: 'lumo' },
-  { label: '오늘 할 일 3줄 요약', query: '오늘 개발 할 일 3줄 요약하고 체크리스트 짜줘', hintBuddy: 'pip' },
+  { label: '홈랩 원리', query: 'Proxmox와 Docker 홈랩 서버 구조 원리 알려줘', hintBuddy: 'buggy' },
+  { label: '블로그 기획', query: '새 기술 블로그 글쓰기 아이디어 구조화 도와줘', hintBuddy: 'lumo' },
+  { label: '할 일 3줄 요약', query: '오늘 개발 할 일 3줄 요약하고 체크리스트 짜줘', hintBuddy: 'pip' },
 ];
 
 function clamp(v: number, min: number, max: number) {
@@ -138,6 +138,17 @@ export function Hero({ headline }: HeroProps) {
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [thinking, setThinking] = useState(false);
   const [agentReply, setAgentReply] = useState<BuddyAgentResponse | null>(null);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false,
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 639px)');
+    const sync = () => setIsMobile(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
 
   // Live typing preview: who is raising their hand while user types!
   const liveRoute = useMemo(() => {
@@ -386,14 +397,16 @@ export function Hero({ headline }: HeroProps) {
 
     // 1) PEEKING STATE: all 3 huddle curiously right above the central prompt card!
     if (stageMode === 'peeking') {
-      const peekX: Record<BuddyId, number> = { buggy: 34, lumo: 50, pip: 66 };
+      const peekX: Record<BuddyId, number> = isMobile
+        ? { buggy: 22, lumo: 50, pip: 78 }
+        : { buggy: 34, lumo: 50, pip: 66 };
       const peekTilt: Record<BuddyId, number> = { buggy: 6, lumo: 0, pip: -6 };
       const isLiveWinner = liveRoute?.buddyId === id;
 
       return {
         x: peekX[id],
-        y: isLiveWinner ? 62 : 69, // matched buddy hops up excitedly right above the prompt card!
-        scale: isLiveWinner ? 1.12 : 0.98,
+        y: isMobile ? (isLiveWinner ? 56 : 63) : isLiveWinner ? 62 : 69,
+        scale: isLiveWinner ? (isMobile ? 1.06 : 1.12) : isMobile ? 0.92 : 0.98,
         opacity: 1,
         rotate: isLiveWinner ? 0 : peekTilt[id],
         zIndex: isLiveWinner ? 35 : 25,
@@ -419,9 +432,9 @@ export function Hero({ headline }: HeroProps) {
 
       if (isWinner) {
         return {
-          x: 24, // spotlight left-center standing right on the wooden desk!
-          y: 55,
-          scale: 1.28,
+          x: isMobile ? 50 : 24, // Mobile: centered up top above card; Desktop: left-center on desk!
+          y: isMobile ? 21 : 55,
+          scale: isMobile ? 1.06 : 1.28,
           opacity: 1,
           rotate: 0,
           zIndex: 45,
@@ -433,20 +446,20 @@ export function Hero({ headline }: HeroProps) {
         };
       }
 
-      // The other 2 buddies step back gracefully on the far right, both clearly visible!
+      // The other 2 buddies step back gracefully, cleanly visible on both mobile and desktop!
       const waiters = (['buggy', 'lumo', 'pip'] as BuddyId[]).filter(
         (other) => other !== activeWinnerId,
       );
       const waitIdx = waiters.indexOf(id);
       return {
-        x: waitIdx === 0 ? 89 : 92,
-        y: waitIdx === 0 ? 38 : 65,
-        scale: 0.72,
-        opacity: 0.72,
+        x: isMobile ? (waitIdx === 0 ? 18 : 82) : waitIdx === 0 ? 89 : 92,
+        y: isMobile ? 23 : waitIdx === 0 ? 38 : 65,
+        scale: isMobile ? 0.64 : 0.72,
+        opacity: isMobile ? 0.6 : 0.72,
         rotate: 0,
         zIndex: 12,
         sprite: profile.sprites.main,
-        flip: true,
+        flip: isMobile ? waitIdx === 1 : true,
         motionClass: 'animate-buddy-breathe',
         bubble: null,
         smoothTransition: true,
@@ -494,19 +507,19 @@ export function Hero({ headline }: HeroProps) {
   const spotlightBuddy = agentReply ? BUDDIES[agentReply.buddyId] : null;
 
   return (
-    <section className="relative overflow-hidden bg-[#FAF8F3] pb-10 pt-5 sm:pb-14 sm:pt-7">
-      <div className="mx-auto max-w-[1400px] px-5 sm:px-8">
+    <section className="relative overflow-hidden bg-[#FAF8F3] pb-8 pt-4 sm:pb-14 sm:pt-7">
+      <div className="mx-auto max-w-[1400px] px-4 sm:px-8">
         {/* Clean Editorial Top Row */}
-        <div className="flex flex-col justify-between gap-4 pb-5 sm:flex-row sm:items-end">
+        <div className="flex flex-col justify-between gap-3.5 pb-4 sm:flex-row sm:items-end sm:gap-4 sm:pb-5">
           <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#E5DACB] bg-white px-3 py-1 text-xs font-semibold text-[#62574D] shadow-2xs">
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#E5DACB] bg-white px-3 py-1 text-[11px] font-semibold text-[#62574D] shadow-2xs sm:text-xs">
               <span className="h-2 w-2 rounded-full bg-[#7A9E7E]" />
               <span>BW.lab · AI Buddies Playground</span>
             </div>
-            <h1 className="font-display text-3xl font-extrabold tracking-tight text-[#2B2520] sm:text-4xl lg:text-[2.55rem] lg:leading-[1.16]">
-              {headline || '생각하고, 묻고, 만들어 보는 작은 연구실'}
+            <h1 className="break-keep font-display text-[1.6rem] font-extrabold leading-[1.24] tracking-tight text-[#2B2520] sm:text-4xl lg:text-[2.55rem] lg:leading-[1.16]">
+              {headline || '생각하고, 묻고, 만들어 보는 작은\u00A0연구실'}
             </h1>
-            <p className="max-w-2xl text-sm leading-relaxed text-[#62574D] sm:text-[15px]">
+            <p className="max-w-2xl break-keep text-[13px] leading-relaxed text-[#62574D] sm:text-[15px]">
               질문을 입력하면{' '}
               <strong className="font-semibold text-[#4F7253]">buggy</strong> ·{' '}
               <strong className="font-semibold text-[#B37B12]">lumo</strong> ·{' '}
@@ -518,14 +531,14 @@ export function Hero({ headline }: HeroProps) {
           <div className="flex shrink-0 items-center gap-2">
             <Link
               to="/lab"
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#2B2520] px-4 py-2.5 text-xs font-semibold text-[#FAF8F3] transition-colors hover:bg-[#4F7253] sm:text-sm"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#2B2520] px-4 py-2 text-xs font-semibold text-[#FAF8F3] transition-colors hover:bg-[#4F7253] sm:py-2.5 sm:text-sm"
             >
               <span>IT Lab 보기</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
             <Link
               to="/projects"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#DFD4C4] bg-white px-4 py-2.5 text-xs font-semibold text-[#2B2520] transition-colors hover:border-[#E06D53] hover:text-[#B84734] sm:text-sm"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#DFD4C4] bg-white px-4 py-2 text-xs font-semibold text-[#2B2520] transition-colors hover:border-[#E06D53] hover:text-[#B84734] sm:py-2.5 sm:text-sm"
             >
               <span>Projects</span>
             </Link>
@@ -540,7 +553,9 @@ export function Hero({ headline }: HeroProps) {
           onClick={handleStageClick}
           role="region"
           aria-label="AI Buddies 인터랙티브 히어로 캔버스"
-          className="relative flex min-h-[480px] w-full cursor-pointer select-none flex-col justify-between overflow-hidden rounded-[2rem] border border-[#E2D5C3] bg-[#FAF8F3] shadow-[0_24px_56px_-26px_rgba(64,48,34,0.24)] sm:min-h-[560px] lg:min-h-[610px]"
+          className={`relative flex w-full cursor-pointer select-none flex-col justify-between overflow-hidden rounded-[1.6rem] border border-[#E2D5C3] bg-[#FAF8F3] shadow-[0_24px_56px_-26px_rgba(64,48,34,0.24)] sm:rounded-[2rem] sm:min-h-[560px] lg:min-h-[610px] ${
+            stageMode === 'responding' ? 'min-h-[500px]' : 'min-h-[430px]'
+          }`}
         >
           {/* Full-Bleed Cozy Hand-Drawn Wooden Desk Background */}
           <img
@@ -564,10 +579,10 @@ export function Hero({ headline }: HeroProps) {
           />
 
           {/* Top Status & Controls Bar */}
-          <div className="pointer-events-none relative z-30 flex items-center justify-between gap-2 px-4 pt-4 sm:px-6 sm:pt-5">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#E5DACB] bg-white/90 px-3.5 py-1.5 text-[11px] font-semibold text-[#62574D] backdrop-blur-sm">
+          <div className="pointer-events-none relative z-30 flex items-center justify-between gap-2 px-3 pt-3 sm:px-6 sm:pt-5">
+            <div className="inline-flex min-w-0 items-center gap-2 rounded-full border border-[#E5DACB] bg-white/92 px-3 py-1.5 text-[11px] font-semibold text-[#62574D] backdrop-blur-sm sm:px-3.5">
               <span
-                className="h-2 w-2 animate-pulse rounded-full"
+                className="h-2 w-2 shrink-0 animate-pulse rounded-full"
                 style={{
                   backgroundColor:
                     stageMode === 'responding' && spotlightBuddy
@@ -577,13 +592,19 @@ export function Hero({ headline }: HeroProps) {
                         : '#7A9E7E',
                 }}
               />
-              <span>
-                {stageMode === 'idle' &&
-                  '자유 배회 중 · 아래 입력창을 누르면 세 친구가 빼꼼 모여요!'}
+              <span className="truncate">
+                {stageMode === 'idle' && (
+                  <>
+                    <span className="sm:hidden">입력창을 누르면 친구들이 빼꼼!</span>
+                    <span className="hidden sm:inline">
+                      자유 배회 중 · 아래 입력창을 누르면 세 친구가 빼꼼 모여요!
+                    </span>
+                  </>
+                )}
                 {stageMode === 'peeking' &&
                   (liveRoute
-                    ? `질문 분석 중 → ${BUDDIES[liveRoute.buddyId].name} (${BUDDIES[liveRoute.buddyId].titleKo})가 준비 중!`
-                    : '세 친구가 입력창 위에서 빼꼼 기다리는 중...')}
+                    ? `${BUDDIES[liveRoute.buddyId].name} (${BUDDIES[liveRoute.buddyId].titleKo}) 준비 중!`
+                    : '입력창 위에서 빼꼼 기다리는 중...')}
                 {stageMode === 'responding' &&
                   (thinking
                     ? '딱 맞는 친구를 부르는 중...'
@@ -591,7 +612,7 @@ export function Hero({ headline }: HeroProps) {
               </span>
             </div>
 
-            <div className="pointer-events-auto flex items-center gap-1.5">
+            <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
               {stageMode === 'responding' ? (
                 <button
                   type="button"
@@ -599,7 +620,7 @@ export function Hero({ headline }: HeroProps) {
                     e.stopPropagation();
                     resetToIdle();
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#E2D6C5] bg-white/95 px-3.5 py-1.5 text-[11px] font-semibold text-[#4A4038] shadow-2xs transition-colors hover:border-[#2B2520] hover:text-[#2B2520]"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#E2D6C5] bg-white/95 px-3 py-1.5 text-[11px] font-semibold text-[#4A4038] shadow-2xs transition-colors hover:border-[#2B2520] hover:text-[#2B2520] sm:gap-1.5 sm:px-3.5"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   <span>다시 놀기</span>
@@ -608,10 +629,10 @@ export function Hero({ headline }: HeroProps) {
                 <button
                   type="button"
                   onClick={handleGatherAll}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#E2D6C5] bg-white/95 px-3.5 py-1.5 text-[11px] font-semibold text-[#4A4038] shadow-2xs transition-colors hover:border-[#7A9E7E] hover:text-[#4F7253]"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#E2D6C5] bg-white/95 px-3 py-1.5 text-[11px] font-semibold text-[#4A4038] shadow-2xs transition-colors hover:border-[#7A9E7E] hover:text-[#4F7253] sm:gap-1.5 sm:px-3.5"
                 >
                   <Users className="h-3.5 w-3.5 text-[#7A9E7E]" />
-                  <span>다 모여라!</span>
+                  <span>모여라!</span>
                 </button>
               )}
             </div>
@@ -719,7 +740,7 @@ export function Hero({ headline }: HeroProps) {
                       alt={profile.name}
                       draggable={false}
                       style={{ transform: d.flip ? 'scaleX(-1)' : 'scaleX(1)' }}
-                      className="h-24 w-24 object-contain drop-shadow-[0_6px_12px_rgba(64,48,34,0.12)] sm:h-28 sm:w-28"
+                      className="h-[76px] w-[76px] object-contain drop-shadow-[0_6px_12px_rgba(64,48,34,0.12)] sm:h-28 sm:w-28"
                     />
                   </div>
 
@@ -757,7 +778,7 @@ export function Hero({ headline }: HeroProps) {
                 exit={{ opacity: 0, y: 8, scale: 0.96 }}
                 transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
                 onClick={(e) => e.stopPropagation()}
-                className="relative z-40 mx-4 mb-3 mt-auto self-end rounded-3xl border-2 bg-white/96 p-4 shadow-[0_20px_44px_-18px_rgba(43,37,32,0.28)] backdrop-blur-md sm:mb-4 sm:mr-[17%] sm:ml-[34%] sm:p-5"
+                className="relative z-40 mx-3 mb-2.5 mt-44 rounded-3xl border-2 bg-white/96 p-3.5 shadow-[0_20px_44px_-18px_rgba(43,37,32,0.28)] backdrop-blur-md sm:mx-0 sm:mb-4 sm:ml-[34%] sm:mr-[17%] sm:mt-auto sm:self-end sm:p-5"
                 style={{ borderColor: spotlightBuddy.borderColor }}
               >
                 <div className="flex items-start justify-between gap-3">
@@ -834,11 +855,11 @@ export function Hero({ headline }: HeroProps) {
               ============================================================== */}
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative z-40 mx-auto mb-4 w-[calc(100%-2rem)] max-w-3xl sm:mb-6"
+            className="relative z-40 mx-auto mb-3.5 w-[calc(100%-1.5rem)] max-w-3xl sm:mb-6 sm:w-[calc(100%-2rem)]"
           >
             <form
               onSubmit={handleFormSubmit}
-              className={`flex items-center gap-2 rounded-3xl border-2 bg-white/98 p-2 pl-4 shadow-[0_18px_40px_-16px_rgba(43,37,32,0.22)] backdrop-blur-md transition-all ${
+              className={`flex items-center gap-2 rounded-2xl border-2 bg-white/98 p-1.5 pl-3.5 shadow-[0_18px_40px_-16px_rgba(43,37,32,0.22)] backdrop-blur-md transition-all sm:rounded-3xl sm:p-2 sm:pl-4 ${
                 isInputFocused
                   ? 'border-[#7A9E7E] shadow-[0_18px_44px_-14px_rgba(122,158,126,0.34)]'
                   : 'border-[#E5DACB]'
@@ -860,24 +881,29 @@ export function Hero({ headline }: HeroProps) {
                   setQuestion(e.target.value);
                   if (stageMode !== 'peeking') setStageMode('peeking');
                 }}
-                placeholder="무엇이든 물어보세요 — 코드 에러, 아이디어 기획, 오늘 할 일 요약..."
-                className="flex-1 bg-transparent py-1.5 text-sm text-[#2B2520] placeholder-[#9B8E80] outline-none"
+                placeholder={
+                  isMobile
+                    ? '코드 에러, 아이디어, 할 일 물어보기...'
+                    : '무엇이든 물어보세요 — 코드 에러, 아이디어 기획, 오늘 할 일 요약...'
+                }
+                className="min-w-0 flex-1 bg-transparent py-1.5 text-[13px] text-[#2B2520] placeholder-[#9B8E80] outline-none sm:text-sm"
               />
               <button
                 type="submit"
                 disabled={!question.trim() || thinking}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-bold text-white shadow-xs transition-all hover:opacity-92 disabled:opacity-40 sm:text-sm"
+                aria-label="질문하기"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-xl text-xs font-bold text-white shadow-xs transition-all hover:opacity-92 disabled:opacity-40 sm:h-auto sm:w-auto sm:rounded-2xl sm:px-4 sm:py-2 sm:text-sm"
                 style={{
                   backgroundColor: liveRoute ? BUDDIES[liveRoute.buddyId].color : '#2B2520',
                 }}
               >
                 <Send className="h-3.5 w-3.5" />
-                <span>질문하기</span>
+                <span className="hidden sm:inline">질문하기</span>
               </button>
             </form>
 
-            {/* Quick 1-click Demo Chips for Testing All 3 Buddies Immediately */}
-            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+            {/* Quick 1-click Demo Chips — fits cleanly on 1 centered row even on mobile! */}
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5 sm:mt-2.5">
               {SAMPLE_PROMPTS.map((item) => {
                 const b = BUDDIES[item.hintBuddy];
                 return (
@@ -885,7 +911,7 @@ export function Hero({ headline }: HeroProps) {
                     key={item.label}
                     type="button"
                     onClick={() => void runPromptSubmit(item.query)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#E5DACB] bg-white/90 px-3 py-1 text-[11px] font-semibold text-[#4A4038] backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:bg-white"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#E5DACB] bg-white/92 px-2.5 py-1 text-[11px] font-semibold text-[#4A4038] backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:bg-white sm:px-3"
                   >
                     <span
                       className="h-2 w-2 rounded-full"

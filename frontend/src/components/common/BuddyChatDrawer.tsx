@@ -131,19 +131,22 @@ export function BuddyChatDrawer() {
 
   return (
     <>
-      {/* Floating Cozy Buddy Launcher Button (hides cleanly when drawer is open!) */}
+      {/* Floating Cozy Buddy Launcher Button — Compact circular FAB on mobile, full pill on desktop! */}
       {!open && (
-        <div className="fixed bottom-5 right-5 z-40 sm:bottom-6 sm:right-6">
+        <div className="fixed bottom-4 right-4 z-40 sm:bottom-6 sm:right-6">
           <button
             type="button"
             onClick={() => setOpen(true)}
             aria-label="AI Buddies 도우미 열기"
-            className="group flex items-center gap-2.5 rounded-full border border-[#E2D6C5] bg-white/95 py-2 pl-2 pr-4 shadow-[0_12px_32px_-10px_rgba(64,48,34,0.28)] backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-[#7A9E7E] outline-none focus-visible:ring-2 focus-visible:ring-[#7A9E7E]"
+            className="group flex h-13 w-13 items-center justify-center rounded-full border border-[#E2D6C5] bg-white/96 shadow-[0_12px_32px_-10px_rgba(64,48,34,0.32)] backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-[#7A9E7E] outline-none focus-visible:ring-2 focus-visible:ring-[#7A9E7E] sm:h-auto sm:w-auto sm:gap-2.5 sm:py-2 sm:pl-2 sm:pr-4"
           >
             <span className="relative flex h-10 w-10 items-center justify-center rounded-full border border-[#E8DFD3] bg-[#FAF8F3]">
               <TinyBugTrioIcon className="h-8 w-8" />
+              <span className="absolute -right-0.5 -top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#F4C553] text-white shadow-2xs sm:hidden">
+                <Sparkles className="h-2.5 w-2.5 text-[#2B2520]" />
+              </span>
             </span>
-            <span className="flex flex-col text-left leading-tight">
+            <span className="hidden flex-col text-left leading-tight sm:flex">
               <span className="flex items-center gap-1 text-xs font-bold text-[#2B2520]">
                 <span>AI Buddies 안내</span>
                 <Sparkles className="h-3 w-3 text-[#F4C553]" />
@@ -156,7 +159,7 @@ export function BuddyChatDrawer() {
         </div>
       )}
 
-      {/* Chat Drawer Panel */}
+      {/* Chat Drawer Panel — Comfortable bottom-sheet proportions on mobile */}
       <AnimatePresence>
         {open && (
           <motion.aside
@@ -165,7 +168,7 @@ export function BuddyChatDrawer() {
             exit={{ opacity: 0, y: 14, scale: 0.96 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             aria-label="AI Buddies 도우미"
-            className="fixed bottom-5 right-4 z-50 flex h-[min(575px,80vh)] w-[calc(100vw-2rem)] max-w-[400px] flex-col overflow-hidden rounded-3xl border border-[#E2D6C5] bg-[#FAF8F3] shadow-[0_24px_60px_-15px_rgba(43,37,32,0.28)] sm:bottom-6 sm:right-6"
+            className="fixed inset-x-3 bottom-3 z-50 flex h-[min(560px,82dvh)] flex-col overflow-hidden rounded-3xl border border-[#E2D6C5] bg-[#FAF8F3] shadow-[0_24px_60px_-15px_rgba(43,37,32,0.3)] sm:inset-x-auto sm:bottom-6 sm:right-6 sm:h-[min(575px,80vh)] sm:w-[400px]"
           >
             {/* Header + Buddy Selector */}
             <div className="border-b border-[#E8DFD3] bg-white px-4 pb-3 pt-4">

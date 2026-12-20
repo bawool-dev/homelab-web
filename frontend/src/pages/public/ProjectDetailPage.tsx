@@ -67,9 +67,9 @@ export function ProjectDetailPage() {
       />
 
       {/* Warm Clean Project Header */}
-      <header className="border-b border-[#E8DFD3] bg-gradient-to-b from-[#FCECE8]/75 to-[#FAF7F2] px-5 py-12 sm:px-8 sm:py-16">
-        <div className="mx-auto max-w-4xl space-y-5">
-          <div className="flex flex-wrap items-center gap-3">
+      <header className="border-b border-[#E8DFD3] bg-gradient-to-b from-[#FCECE8]/75 to-[#FAF8F3] px-4 py-9 sm:px-8 sm:py-14">
+        <div className="mx-auto max-w-4xl space-y-4 sm:space-y-5">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
             <span className="rounded-full border border-[#F2C9C0] bg-white px-3.5 py-1 font-mono text-xs font-semibold text-[#B84734]">
               {project.type}
             </span>
@@ -81,11 +81,11 @@ export function ProjectDetailPage() {
             )}
           </div>
 
-          <div className="space-y-3">
-            <h1 className="font-display text-3xl font-extrabold leading-tight tracking-tight text-[#2B2520] sm:text-5xl">
+          <div className="space-y-2.5 sm:space-y-3">
+            <h1 className="font-display text-2xl font-extrabold leading-snug tracking-tight text-[#2B2520] sm:text-5xl sm:leading-tight">
               {project.title}
             </h1>
-            <p className="text-sm leading-relaxed text-[#62574D] sm:text-base">{project.summary}</p>
+            <p className="text-[13px] leading-relaxed text-[#62574D] sm:text-base">{project.summary}</p>
           </div>
 
           {project.role && (
@@ -138,15 +138,15 @@ export function ProjectDetailPage() {
       </header>
 
       {/* Body Container */}
-      <div className="mx-auto max-w-4xl space-y-8 px-5 py-10 sm:px-8 sm:py-12">
+      <div className="mx-auto max-w-4xl space-y-7 px-4 py-7 sm:space-y-8 sm:px-8 sm:py-12">
         {project.thumbnailUrl && (
-          <div className="overflow-hidden rounded-3xl border border-[#E8DFD3] bg-[#F4EFE6]">
+          <div className="overflow-hidden rounded-2xl border border-[#E8DFD3] bg-[#F4EFE6] sm:rounded-3xl">
             <img src={project.thumbnailUrl} alt={project.title} className="max-h-[28rem] w-full object-cover" />
           </div>
         )}
 
-        <div className="rounded-3xl border border-[#E8DFD3] bg-white p-6 shadow-2xs sm:p-10">
-          <MarkdownViewer content={project.content} />
+        <div className="rounded-2xl border border-[#E8DFD3] bg-white p-5 shadow-2xs sm:rounded-3xl sm:p-10">
+          <MarkdownViewer content={project.content} className="prose-sm sm:prose-base" />
         </div>
 
         <div className="text-center">

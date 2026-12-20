@@ -71,7 +71,7 @@ export function HomePage() {
       <Hero name={data?.profile.name || 'BW'} />
 
       {/* 2. Meet Buggy & Friends — Practical Entry Cards */}
-      <section className="mx-auto max-w-[1400px] px-5 py-6 sm:px-8">
+      <section className="mx-auto max-w-[1400px] px-4 py-5 sm:px-8 sm:py-6">
         <div className="mb-5 flex items-end justify-between gap-4">
           <div>
             <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#8C7E71]">
@@ -144,7 +144,7 @@ export function HomePage() {
       </section>
 
       {/* 3. Latest IT Lab Posts — Guided by Buggy */}
-      <section className="mx-auto max-w-[1400px] px-5 py-10 sm:px-8">
+      <section className="mx-auto max-w-[1400px] px-4 py-7 sm:px-8 sm:py-10">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <img
@@ -242,7 +242,7 @@ export function HomePage() {
       </section>
 
       {/* 4. Featured Projects — Guided by Pip */}
-      <section className="mx-auto max-w-[1400px] px-5 py-10 sm:px-8">
+      <section className="mx-auto max-w-[1400px] px-4 py-7 sm:px-8 sm:py-10">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <img
@@ -367,10 +367,10 @@ export function HomePage() {
       </section>
 
       {/* 5. Cozy Homelab Desk & Tech Stack — Guided by Lumo */}
-      <section className="mx-auto max-w-[1400px] px-5 py-10 sm:px-8">
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      <section className="mx-auto max-w-[1400px] px-4 py-7 sm:px-8 sm:py-10">
+        <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12">
           {/* Homelab Live Environment Card */}
-          <div className="rounded-3xl border border-[#F3DFAB] bg-[#FDF5DF]/65 p-6 sm:p-7 lg:col-span-5">
+          <div className="rounded-3xl border border-[#F3DFAB] bg-[#FDF5DF]/65 p-5 sm:p-7 lg:col-span-5">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <img
@@ -394,7 +394,7 @@ export function HomePage() {
               {HOMELAB_SPECS.map((spec) => (
                 <div
                   key={spec.label}
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-[#F3DFAB]/80 bg-white/85 px-3.5 py-2.5 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-2xl border border-[#F3DFAB]/80 bg-white/85 px-3.5 py-2.5 text-xs"
                 >
                   <dt className="font-mono font-semibold text-[#8C7E71]">{spec.label}</dt>
                   <dd className="text-right font-semibold text-[#2B2520]">{spec.value}</dd>

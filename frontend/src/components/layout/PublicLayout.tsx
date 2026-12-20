@@ -20,7 +20,7 @@ export function PublicLayout() {
     <div className="flex min-h-screen flex-col bg-[#FAF8F3] text-[#2B2520]">
       {/* Warm, Practical Sticky Top Bar */}
       <header className="sticky top-0 z-30 border-b border-[#E8DFD3]/90 bg-[#FAF8F3]/88 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4 px-5 py-3 sm:px-8">
+        <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 px-4 py-2.5 sm:px-8 sm:py-3">
           {/* Brand Logo with Minimal 3-Color AI Buddies Emblem */}
           <Link
             to="/"
@@ -126,13 +126,13 @@ export function PublicLayout() {
       </main>
 
       {/* Warm Cozy Desk Footer */}
-      <footer className="mt-16 border-t border-[#E8DFD3] bg-[#F4EFE6]">
-        <div className="mx-auto max-w-[1400px] px-5 py-12 sm:px-8">
-          <div className="flex flex-col items-start justify-between gap-8 md:flex-row md:items-end">
+      <footer className="mt-12 border-t border-[#E8DFD3] bg-[#F4EFE6] sm:mt-16">
+        <div className="mx-auto max-w-[1400px] px-4 py-10 sm:px-8 sm:py-12">
+          <div className="flex flex-col items-start justify-between gap-7 md:flex-row md:items-end">
             <div className="max-w-md space-y-3">
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#E2D6C5] bg-white px-3 py-1 font-mono text-[11px] text-[#6E6257]">
-                <span className="h-2 w-2 rounded-full bg-[#5B8A68]" />
-                <span>Self-Hosted on Proxmox VE · Ubuntu 24.04 · TLS 1.3</span>
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#E2D6C5] bg-white px-3 py-1 font-mono text-[10.5px] text-[#6E6257] sm:text-[11px]">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-[#7A9E7E]" />
+                <span>Proxmox VE · Ubuntu 24.04 · TLS 1.3</span>
               </div>
               <h2 className="font-display text-2xl font-extrabold tracking-tight text-[#2B2520]">
                 BW<span className="text-[#5B8A68]">.</span>lab
