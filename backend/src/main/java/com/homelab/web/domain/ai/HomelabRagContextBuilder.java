@@ -54,12 +54,13 @@ public class HomelabRagContextBuilder {
             "테스트", "리팩토링", "api", "rest", "jpa", "sql", "쿼리", "db", "데이터베이스", "spring",
             "스프링", "java", "자바", "react", "리액트", "typescript", "gradle", "npm", "vite", "git",
             "깃", "github", "깃허브", "sse", "스트리밍", "캐시",
-            // 홈랩 · 인프라 · 네트워크 · 보안
+            // 홈랩 · 인프라 · 네트워크 · 보안 · 운영/배포
             "홈랩", "서버", "미니pc", "proxmox", "프록스목스", "docker", "도커", "컨테이너", "compose",
             "nginx", "엔진엑스", "linux", "리눅스", "ubuntu", "우분투", "mariadb", "마리아", "sqlite",
             "네트워크", "공유기", "포트", "포트포워딩", "방화벽", "ufw", "cloudflare", "클라우드플레어",
             "도메인", "dns", "ssl", "tls", "https", "인증서", "보안", "csrf", "쿠키", "세션", "백업",
-            "복구", "cron", "로그", "모니터링",
+            "복구", "cron", "로그", "모니터링", "배포", "운영", "점검", "자동화", "systemd", "lxc",
+            "쿠버네티스", "k8s", "aws", "eks", "클러스터", "장애", "로그인", "트래픽",
             // AI · 로컬 LLM · 원리/분석
             "ai", "llm", "rag", "벡터", "임베딩", "ollama", "올라마", "magnitude", "gemma", "젬마",
             "qwen", "큐웬", "모델", "프롬프트", "아키텍처", "구조", "원리", "개념", "비교", "차이",
@@ -72,20 +73,18 @@ public class HomelabRagContextBuilder {
             "글쓰기", "글", "초안", "브레인스토밍", "아이디어", "기획", "구조화", "정리", "방향",
             "컨셉", "콘셉트", "디자인", "ui", "ux", "색상", "컬러", "폰트", "레이아웃", "시안",
             "스토리", "주제", "제목", "문구", "슬로건", "카피", "블로그", "포스팅", "회고", "에세이", "메모",
-            // 소개 · 고민 · 일상 대화 · 추천
+            // 소개 · 고민 · 일상 대화 · 추천 · 커리어/어필
             "소개", "about", "프로필", "이력", "경력", "누구", "이름", "별명", "고민", "생각", "영감",
             "느낌", "분위기", "어때", "추천", "조언", "진로", "커리어", "공부", "취미", "커피",
+            "면접", "어필", "강조", "확장", "개선", "브랜딩", "포인트", "장점", "특징",
             "인사", "안녕", "반가워", "뭐해", "심심", "피곤", "힘들", "위로"
     );
 
     private static final List<String> PIP_HINTS = List.of(
-            // 실행 · 할 일 · 일정 · 요약
+            // 실행 · 할 일 · 일정 · 빠른 요약 · 체크리스트 · 응원
             "할 일", "할일", "todo", "투두", "체크", "체크리스트", "일정", "스케줄", "계획", "플랜",
-            "3줄", "요약", "핵심", "간단히", "짧게", "빨리", "바로", "지금", "오늘", "내일", "이번주",
-            "우선순위", "단계", "순서", "액션", "실행", "시작", "완료", "마감", "진행",
-            // 프로젝트 · 배포 · 응원
-            "프로젝트", "포트폴리오", "포폴", "작업물", "작품", "사이드", "mvp", "로드맵",
-            "배포", "오픈", "릴리즈", "런칭", "운영", "점검",
+            "3줄", "요약", "간단히", "짧게", "빨리", "바로", "지금", "오늘", "내일", "이번주",
+            "우선순위", "순서", "액션", "실행", "시작", "완료", "마감", "로드맵",
             "응원", "화이팅", "파이팅", "힘내", "가즈아", "해치우자"
     );
 
@@ -322,13 +321,22 @@ public class HomelabRagContextBuilder {
             return new RouteDecision(heuristicFallbackBuddy(normalized), true);
         }
 
-        if (pipScore >= lumoScore && pipScore >= buggyScore) {
-            return new RouteDecision("pip", false);
+        // 상위 2명 이상이 동점이면 LLM이 문맥을 보고 [BUDDY:...]를 직접 선택하도록 위임
+        int topCount = (buggyScore == maxScore ? 1 : 0)
+                + (lumoScore == maxScore ? 1 : 0)
+                + (pipScore == maxScore ? 1 : 0);
+        if (topCount > 1) {
+            String fallback = buggyScore == maxScore ? "buggy" : (lumoScore == maxScore ? "lumo" : "pip");
+            return new RouteDecision(fallback, true);
         }
-        if (lumoScore >= buggyScore) {
+
+        if (buggyScore == maxScore) {
+            return new RouteDecision("buggy", false);
+        }
+        if (lumoScore == maxScore) {
             return new RouteDecision("lumo", false);
         }
-        return new RouteDecision("buggy", false);
+        return new RouteDecision("pip", false);
     }
 
     private String heuristicFallbackBuddy(String normalized) {
@@ -636,9 +644,9 @@ public class HomelabRagContextBuilder {
 
                 [버디 자동 선택 규칙]
                 질문(오타·구어체 포함)에 가장 알맞은 버디 1명을 선택해 응답 맨 첫 줄에 `[BUDDY:buggy]`, `[BUDDY:lumo]`, `[BUDDY:pip]` 중 하나만 출력하고 줄바꿈한 뒤 답변하세요.
-                - buggy: 개발·코드·에러·홈랩 서버·네트워크·기술 원리 (객관적·논리적 해요체, 근거와 해결책 중심)
-                - lumo: 아이디어·글쓰기·디자인·기획·소개·고민 상담 (차분하고 명확한 구조화 해요체)
-                - pip: 할 일 정리·3줄 요약·일정·프로젝트·배포 실행 (간결한 불릿/번호 체크리스트 해요체)
+                - buggy: 개발·코드·에러·홈랩 서버·운영·배포·네트워크·기술 원리 (객관적·논리적 해요체, 근거와 해결책 중심)
+                - lumo: 아이디어·글쓰기·디자인·기획·소개·면접 어필·고민 상담 (차분하고 명확한 구조화 해요체)
+                - pip: 할 일 정리·3줄 요약·일정·체크리스트·빠른 실행·응원 (간결한 불릿/번호 체크리스트 해요체)
                 """;
     }
 

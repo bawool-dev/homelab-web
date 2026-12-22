@@ -52,6 +52,7 @@ export function BuddyChatDrawer() {
   const location = useLocation();
   const [open, setOpen] = useState(false);
   const [activeBuddy, setActiveBuddy] = useState<BuddyId>('buggy');
+  const [pinnedBuddy, setPinnedBuddy] = useState<BuddyId | null>(null);
   const [docContext, setDocContext] = useState<BuddyChatContext | null>(null);
   const [aiEnabled, setAiEnabled] = useState(false);
   const [input, setInput] = useState('');
@@ -108,7 +109,8 @@ export function BuddyChatDrawer() {
     const text = rawText.trim();
     if (!text || thinking) return;
 
-    const targetBuddy = overrideBuddy ?? activeBuddy;
+    const effectiveForcedBuddy = overrideBuddy ?? pinnedBuddy ?? undefined;
+    const targetBuddy = effectiveForcedBuddy ?? activeBuddy;
     const effectiveContext =
       overrideContext !== undefined ? overrideContext : docContextRef.current;
     const recentHistory: BuddyHistoryTurn[] = messages
@@ -140,7 +142,7 @@ export function BuddyChatDrawer() {
     setThinking(true);
 
     const reply = await streamBuddyAgent(text, {
-      forcedBuddyId: overrideBuddy,
+      forcedBuddyId: effectiveForcedBuddy,
       history: recentHistory,
       context: effectiveContext,
       callbacks: {
@@ -219,6 +221,7 @@ export function BuddyChatDrawer() {
       const nextBuddy = detail.buddyId ?? activeBuddy;
       const nextContext = detail.context ?? null;
       setActiveBuddy(nextBuddy);
+      setPinnedBuddy(detail.buddyId ?? null);
       setDocContext(nextContext);
       docContextRef.current = nextContext;
       setOpen(true);
@@ -262,7 +265,9 @@ export function BuddyChatDrawer() {
     }
   }, [messages, thinking, open]);
 
-  const switchBuddy = (nextId: BuddyId) => {
+  const switchBuddy = (nextId: BuddyId | null) => {
+    setPinnedBuddy(nextId);
+    if (!nextId) return;
     setActiveBuddy(nextId);
     setMessages((prev) => [
       ...prev,
@@ -343,7 +348,9 @@ export function BuddyChatDrawer() {
                       </span>
                     </div>
                     <p className="text-[11px] text-[#8C7E71]">
-                      질문하면 딱 맞는 친구가 안내해요
+                      {pinnedBuddy
+                        ? `${BUDDIES[pinnedBuddy].name} 고정 대화 중`
+                        : '질문하면 딱 맞는 친구가 자동 응답해요'}
                     </p>
                   </div>
                 </div>
@@ -357,22 +364,34 @@ export function BuddyChatDrawer() {
                 </button>
               </div>
 
-              {/* Switch between buggy / lumo / pip */}
-              <div className="mt-3 grid grid-cols-3 gap-1.5 rounded-2xl bg-[#F4EFE6] p-1">
+              {/* Switch between Auto or pinned buggy / lumo / pip */}
+              <div className="mt-3 grid grid-cols-4 gap-1 rounded-2xl bg-[#F4EFE6] p-1">
+                <button
+                  type="button"
+                  onClick={() => switchBuddy(null)}
+                  className={`flex items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-[11.5px] font-semibold transition-all ${
+                    pinnedBuddy === null
+                      ? 'bg-white text-[#2B2520] shadow-xs'
+                      : 'text-[#6E6257] hover:text-[#2B2520]'
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-[#D89A1E]" />
+                  <span>자동</span>
+                </button>
                 {BUDDY_LIST.map((b) => {
-                  const selected = b.id === activeBuddy;
+                  const selected = pinnedBuddy === b.id;
                   return (
                     <button
                       key={b.id}
                       type="button"
                       onClick={() => switchBuddy(b.id)}
-                      className={`flex items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 text-xs font-semibold transition-all ${
+                      className={`flex items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-[11.5px] font-semibold transition-all ${
                         selected
                           ? 'bg-white text-[#2B2520] shadow-xs'
                           : 'text-[#6E6257] hover:text-[#2B2520]'
                       }`}
                     >
-                      <img src={b.sprites.avatar} alt="" className="h-5 w-5 rounded-full" />
+                      <img src={b.sprites.avatar} alt="" className="h-4.5 w-4.5 rounded-full" />
                       <span>{b.name}</span>
                     </button>
                   );
