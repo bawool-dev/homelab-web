@@ -471,51 +471,40 @@ export function BuddyChatDrawer() {
                               </p>
                             )}
                             <p className="whitespace-pre-line">{msg.text}</p>
-                            {msg.source === 'rag-api' && (msg.model || (msg.queryLogId && msg.feedbackToken)) && (
-                              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#F1EAE0] pt-2">
-                                {msg.model ? (
-                                  <span className="font-mono text-[10px] text-[#8C7E71]">
-                                    Home LLM · {msg.model}
+                            {msg.source === 'rag-api' && msg.queryLogId && msg.feedbackToken && (
+                              <div className="mt-2.5 flex items-center justify-end gap-1 border-t border-[#F1EAE0] pt-2">
+                                <button
+                                  type="button"
+                                  disabled={msg.feedbackPending}
+                                  onClick={() => void handleFeedback(msg.id, 'UP')}
+                                  aria-label="도움이 되었어요"
+                                  title="도움이 되었어요"
+                                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors disabled:opacity-50 ${
+                                    msg.feedback === 'UP'
+                                      ? 'border-[#7A9E7E] bg-[#EEF4EF] text-[#4F7253]'
+                                      : 'border-[#E8DFD3] bg-[#FAF8F3] text-[#7A6E63] hover:border-[#7A9E7E] hover:text-[#4F7253]'
+                                  }`}
+                                >
+                                  <ThumbsUp className="h-3 w-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={msg.feedbackPending}
+                                  onClick={() => void handleFeedback(msg.id, 'DOWN')}
+                                  aria-label="아쉬워요"
+                                  title="아쉬워요"
+                                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors disabled:opacity-50 ${
+                                    msg.feedback === 'DOWN'
+                                      ? 'border-[#E06D53] bg-[#FCEEE9] text-[#B84734]'
+                                      : 'border-[#E8DFD3] bg-[#FAF8F3] text-[#7A6E63] hover:border-[#E06D53] hover:text-[#B84734]'
+                                  }`}
+                                >
+                                  <ThumbsDown className="h-3 w-3" />
+                                </button>
+                                {msg.feedback && (
+                                  <span className="ml-0.5 text-[10px] font-medium text-[#8C7E71]">
+                                    {msg.feedback === 'UP' ? '고마워요!' : '개선할게요!'}
                                   </span>
-                                ) : (
-                                  <span />
-                                )}
-                                {msg.queryLogId && msg.feedbackToken && (
-                                  <div className="flex items-center gap-1">
-                                    <button
-                                      type="button"
-                                      disabled={msg.feedbackPending}
-                                      onClick={() => void handleFeedback(msg.id, 'UP')}
-                                      aria-label="도움이 되었어요"
-                                      title="도움이 되었어요"
-                                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors disabled:opacity-50 ${
-                                        msg.feedback === 'UP'
-                                          ? 'border-[#7A9E7E] bg-[#EEF4EF] text-[#4F7253]'
-                                          : 'border-[#E8DFD3] bg-[#FAF8F3] text-[#7A6E63] hover:border-[#7A9E7E] hover:text-[#4F7253]'
-                                      }`}
-                                    >
-                                      <ThumbsUp className="h-3 w-3" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={msg.feedbackPending}
-                                      onClick={() => void handleFeedback(msg.id, 'DOWN')}
-                                      aria-label="아쉬워요"
-                                      title="아쉬워요"
-                                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors disabled:opacity-50 ${
-                                        msg.feedback === 'DOWN'
-                                          ? 'border-[#E06D53] bg-[#FCEEE9] text-[#B84734]'
-                                          : 'border-[#E8DFD3] bg-[#FAF8F3] text-[#7A6E63] hover:border-[#E06D53] hover:text-[#B84734]'
-                                      }`}
-                                    >
-                                      <ThumbsDown className="h-3 w-3" />
-                                    </button>
-                                    {msg.feedback && (
-                                      <span className="ml-0.5 text-[10px] font-medium text-[#8C7E71]">
-                                        {msg.feedback === 'UP' ? '고마워요!' : '개선할게요!'}
-                                      </span>
-                                    )}
-                                  </div>
                                 )}
                               </div>
                             )}

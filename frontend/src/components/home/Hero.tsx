@@ -647,9 +647,7 @@ export function Hero({ headline }: HeroProps) {
           onClick={handleStageClick}
           role="region"
           aria-label="AI Buddies 인터랙티브 히어로 캔버스"
-          className={`relative flex w-full cursor-pointer select-none flex-col justify-between overflow-hidden rounded-[1.6rem] border border-[#E2D5C3] bg-[#FAF8F3] shadow-[0_24px_56px_-26px_rgba(64,48,34,0.24)] sm:rounded-[2rem] sm:min-h-[560px] lg:min-h-[610px] ${
-            stageMode === 'responding' ? 'min-h-[500px]' : 'min-h-[430px]'
-          }`}
+          className="relative flex h-[520px] w-full cursor-pointer select-none flex-col justify-between overflow-hidden rounded-[1.6rem] border border-[#E2D5C3] bg-[#FAF8F3] shadow-[0_24px_56px_-26px_rgba(64,48,34,0.24)] sm:h-[580px] sm:rounded-[2rem] lg:h-[620px]"
         >
           {/* Full-Bleed Cozy Hand-Drawn Wooden Desk Background */}
           <img
@@ -891,7 +889,7 @@ export function Hero({ headline }: HeroProps) {
                 exit={{ opacity: 0, y: 6, scale: 0.97 }}
                 transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                 onClick={(e) => e.stopPropagation()}
-                className="relative z-40 mx-3 mb-2.5 mt-44 rounded-3xl border-2 bg-white/96 p-4 shadow-[0_20px_44px_-18px_rgba(43,37,32,0.24)] backdrop-blur-md sm:mx-0 sm:mb-4 sm:ml-[34%] sm:mr-[17%] sm:mt-auto sm:self-end sm:p-5"
+                className="relative z-40 mx-3 mb-2.5 mt-auto rounded-3xl border-2 bg-white/96 p-4 shadow-[0_20px_44px_-18px_rgba(43,37,32,0.24)] backdrop-blur-md sm:mx-0 sm:mb-4 sm:ml-[34%] sm:mr-[17%] sm:self-end sm:p-5"
                 style={{ borderColor: activeThinkingBuddy.borderColor }}
               >
                 <div className="flex items-center justify-between gap-3">
@@ -951,10 +949,10 @@ export function Hero({ headline }: HeroProps) {
                 exit={{ opacity: 0, y: 8, scale: 0.96 }}
                 transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
                 onClick={(e) => e.stopPropagation()}
-                className="relative z-40 mx-3 mb-2.5 mt-44 rounded-3xl border-2 bg-white/96 p-3.5 shadow-[0_20px_44px_-18px_rgba(43,37,32,0.28)] backdrop-blur-md sm:mx-0 sm:mb-4 sm:ml-[34%] sm:mr-[17%] sm:mt-auto sm:self-end sm:p-5"
+                className="relative z-40 mx-3 mb-2.5 mt-auto flex max-h-[235px] flex-col rounded-3xl border-2 bg-white/96 p-3.5 shadow-[0_20px_44px_-18px_rgba(43,37,32,0.28)] backdrop-blur-md sm:mx-0 sm:mb-4 sm:ml-[34%] sm:mr-[17%] sm:max-h-[340px] sm:self-end sm:p-5 lg:max-h-[380px]"
                 style={{ borderColor: spotlightBuddy.borderColor }}
               >
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex shrink-0 items-start justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <span
                       className="rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white"
@@ -962,11 +960,6 @@ export function Hero({ headline }: HeroProps) {
                     >
                       {spotlightBuddy.name} · {spotlightBuddy.titleKo}
                     </span>
-                    {agentReply.source === 'rag-api' && agentReply.model && (
-                      <span className="rounded-full border border-[#CEE0D0] bg-[#EEF4EF] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#4F7253]">
-                        Home LLM · {agentReply.model}
-                      </span>
-                    )}
                     <span className="font-mono text-[10px] text-[#8C7E71]">
                       {agentReply.route.reason}
                     </span>
@@ -987,17 +980,19 @@ export function Hero({ headline }: HeroProps) {
                 </div>
 
                 <p
-                  className="mt-2 font-display text-sm font-extrabold sm:text-base"
+                  className="mt-2 shrink-0 font-display text-sm font-extrabold sm:text-base"
                   style={{ color: spotlightBuddy.colorDeep }}
                 >
                   “{agentReply.leadLine}”
                 </p>
 
-                <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-[#3A322C] sm:text-sm">
-                  {agentReply.answer}
-                </p>
+                <div className="mt-1.5 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1.5">
+                  <p className="whitespace-pre-line text-xs leading-relaxed text-[#3A322C] sm:text-sm">
+                    {agentReply.answer}
+                  </p>
+                </div>
 
-                <div className="mt-3 flex flex-wrap items-center gap-2">
+                <div className="mt-3 flex shrink-0 flex-wrap items-center gap-2 border-t border-[#F1EAE0] pt-2.5">
                   {agentReply.links?.map((item) => (
                     <Link
                       key={item.to}
