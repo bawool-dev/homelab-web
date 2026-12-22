@@ -10,11 +10,8 @@ if [[ ! -f .env ]]; then
   exit 1
 fi
 
-# DOMAIN_NAME 등 헬스체크용 변수 로드
-set -a
-# shellcheck disable=SC1091
-source .env
-set +a
+# source .env 대신 헬스체크에 필요한 DOMAIN_NAME만 안전하게 추출 (비밀번호 이스케이프 왜곡 및 Compose env 덮어쓰기 방지)
+DOMAIN_NAME="$(grep -E '^DOMAIN_NAME=' .env | tail -n 1 | cut -d= -f2- | tr -d '\r' | sed -E "s/^[\"']|[\"']\$//g" || true)"
 
 echo "[1/5] 최신 코드 반영 확인 (git status)"
 git status --short
@@ -33,7 +30,8 @@ docker compose ps
 docker compose exec -T app curl -fsS http://localhost:8080/actuator/health
 echo ""
 if [[ -n "${DOMAIN_NAME:-}" ]]; then
-  curl -fsSk -H "Host: ${DOMAIN_NAME}" https://127.0.0.1/api/v1/ai/status >/dev/null
+  curl -fsSk --retry 10 --retry-delay 1 --retry-all-errors \
+    -H "Host: ${DOMAIN_NAME}" https://127.0.0.1/api/v1/ai/status >/dev/null
   echo "[OK] Nginx -> app 프록시 경유 헬스체크 통과 (Host: ${DOMAIN_NAME})"
 fi
 echo "[OK] 배포 완료"

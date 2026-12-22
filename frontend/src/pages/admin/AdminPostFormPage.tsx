@@ -87,14 +87,15 @@ export function AdminPostFormPage() {
           const rawDraft = sessionStorage.getItem(draftKey);
           if (rawDraft) {
             const parsed = JSON.parse(rawDraft) as Partial<PostFormDraft>;
-            setTitle(parsed.title ?? serverValues.title);
-            setSlug(parsed.slug ?? serverValues.slug);
-            setSlugTouched(Boolean(parsed.slug) || isEdit);
-            setCategoryId(parsed.categoryId ?? serverValues.categoryId);
-            setSummary(parsed.summary ?? serverValues.summary);
-            setContent(parsed.content ?? serverValues.content);
-            setThumbnailId(parsed.thumbnailId ?? serverValues.thumbnailId);
-            setThumbnailUrl(parsed.thumbnailUrl ?? serverValues.thumbnailUrl);
+            const merged: PostFormDraft = { ...serverValues, ...parsed };
+            setTitle(merged.title);
+            setSlug(merged.slug);
+            setSlugTouched(Boolean(merged.slug) || isEdit);
+            setCategoryId(merged.categoryId);
+            setSummary(merged.summary);
+            setContent(merged.content);
+            setThumbnailId(merged.thumbnailId);
+            setThumbnailUrl(merged.thumbnailUrl);
             setDirty(true);
             setRestoredDraft(true);
             return;

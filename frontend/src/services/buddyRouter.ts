@@ -228,10 +228,10 @@ export async function streamBuddyAgent(
       try {
         const errJson = (await res.json()) as {
           message?: string;
-          errors?: Array<{ message?: string }>;
+          errors?: Array<{ field?: string; reason?: string }>;
         };
-        if (errJson.errors && errJson.errors.length > 0 && errJson.errors[0].message) {
-          validationMessage = errJson.errors[0].message;
+        if (errJson.errors && errJson.errors.length > 0 && errJson.errors[0].reason) {
+          validationMessage = errJson.errors[0].reason;
         } else if (errJson.message) {
           validationMessage = errJson.message;
         }

@@ -71,6 +71,12 @@ crontab -e
   - **Retention:** `Keep Last = 4` (최근 4주분 보관)
   - **Storage:** 운영 VM 디스크와 분리된 백업 스토리지/NAS
 
+### 2.3 Nginx 호스트 로그 로테이션 등록 (`logrotate`)
+```bash
+sudo cp /opt/homelab-web/infra/logrotate/homelab-nginx /etc/logrotate.d/homelab-nginx
+sudo logrotate -d /etc/logrotate.d/homelab-nginx
+```
+
 ---
 
 ## 3. 장애 대응 체크리스트 (`NFR-015`)
