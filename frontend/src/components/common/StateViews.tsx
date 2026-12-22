@@ -1,5 +1,9 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, FileSearch, Inbox } from 'lucide-react';
+import { AlertCircle, ArrowRight, BookOpen, FolderGit2, Home, Inbox } from 'lucide-react';
+import { publicApi } from '../../api/publicApi';
+import { BUDDIES } from '../../content/buddies';
+import type { PostSummary } from '../../types/api';
 import { PageMeta } from './PageMeta';
 
 export function LoadingView({ label = '불러오는 중...' }: { label?: string }) {
@@ -49,27 +53,103 @@ export function ErrorView({ message, onRetry }: { message: string; onRetry?: () 
 }
 
 export function NotFoundPage() {
+  const [recentPosts, setRecentPosts] = useState<PostSummary[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    publicApi
+      .getPosts({ page: 1, size: 3 })
+      .then((res) => {
+        if (active) setRecentPosts(res.data);
+      })
+      .catch(() => {
+        // 404 화면은 API 실패 시에도 깔끔하게 기본 안내 유지
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
-    <div className="mx-auto max-w-md px-4 py-20 text-center">
+    <div className="mx-auto max-w-2xl px-4 py-14 sm:py-20">
       <PageMeta title="페이지를 찾을 수 없습니다 (404)" />
-      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-[#E8DFD3] bg-[#F4EFE6] text-[#62574D]">
-        <FileSearch className="h-7 w-7" />
+
+      <div className="rounded-3xl border border-[#E8DFD3] bg-white px-6 py-10 text-center shadow-[0_18px_40px_-24px_rgba(64,48,34,0.18)] sm:px-10">
+        <div className="relative mx-auto inline-flex items-center justify-center">
+          <span
+            aria-hidden="true"
+            className="absolute inset-0 -m-2 rounded-full bg-[#EEF4EF] blur-xl"
+          />
+          <img
+            src={BUDDIES.buggy.sprites.active}
+            alt="길을 찾는 buggy"
+            className="relative h-24 w-24 object-contain drop-shadow-xs sm:h-28 sm:w-28"
+            draggable={false}
+          />
+        </div>
+
+        <p className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-[#CEE0D0] bg-[#EEF4EF] px-3 py-0.5 font-mono text-[11px] font-semibold text-[#4F7253]">
+          404 Not Found · buggy가 돋보기로 찾아봤지만...
+        </p>
+
+        <h1 className="mt-3 font-display text-2xl font-extrabold text-[#2B2520] sm:text-3xl">
+          요청하신 페이지를 찾을 수 없어요
+        </h1>
+        <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-[#6E6257] sm:text-sm">
+          주소가 바뀌었거나 삭제·비공개 처리된 페이지예요. 아래 메뉴나 최근 IT Lab 글에서 원하시는 내용을 바로 찾아보세요!
+        </p>
+
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#2B2520] px-5 py-2.5 text-xs font-semibold text-[#FAF7F2] transition-colors hover:bg-[#4F7253] sm:text-sm"
+          >
+            <Home className="h-3.5 w-3.5" />
+            <span>Home으로 돌아가기</span>
+          </Link>
+          <Link
+            to="/lab"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#CEE0D0] bg-[#EEF4EF]/70 px-4 py-2.5 text-xs font-semibold text-[#4F7253] transition-colors hover:bg-[#4F7253] hover:text-white sm:text-sm"
+          >
+            <BookOpen className="h-3.5 w-3.5" />
+            <span>IT Lab</span>
+          </Link>
+          <Link
+            to="/projects"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#F3C8BC] bg-[#FCEEE9]/70 px-4 py-2.5 text-xs font-semibold text-[#B84734] transition-colors hover:bg-[#D45B46] hover:text-white sm:text-sm"
+          >
+            <FolderGit2 className="h-3.5 w-3.5" />
+            <span>Projects</span>
+          </Link>
+        </div>
+
+        {recentPosts.length > 0 && (
+          <div className="mt-8 border-t border-[#F1EAE0] pt-6 text-left">
+            <p className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#8C7E71]">
+              대신 이런 글은 어때요?
+            </p>
+            <div className="space-y-2">
+              {recentPosts.map((post) => (
+                <Link
+                  key={post.id}
+                  to={`/lab/${post.slug}`}
+                  className="group flex items-center justify-between gap-3 rounded-2xl border border-[#E8DFD3] bg-[#FAF8F3]/80 px-4 py-3 transition-colors hover:border-[#7A9E7E] hover:bg-[#EEF4EF]/50"
+                >
+                  <div className="min-w-0">
+                    <span className="font-mono text-[10px] font-semibold text-[#4F7253]">
+                      {post.category.name}
+                    </span>
+                    <p className="truncate text-xs font-bold text-[#2B2520] group-hover:text-[#4F7253] sm:text-sm">
+                      {post.title}
+                    </p>
+                  </div>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-[#8C7E71] transition-transform group-hover:translate-x-0.5 group-hover:text-[#4F7253]" />
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
-      <p className="mt-5 font-mono text-xs font-semibold uppercase tracking-widest text-[#8C7E71]">
-        404 Not Found
-      </p>
-      <h1 className="mt-1 font-display text-2xl font-extrabold text-[#2B2520]">
-        페이지를 찾을 수 없습니다
-      </h1>
-      <p className="mt-2 text-sm text-[#6E6257]">
-        요청하신 주소가 없거나, 삭제·비공개 처리된 콘텐츠입니다.
-      </p>
-      <Link
-        to="/"
-        className="mt-6 inline-flex items-center justify-center rounded-full bg-[#2B2520] px-5 py-2.5 text-sm font-semibold text-[#FAF7F2] transition-colors hover:bg-[#5B8A68]"
-      >
-        Home으로 돌아가기
-      </Link>
     </div>
   );
 }
