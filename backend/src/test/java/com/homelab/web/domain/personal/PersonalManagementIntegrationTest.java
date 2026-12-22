@@ -14,6 +14,10 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -44,6 +48,9 @@ class PersonalManagementIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private Clock clock;
 
     @BeforeEach
     void resetState() {
@@ -357,5 +364,40 @@ class PersonalManagementIntegrationTest {
                 .andExpect(jsonPath("$.data.personalToday.todayDiaryWritten").value(false))
                 .andExpect(jsonPath("$.data.personalToday.openTodoCount").value(2))
                 .andExpect(jsonPath("$.data.personalToday.topOpenTodos.length()").value(2));
+    }
+
+    @Test
+    @DisplayName("대시보드 personalToday는 이미 끝난 일정을 제외하고 향후 7일 전체 건수(upcomingScheduleCount)와 상위 5건을 반환한다")
+    void dashboardPersonalTodayExcludesEndedSchedulesAndCountsUpcoming() throws Exception {
+        TestAuthHelper.AdminAuthContext auth = TestAuthHelper.loginAsAdmin(mockMvc);
+        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDate today = now.toLocalDate();
+
+        diaryRepository.save(new Diary(today, "오늘의 개발 회고", "내용", "GREAT"));
+
+        // 이미 종료된 일정 (1시간 전 종료) -> 대시보드에서 제외되어야 함
+        scheduleRepository.save(new Schedule("이미 끝난 회의", now.minusHours(2), now.minusHours(1), false, null));
+
+        // 향후 7일 이내 예정 일정 6건 (5건 초과 시 upcomingScheduleCount=6, 목록은 상위 5건)
+        scheduleRepository.save(new Schedule("진행 중 작업", now.minusMinutes(10), now.plusMinutes(30), false, null));
+        for (int i = 1; i <= 5; i++) {
+            scheduleRepository.save(new Schedule(
+                    i == 1 ? "내일 면접" : "예정 일정 " + i,
+                    today.plusDays(i).atTime(10, 0),
+                    today.plusDays(i).atTime(11, 0),
+                    false,
+                    null
+            ));
+        }
+
+        mockMvc.perform(get("/api/v1/admin/dashboard").session(auth.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.personalToday.todayDiaryWritten").value(true))
+                .andExpect(jsonPath("$.data.personalToday.todayDiaryTitle").value("오늘의 개발 회고"))
+                .andExpect(jsonPath("$.data.personalToday.todayDiaryMood").value("GREAT"))
+                .andExpect(jsonPath("$.data.personalToday.upcomingScheduleCount").value(6))
+                .andExpect(jsonPath("$.data.personalToday.upcomingSchedules.length()").value(5))
+                .andExpect(jsonPath("$.data.personalToday.upcomingSchedules[0].title").value("진행 중 작업"))
+                .andExpect(jsonPath("$.data.personalToday.upcomingSchedules[1].title").value("내일 면접"));
     }
 }

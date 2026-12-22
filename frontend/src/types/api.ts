@@ -225,6 +225,7 @@ export interface DashboardData {
     openTodoCount: number;
     dueTodayTodoCount: number;
     overdueTodoCount: number;
+    upcomingScheduleCount: number;
     topOpenTodos: Array<{
       id: number;
       title: string;

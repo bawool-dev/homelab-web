@@ -98,6 +98,7 @@ public record DashboardResponse(
             long openTodoCount,
             long dueTodayTodoCount,
             long overdueTodoCount,
+            long upcomingScheduleCount,
             List<UpcomingTodoItem> topOpenTodos,
             List<UpcomingScheduleItem> upcomingSchedules
     ) {

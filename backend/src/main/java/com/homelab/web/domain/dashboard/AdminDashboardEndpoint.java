@@ -191,8 +191,9 @@ public class AdminDashboardEndpoint {
                 recentQueries
         );
 
-        // M6 개인 스튜디오 오늘 요약 (오늘 다이어리 · 향후 7일 일정 · 미완료/마감/지연 TODO)
-        LocalDate today = LocalDate.now(clock);
+        // M6 개인 스튜디오 오늘 요약 (오늘 다이어리 · 지금 이후 향후 7일 일정 · 미완료/마감/지연 TODO)
+        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDate today = now.toLocalDate();
         Optional<Diary> todayDiary = diaryRepository.findByEntryDate(today);
         List<Todo> openTodos = todoRepository.findFiltered(false);
         long dueTodayTodoCount = openTodos.stream()
@@ -211,8 +212,9 @@ public class AdminDashboardEndpoint {
                 ))
                 .toList();
 
-        List<DashboardResponse.UpcomingScheduleItem> upcomingSchedules = scheduleRepository
-                .findOverlapping(today.atStartOfDay(), today.plusDays(6).atTime(LocalTime.MAX))
+        var allUpcomingSchedules = scheduleRepository
+                .findOverlapping(now, today.plusDays(6).atTime(LocalTime.MAX));
+        List<DashboardResponse.UpcomingScheduleItem> upcomingSchedules = allUpcomingSchedules
                 .stream()
                 .limit(5)
                 .map(s -> new DashboardResponse.UpcomingScheduleItem(
@@ -232,6 +234,7 @@ public class AdminDashboardEndpoint {
                 openTodos.size(),
                 dueTodayTodoCount,
                 overdueTodoCount,
+                allUpcomingSchedules.size(),
                 topOpenTodos,
                 upcomingSchedules
         );

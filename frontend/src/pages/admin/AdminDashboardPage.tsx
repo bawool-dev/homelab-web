@@ -16,11 +16,19 @@ import {
 } from 'lucide-react';
 import { adminApi } from '../../api/adminApi';
 import { extractApiError } from '../../api/client';
-import type { DashboardData } from '../../types/api';
+import type { DashboardData, DiaryMood } from '../../types/api';
 import { BUDDIES, type BuddyId } from '../../content/buddies';
 import { PageMeta } from '../../components/common/PageMeta';
 import { EmptyView, ErrorView, LoadingView } from '../../components/common/StateViews';
 import { formatDate } from '../../utils/format';
+
+const DIARY_MOOD_LABEL: Record<DiaryMood, string> = {
+  GREAT: '✨ 최고',
+  GOOD: '🌿 좋음',
+  CALM: '☕ 차분',
+  TIRED: '🌙 피곤',
+  STRESSED: '🔥 바쁨',
+};
 
 function isBuddyId(value: string): value is BuddyId {
   return value === 'buggy' || value === 'lumo' || value === 'pip';
@@ -189,20 +197,27 @@ export function AdminDashboardPage() {
           {/* 오늘 다이어리 */}
           <div className="flex flex-col justify-between p-5">
             <div>
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#4F7253]">
                   <BookOpen className="h-3.5 w-3.5" />
                   오늘의 다이어리
                 </span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                    personal.todayDiaryWritten
-                      ? 'bg-[#EEF4EF] text-[#3F6B46]'
-                      : 'bg-[#F4EFE6] text-[#8C7E71]'
-                  }`}
-                >
-                  {personal.todayDiaryWritten ? '작성 완료' : '미작성'}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  {personal.todayDiaryMood && (
+                    <span className="rounded-full bg-[#FBF4E2] px-2 py-0.5 text-[10px] font-semibold text-[#8E6914]">
+                      {DIARY_MOOD_LABEL[personal.todayDiaryMood]}
+                    </span>
+                  )}
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      personal.todayDiaryWritten
+                        ? 'bg-[#EEF4EF] text-[#3F6B46]'
+                        : 'bg-[#F4EFE6] text-[#8C7E71]'
+                    }`}
+                  >
+                    {personal.todayDiaryWritten ? '작성 완료' : '미작성'}
+                  </span>
+                </div>
               </div>
               {personal.todayDiaryWritten ? (
                 <p className="mt-3 line-clamp-2 text-sm font-bold text-[#2B2520]">
@@ -232,7 +247,7 @@ export function AdminDashboardPage() {
                   향후 7일 일정
                 </span>
                 <span className="font-mono text-[11px] font-semibold text-[#8C7E71]">
-                  {personal.upcomingSchedules.length}건
+                  총 {personal.upcomingScheduleCount}건
                 </span>
               </div>
               {personal.upcomingSchedules.length === 0 ? (
