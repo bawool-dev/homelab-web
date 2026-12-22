@@ -72,38 +72,45 @@ export function AdminPostListPage() {
     <div className="space-y-5">
       <PageMeta title="게시글 관리" />
 
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">게시글 관리</h1>
-          <p className="text-xs text-slate-500">초안(DRAFT) 포함 전체 IT Lab 게시글을 관리합니다.</p>
+          <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#5B8A68]">
+            IT Lab · Posts
+          </p>
+          <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[#2B2520]">
+            게시글 관리
+          </h1>
+          <p className="mt-0.5 text-xs text-[#6E6257]">
+            초안(DRAFT) 포함 전체 IT Lab 게시글과 카테고리를 관리합니다.
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setCategoryModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#E2D6C5] bg-white px-4 py-2 text-xs font-semibold text-[#4A4038] transition-colors hover:border-[#2B2520] hover:text-[#2B2520]"
           >
-            <FolderCog className="h-4 w-4" />
+            <FolderCog className="h-3.5 w-3.5" />
             카테고리 관리
           </button>
           <Link
             to="/admin/posts/new"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#2B2520] px-4 py-2 text-xs font-semibold text-[#FAF7F2] shadow-2xs transition-colors hover:bg-[#5B8A68]"
           >
-            <Plus className="h-4 w-4" />새 글 작성
+            <Plus className="h-3.5 w-3.5" />새 글 작성
           </Link>
         </div>
       </div>
 
       {/* 필터 */}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2.5">
         <select
           value={status}
           onChange={(e) => {
             setStatus(e.target.value);
             setPage(1);
           }}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-slate-900 focus:outline-none"
+          className="rounded-full border border-[#E2D6C5] bg-white px-4 py-2 text-xs font-medium text-[#2B2520] focus:border-[#7A9E7E] focus:outline-none"
         >
           <option value="">상태: 전체</option>
           <option value="PUBLISHED">발행 (PUBLISHED)</option>
@@ -116,7 +123,7 @@ export function AdminPostListPage() {
             setCategoryId(e.target.value);
             setPage(1);
           }}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-slate-900 focus:outline-none"
+          className="rounded-full border border-[#E2D6C5] bg-white px-4 py-2 text-xs font-medium text-[#2B2520] focus:border-[#7A9E7E] focus:outline-none"
         >
           <option value="">카테고리: 전체</option>
           {categories.map((cat) => (
@@ -135,53 +142,57 @@ export function AdminPostListPage() {
         <EmptyView title="게시글이 없습니다." description="우측 상단 '새 글 작성'으로 첫 글을 등록해 보세요." />
       ) : (
         <>
-          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+          <div className="overflow-x-auto rounded-3xl border border-[#E8DFD3] bg-white shadow-[0_10px_28px_-16px_rgba(64,48,34,0.12)]">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-slate-500">
-                  <th className="px-4 py-3 font-semibold">제목</th>
-                  <th className="px-4 py-3 font-semibold">카테고리</th>
-                  <th className="px-4 py-3 font-semibold">상태</th>
-                  <th className="px-4 py-3 font-semibold">발행일</th>
-                  <th className="px-4 py-3 font-semibold">수정일</th>
-                  <th className="px-4 py-3 text-right font-semibold">관리</th>
+                <tr className="border-b border-[#E8DFD3] bg-[#F4EFE6]/70 text-[#6E6257]">
+                  <th className="px-5 py-3.5 font-semibold">제목</th>
+                  <th className="px-4 py-3.5 font-semibold">카테고리</th>
+                  <th className="px-4 py-3.5 font-semibold">상태</th>
+                  <th className="px-4 py-3.5 font-semibold">발행일</th>
+                  <th className="px-4 py-3.5 font-semibold">수정일</th>
+                  <th className="px-5 py-3.5 text-right font-semibold">관리</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody className="divide-y divide-[#F1EAE0]">
                 {result.data.map((post) => (
-                  <tr key={post.id} className="hover:bg-slate-50/70">
-                    <td className="px-4 py-3">
+                  <tr key={post.id} className="transition-colors hover:bg-[#FAF8F3]/80">
+                    <td className="px-5 py-3.5">
                       <Link
                         to={`/admin/posts/${post.id}/edit`}
-                        className="font-semibold text-slate-900 hover:underline"
+                        className="font-semibold text-[#2B2520] hover:text-[#4F7253] hover:underline"
                       >
                         {post.title}
                       </Link>
-                      <div className="font-mono text-[11px] text-slate-400">/{post.slug}</div>
+                      <div className="mt-0.5 font-mono text-[11px] text-[#8C7E71]">/{post.slug}</div>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-slate-700">{post.category.name}</td>
-                    <td className="whitespace-nowrap px-4 py-3">
+                    <td className="whitespace-nowrap px-4 py-3.5">
+                      <span className="rounded-full bg-[#F4EFE6] px-2.5 py-0.5 font-medium text-[#4A4038]">
+                        {post.category.name}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5">
                       <span
-                        className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                        className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold ${
                           post.status === 'PUBLISHED'
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : 'bg-slate-100 text-slate-600 border border-slate-200'
+                            ? 'border-[#CEE0D0] bg-[#EEF4EF] text-[#4F7253]'
+                            : 'border-[#F5DF9F] bg-[#FEF7E2] text-[#B37B12]'
                         }`}
                       >
                         {post.status}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 font-mono text-slate-500">
+                    <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[#6E6257]">
                       {formatDate(post.publishedAt) || '-'}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 font-mono text-slate-500">
+                    <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[#6E6257]">
                       {formatDate(post.updatedAt)}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right">
-                      <div className="inline-flex items-center gap-2">
+                    <td className="whitespace-nowrap px-5 py-3.5 text-right">
+                      <div className="inline-flex items-center gap-2.5">
                         <Link
                           to={`/admin/posts/${post.id}/edit`}
-                          className="inline-flex items-center gap-1 text-slate-700 hover:text-slate-900"
+                          className="inline-flex items-center gap-1 font-semibold text-[#4A4038] hover:text-[#2B2520]"
                         >
                           <Pencil className="h-3.5 w-3.5" />
                           수정
@@ -189,7 +200,7 @@ export function AdminPostListPage() {
                         <button
                           type="button"
                           onClick={() => setDeleteTarget(post)}
-                          className="inline-flex items-center gap-1 text-red-600 hover:text-red-700"
+                          className="inline-flex items-center gap-1 font-semibold text-[#B84734] hover:text-[#8E3526]"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           삭제

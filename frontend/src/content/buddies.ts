@@ -177,3 +177,25 @@ export interface OpenBuddyChatDetail {
 export function openBuddyChat(detail: OpenBuddyChatDetail = {}) {
   window.dispatchEvent(new CustomEvent<OpenBuddyChatDetail>(OPEN_BUDDY_CHAT_EVENT, { detail }));
 }
+
+/** Secret buddies click sequence on Home Hero that unlocks the hidden Admin entrance */
+export const SECRET_ADMIN_SEQUENCE: readonly BuddyId[] = ['pip', 'lumo', 'buggy'];
+export const ADMIN_UNLOCK_EVENT = 'bwlab:admin-unlocked';
+export const ADMIN_UNLOCK_STORAGE_KEY = 'bwlab:admin-entrance-unlocked';
+
+export function isAdminEntranceUnlocked(): boolean {
+  try {
+    return window.sessionStorage.getItem(ADMIN_UNLOCK_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function unlockAdminEntrance() {
+  try {
+    window.sessionStorage.setItem(ADMIN_UNLOCK_STORAGE_KEY, '1');
+  } catch {
+    // sessionStorage unavailable
+  }
+  window.dispatchEvent(new CustomEvent(ADMIN_UNLOCK_EVENT));
+}

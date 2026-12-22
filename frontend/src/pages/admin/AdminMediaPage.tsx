@@ -86,7 +86,6 @@ export function AdminMediaPage() {
     } catch (err) {
       const apiErr = extractApiError(err);
       if (apiErr.code === 'MEDIA_IN_USE' && !forceMode) {
-        // 1차 삭제 시 대표 이미지 사용 중 -> 참조 목록을 보여주고 force=true 2단계 확인 유도
         setDeleteRefs(apiErr.errors);
         setForceMode(true);
       } else {
@@ -102,10 +101,17 @@ export function AdminMediaPage() {
     <div className="space-y-5">
       <PageMeta title="이미지 관리" />
 
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">이미지 관리</h1>
-          <p className="text-xs text-slate-500">5MB 이하 jpg · png · webp · gif 업로드 및 삭제</p>
+          <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#8C7E71]">
+            Assets · Media Library
+          </p>
+          <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[#2B2520]">
+            이미지 관리
+          </h1>
+          <p className="mt-0.5 text-xs text-[#6E6257]">
+            5MB 이하 jpg · png · webp · gif 업로드 및 안전한 2단계 삭제
+          </p>
         </div>
 
         <div>
@@ -120,7 +126,7 @@ export function AdminMediaPage() {
             type="button"
             disabled={uploading}
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#2B2520] px-4 py-2 text-xs font-semibold text-[#FAF7F2] shadow-2xs transition-colors hover:bg-[#5B8A68] disabled:opacity-50"
           >
             <ImagePlus className="h-4 w-4" />
             {uploading ? '업로드 중...' : '이미지 업로드'}
@@ -129,7 +135,7 @@ export function AdminMediaPage() {
       </div>
 
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700">
+        <div className="rounded-2xl border border-[#F3C8BC] bg-[#FCEEE9] px-4 py-3 text-xs font-semibold text-[#B84734]">
           {error}
         </div>
       )}
@@ -146,40 +152,40 @@ export function AdminMediaPage() {
             {result.data.map((item) => (
               <div
                 key={item.id}
-                className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white"
+                className="cozy-card flex flex-col overflow-hidden rounded-3xl"
               >
-                <div className="aspect-video w-full overflow-hidden border-b border-slate-100 bg-slate-100">
+                <div className="aspect-video w-full overflow-hidden border-b border-[#F1EAE0] bg-[#F4EFE6]">
                   <img src={item.url} alt={item.originalName} className="h-full w-full object-cover" />
                 </div>
 
-                <div className="flex flex-1 flex-col p-3.5 text-xs">
-                  <p className="truncate font-semibold text-slate-900" title={item.originalName}>
+                <div className="flex flex-1 flex-col p-4 text-xs">
+                  <p className="truncate font-bold text-[#2B2520]" title={item.originalName}>
                     {item.originalName}
                   </p>
-                  <p className="mt-1 font-mono text-[11px] text-slate-500">
+                  <p className="mt-1 font-mono text-[11px] text-[#8C7E71]">
                     {formatFileSize(item.fileSize)} · {formatDate(item.createdAt)}
                   </p>
 
-                  <div className="mt-2">
+                  <div className="mt-2.5">
                     {item.usedAsThumbnail ? (
-                      <span className="inline-block rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                      <span className="inline-block rounded-full border border-[#F5DF9F] bg-[#FEF7E2] px-2.5 py-0.5 text-[11px] font-semibold text-[#B37B12]">
                         대표 이미지 사용 중 ({item.usageCount}건)
                       </span>
                     ) : (
-                      <span className="text-[11px] text-slate-400">대표 이미지 미사용</span>
+                      <span className="text-[11px] text-[#9B8E80]">대표 이미지 미사용</span>
                     )}
                   </div>
 
-                  <div className="mt-auto flex items-center justify-between border-t border-slate-100 pt-3">
+                  <div className="mt-4 flex items-center justify-between border-t border-[#F1EAE0] pt-3">
                     <button
                       type="button"
                       onClick={() => handleCopyUrl(item)}
-                      className="inline-flex items-center gap-1 font-medium text-slate-700 hover:text-slate-900"
+                      className="inline-flex items-center gap-1 font-semibold text-[#4A4038] hover:text-[#2B2520]"
                     >
                       {copiedId === item.id ? (
                         <>
-                          <Check className="h-3.5 w-3.5 text-emerald-600" />
-                          복사됨
+                          <Check className="h-3.5 w-3.5 text-[#4F7253]" />
+                          <span className="text-[#4F7253]">복사됨</span>
                         </>
                       ) : (
                         <>
@@ -192,7 +198,7 @@ export function AdminMediaPage() {
                     <button
                       type="button"
                       onClick={() => openDeleteModal(item)}
-                      className="inline-flex items-center gap-1 font-medium text-red-600 hover:text-red-700"
+                      className="inline-flex items-center gap-1 font-semibold text-[#B84734] hover:text-[#8E3526]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       삭제
@@ -228,7 +234,7 @@ export function AdminMediaPage() {
         }}
       >
         {forceMode && deleteRefs.length > 0 && (
-          <ul className="max-h-40 list-disc space-y-1 overflow-y-auto rounded-lg border border-amber-200 bg-amber-50 p-3 pl-7 text-xs text-amber-900">
+          <ul className="max-h-40 list-disc space-y-1 overflow-y-auto rounded-2xl border border-[#F5DF9F] bg-[#FEF7E2] p-3 pl-7 text-xs text-[#8A5D0A]">
             {deleteRefs.map((ref, idx) => (
               <li key={idx}>{ref.reason}</li>
             ))}

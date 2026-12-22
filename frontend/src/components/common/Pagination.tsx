@@ -22,7 +22,7 @@ export function Pagination({ meta, onChangePage }: PaginationProps) {
         type="button"
         disabled={!meta.hasPrevious}
         onClick={() => onChangePage(meta.page - 1)}
-        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E2D6C5] bg-white text-[#62574D] transition-colors hover:bg-[#EFE7DA] hover:text-[#2B2520] disabled:cursor-not-allowed disabled:opacity-40"
         aria-label="이전 페이지"
       >
         <ChevronLeft className="h-4 w-4" />
@@ -33,10 +33,10 @@ export function Pagination({ meta, onChangePage }: PaginationProps) {
           key={p}
           type="button"
           onClick={() => onChangePage(p)}
-          className={`inline-flex h-9 min-w-9 items-center justify-center rounded-lg border px-3 text-sm font-medium ${
+          className={`inline-flex h-9 min-w-9 items-center justify-center rounded-full border px-3 text-sm font-semibold transition-colors ${
             p === meta.page
-              ? 'border-slate-900 bg-slate-900 text-white'
-              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+              ? 'border-[#2B2520] bg-[#2B2520] text-[#FAF7F2]'
+              : 'border-[#E2D6C5] bg-white text-[#62574D] hover:bg-[#EFE7DA] hover:text-[#2B2520]'
           }`}
           aria-current={p === meta.page ? 'page' : undefined}
         >
@@ -48,7 +48,7 @@ export function Pagination({ meta, onChangePage }: PaginationProps) {
         type="button"
         disabled={!meta.hasNext}
         onClick={() => onChangePage(meta.page + 1)}
-        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E2D6C5] bg-white text-[#62574D] transition-colors hover:bg-[#EFE7DA] hover:text-[#2B2520] disabled:cursor-not-allowed disabled:opacity-40"
         aria-label="다음 페이지"
       >
         <ChevronRight className="h-4 w-4" />

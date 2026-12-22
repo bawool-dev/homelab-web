@@ -32,7 +32,7 @@ export function ThumbnailPicker({ thumbnailId, thumbnailUrl, onChange }: Thumbna
   };
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2.5">
       <div className="flex flex-wrap items-center gap-2">
         <input
           ref={inputRef}
@@ -45,7 +45,7 @@ export function ThumbnailPicker({ thumbnailId, thumbnailUrl, onChange }: Thumbna
           type="button"
           disabled={uploading}
           onClick={() => inputRef.current?.click()}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-full border border-[#E2D6C5] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#4A4038] transition-colors hover:border-[#7A9E7E] hover:text-[#4F7253] disabled:opacity-50"
         >
           <ImagePlus className="h-3.5 w-3.5" />
           {uploading ? '업로드 중...' : thumbnailId ? '대표 이미지 변경' : '대표 이미지 업로드'}
@@ -55,7 +55,7 @@ export function ThumbnailPicker({ thumbnailId, thumbnailUrl, onChange }: Thumbna
           <button
             type="button"
             onClick={() => onChange(null, null)}
-            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100"
+            className="inline-flex items-center gap-1 rounded-full border border-[#F3C8BC] bg-[#FCEEE9] px-3 py-1.5 text-xs font-semibold text-[#B84734] transition-colors hover:bg-[#F7DDD5]"
           >
             <Trash2 className="h-3.5 w-3.5" />
             해제
@@ -63,10 +63,10 @@ export function ThumbnailPicker({ thumbnailId, thumbnailUrl, onChange }: Thumbna
         )}
       </div>
 
-      {error && <p className="text-xs text-red-600">{error}</p>}
+      {error && <p className="text-xs font-semibold text-[#B84734]">{error}</p>}
 
       {thumbnailUrl && (
-        <div className="overflow-hidden rounded-lg border border-slate-200 bg-slate-100 sm:max-w-xs">
+        <div className="overflow-hidden rounded-2xl border border-[#E8DFD3] bg-[#F4EFE6] sm:max-w-xs">
           <img src={thumbnailUrl} alt="대표 이미지 미리보기" className="aspect-video w-full object-cover" />
         </div>
       )}

@@ -92,17 +92,17 @@ export function CategoryModal({ open, onClose, onChanged }: CategoryModalProps) 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2B2520]/45 p-4 backdrop-blur-xs">
+      <div className="w-full max-w-lg rounded-3xl border border-[#E8DFD3] bg-[#FAF8F3] p-6 shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[#E8DFD3] pb-3.5">
           <div>
-            <h2 className="text-base font-bold text-slate-900">카테고리 관리</h2>
-            <p className="text-xs text-slate-500">게시글이 연결된 카테고리는 삭제할 수 없습니다.</p>
+            <h2 className="font-display text-base font-extrabold text-[#2B2520]">카테고리 관리</h2>
+            <p className="text-xs text-[#6E6257]">게시글이 연결된 카테고리는 삭제할 수 없습니다.</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="rounded-full p-1.5 text-[#8C7E71] transition-colors hover:bg-[#EFE7DA] hover:text-[#2B2520]"
             aria-label="닫기"
           >
             <X className="h-4 w-4" />
@@ -116,7 +116,7 @@ export function CategoryModal({ open, onClose, onChanged }: CategoryModalProps) 
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="이름 (예: 네트워크)"
-            className="rounded-lg border border-slate-300 px-3 py-2 text-xs sm:col-span-4 focus:border-slate-900 focus:outline-none"
+            className="rounded-2xl border border-[#E2D6C5] bg-white px-3 py-2 text-xs text-[#2B2520] focus:border-[#7A9E7E] focus:outline-none sm:col-span-4"
           />
           <input
             type="text"
@@ -124,7 +124,7 @@ export function CategoryModal({ open, onClose, onChanged }: CategoryModalProps) 
             value={slug}
             onChange={(e) => setSlug(e.target.value)}
             placeholder="slug (예: network)"
-            className="rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs sm:col-span-4 focus:border-slate-900 focus:outline-none"
+            className="rounded-2xl border border-[#E2D6C5] bg-white px-3 py-2 font-mono text-xs text-[#2B2520] focus:border-[#7A9E7E] focus:outline-none sm:col-span-4"
           />
           <input
             type="number"
@@ -132,12 +132,12 @@ export function CategoryModal({ open, onClose, onChanged }: CategoryModalProps) 
             value={sortOrder}
             onChange={(e) => setSortOrder(e.target.value)}
             placeholder="순서"
-            className="rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs sm:col-span-2 focus:border-slate-900 focus:outline-none"
+            className="rounded-2xl border border-[#E2D6C5] bg-white px-3 py-2 font-mono text-xs text-[#2B2520] focus:border-[#7A9E7E] focus:outline-none sm:col-span-2"
           />
           <button
             type="submit"
             disabled={busy}
-            className="inline-flex items-center justify-center gap-1 rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 sm:col-span-2"
+            className="inline-flex items-center justify-center gap-1 rounded-full bg-[#2B2520] px-3 py-2 text-xs font-semibold text-[#FAF7F2] transition-colors hover:bg-[#5B8A68] disabled:opacity-50 sm:col-span-2"
           >
             <Plus className="h-3.5 w-3.5" />
             {editingId ? '저장' : '추가'}
@@ -145,27 +145,27 @@ export function CategoryModal({ open, onClose, onChanged }: CategoryModalProps) 
         </form>
 
         {editingId && (
-          <div className="mt-1.5 flex items-center justify-between text-xs text-slate-500">
+          <div className="mt-2 flex items-center justify-between text-xs text-[#6E6257]">
             <span>카테고리 수정 중 (#{editingId})</span>
-            <button type="button" onClick={resetForm} className="text-slate-700 underline">
+            <button type="button" onClick={resetForm} className="font-semibold text-[#4F7253] underline">
               수정 취소
             </button>
           </div>
         )}
 
         {error && (
-          <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+          <div className="mt-3 rounded-2xl border border-[#F3C8BC] bg-[#FCEEE9] px-3.5 py-2 text-xs font-semibold text-[#B84734]">
             {error}
           </div>
         )}
 
-        <div className="mt-4 max-h-64 divide-y divide-slate-200 overflow-y-auto rounded-xl border border-slate-200">
+        <div className="mt-4 max-h-64 divide-y divide-[#F1EAE0] overflow-y-auto rounded-2xl border border-[#E8DFD3] bg-white">
           {items.map((cat) => (
-            <div key={cat.id} className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
+            <div key={cat.id} className="flex items-center justify-between gap-2 px-4 py-3 text-xs">
               <div className="min-w-0">
-                <span className="font-semibold text-slate-900">{cat.name}</span>
-                <span className="ml-2 font-mono text-slate-500">{cat.slug}</span>
-                <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-600">
+                <span className="font-bold text-[#2B2520]">{cat.name}</span>
+                <span className="ml-2 font-mono text-[#8C7E71]">{cat.slug}</span>
+                <span className="ml-2 rounded-full bg-[#F4EFE6] px-2 py-0.5 font-mono text-[11px] text-[#62574D]">
                   #{cat.sortOrder} · 글 {cat.postCount}건
                 </span>
               </div>
@@ -173,7 +173,7 @@ export function CategoryModal({ open, onClose, onChanged }: CategoryModalProps) 
                 <button
                   type="button"
                   onClick={() => handleEdit(cat)}
-                  className="rounded p-1 text-slate-600 hover:bg-slate-100"
+                  className="rounded-full p-1.5 text-[#62574D] hover:bg-[#EFE7DA] hover:text-[#2B2520]"
                   aria-label="수정"
                 >
                   <Pencil className="h-3.5 w-3.5" />
@@ -182,7 +182,7 @@ export function CategoryModal({ open, onClose, onChanged }: CategoryModalProps) 
                   type="button"
                   disabled={busy}
                   onClick={() => handleDelete(cat)}
-                  className="rounded p-1 text-red-600 hover:bg-red-50 disabled:opacity-40"
+                  className="rounded-full p-1.5 text-[#B84734] hover:bg-[#FCEEE9] disabled:opacity-40"
                   aria-label="삭제"
                 >
                   <Trash2 className="h-3.5 w-3.5" />

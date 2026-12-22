@@ -7,10 +7,11 @@ import {
   Image as ImageIcon,
   ExternalLink,
   LogOut,
-  Terminal,
 } from 'lucide-react';
 import { useAuth } from '../../hooks/AuthContext';
+import { DESK_SCENE_IMAGE } from '../../content/buddies';
 import { LoadingView } from '../common/StateViews';
+import { TinyBugTrioIcon } from '../common/TinyBugTrioIcon';
 
 const ADMIN_MENUS = [
   { to: '/admin', label: '대시보드', icon: LayoutDashboard, end: true },
@@ -26,7 +27,7 @@ export function AdminLayout() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+      <div className="flex min-h-screen items-center justify-center bg-[#FAF8F3]">
         <LoadingView label="인증 상태 확인 중..." />
       </div>
     );
@@ -42,28 +43,38 @@ export function AdminLayout() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 lg:flex-row">
-      {/* Desktop Sidebar */}
-      <aside className="hidden w-60 shrink-0 flex-col justify-between border-r border-slate-200 bg-white p-4 lg:flex">
+    <div className="flex min-h-screen flex-col bg-[#FAF8F3] text-[#2B2520] lg:flex-row">
+      {/* Desktop Warm Cozy Sidebar */}
+      <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-[#E8DFD3] bg-[#F4EFE6]/85 p-5 lg:flex">
         <div className="space-y-6">
-          <Link to="/admin" className="flex items-center gap-2 px-2 py-1 text-base font-bold text-slate-900">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white">
-              <Terminal className="h-4 w-4" />
+          <Link
+            to="/admin"
+            className="group inline-flex items-center gap-2.5 rounded-2xl px-1.5 py-1 transition-opacity hover:opacity-95"
+          >
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E2D6C5] bg-white shadow-2xs transition-colors group-hover:border-[#D5C7B6]">
+              <TinyBugTrioIcon className="h-8 w-8" />
             </span>
-            <span>BW.lab Admin</span>
+            <span className="flex flex-col leading-none">
+              <span className="font-display text-lg font-extrabold tracking-tight text-[#2B2520]">
+                BW<span className="text-[#7A9E7E]">.</span>lab
+              </span>
+              <span className="mt-0.5 font-mono text-[10px] text-[#8C7E71]">
+                Studio · Admin
+              </span>
+            </span>
           </Link>
 
-          <nav className="space-y-1" aria-label="관리자 메뉴">
+          <nav className="space-y-1.5" aria-label="관리자 메뉴">
             {ADMIN_MENUS.map(({ to, label, icon: Icon, end }) => (
               <NavLink
                 key={to}
                 to={to}
                 end={end}
                 className={({ isActive }) =>
-                  `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                  `flex items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-sm font-semibold transition-colors ${
                     isActive
-                      ? 'bg-slate-900 text-white'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                      ? 'bg-[#2B2520] text-[#FAF7F2] shadow-2xs'
+                      : 'text-[#62574D] hover:bg-[#EFE7DA] hover:text-[#2B2520]'
                   }`
                 }
               >
@@ -74,52 +85,72 @@ export function AdminLayout() {
           </nav>
         </div>
 
-        <div className="space-y-2 border-t border-slate-200 pt-4 text-sm">
-          <div className="px-3 text-xs text-slate-500">
-            로그인: <strong className="text-slate-800">{user.username}</strong>
+        <div className="space-y-3 border-t border-[#E8DFD3] pt-4 text-sm">
+          <div className="overflow-hidden rounded-2xl border border-[#E8DFD3] bg-white/90 px-3 py-2.5">
+            <img
+              src={DESK_SCENE_IMAGE}
+              alt="BW.lab AI Buddies"
+              className="mx-auto w-36 select-none opacity-95"
+              draggable={false}
+            />
+            <div className="mt-1.5 flex items-center justify-between border-t border-[#F1EAE0] pt-2 text-[11px] text-[#8C7E71]">
+              <span>관리자</span>
+              <strong className="font-mono text-[#2B2520]">{user.username}</strong>
+            </div>
           </div>
-          <Link
-            to="/"
-            className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
-            공개 사이트 보기
-          </Link>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            로그아웃
-          </button>
-        </div>
-      </aside>
 
-      {/* Mobile Top Nav */}
-      <header className="border-b border-slate-200 bg-white lg:hidden">
-        <div className="flex items-center justify-between px-4 py-3">
-          <Link to="/admin" className="text-sm font-bold text-slate-900">
-            BW.lab Admin
-          </Link>
-          <div className="flex items-center gap-3 text-xs">
-            <Link to="/" className="text-slate-600 hover:text-slate-900">
-              사이트 ↗
+          <div className="space-y-1">
+            <Link
+              to="/"
+              className="flex items-center gap-2 rounded-2xl px-3.5 py-2 text-xs font-semibold text-[#4F7253] transition-colors hover:bg-[#EEF4EF]"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              공개 사이트 보기
             </Link>
-            <button type="button" onClick={handleLogout} className="font-medium text-red-600">
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex w-full items-center gap-2 rounded-2xl px-3.5 py-2 text-xs font-semibold text-[#B84734] transition-colors hover:bg-[#FCEEE9]"
+            >
+              <LogOut className="h-3.5 w-3.5" />
               로그아웃
             </button>
           </div>
         </div>
-        <nav className="flex gap-1 overflow-x-auto border-t border-slate-100 px-3 py-2">
+      </aside>
+
+      {/* Mobile Top Nav */}
+      <header className="sticky top-0 z-30 border-b border-[#E8DFD3] bg-[#FAF8F3]/92 backdrop-blur-md lg:hidden">
+        <div className="flex items-center justify-between px-4 py-3">
+          <Link to="/admin" className="inline-flex items-center gap-2">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#E2D6C5] bg-white">
+              <TinyBugTrioIcon className="h-6 w-6" />
+            </span>
+            <span className="font-display text-base font-extrabold tracking-tight text-[#2B2520]">
+              BW<span className="text-[#7A9E7E]">.</span>lab{' '}
+              <span className="font-mono text-xs font-semibold text-[#8C7E71]">Admin</span>
+            </span>
+          </Link>
+          <div className="flex items-center gap-3 text-xs font-semibold">
+            <Link to="/" className="text-[#4F7253] hover:text-[#2B2520]">
+              사이트 ↗
+            </Link>
+            <button type="button" onClick={handleLogout} className="text-[#B84734]">
+              로그아웃
+            </button>
+          </div>
+        </div>
+        <nav className="flex gap-1.5 overflow-x-auto border-t border-[#E8DFD3]/70 px-3 py-2">
           {ADMIN_MENUS.map(({ to, label, end }) => (
             <NavLink
               key={to}
               to={to}
               end={end}
               className={({ isActive }) =>
-                `shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium ${
-                  isActive ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+                `shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  isActive
+                    ? 'bg-[#2B2520] text-[#FAF7F2]'
+                    : 'text-[#62574D] hover:bg-[#EFE7DA]'
                 }`
               }
             >
@@ -129,7 +160,7 @@ export function AdminLayout() {
         </nav>
       </header>
 
-      <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <main className="bg-notebook-dots min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
         <div className="mx-auto max-w-5xl">
           <Outlet />
         </div>

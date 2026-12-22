@@ -1,7 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Menu, Sparkles, X } from 'lucide-react';
-import { DESK_SCENE_IMAGE, openBuddyChat } from '../../content/buddies';
+import { KeyRound, Menu, Sparkles, X } from 'lucide-react';
+import {
+  ADMIN_UNLOCK_EVENT,
+  DESK_SCENE_IMAGE,
+  isAdminEntranceUnlocked,
+  openBuddyChat,
+} from '../../content/buddies';
 import { BuddyChatDrawer } from '../common/BuddyChatDrawer';
 import { TinyBugTrioIcon } from '../common/TinyBugTrioIcon';
 
@@ -14,7 +19,14 @@ const NAV_ITEMS = [
 
 export function PublicLayout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [adminUnlocked, setAdminUnlocked] = useState(() => isAdminEntranceUnlocked());
   const location = useLocation();
+
+  useEffect(() => {
+    const handleUnlock = () => setAdminUnlocked(true);
+    window.addEventListener(ADMIN_UNLOCK_EVENT, handleUnlock);
+    return () => window.removeEventListener(ADMIN_UNLOCK_EVENT, handleUnlock);
+  }, []);
 
   return (
     <div className="flex min-h-screen flex-col bg-[#FAF8F3] text-[#2B2520]">
@@ -151,9 +163,15 @@ export function PublicLayout() {
                 <Link to="/about" className="hover:text-[#D99B26]">
                   About
                 </Link>
-                <Link to="/admin/login" className="text-[#9B8E80] hover:text-[#2B2520]">
-                  Admin
-                </Link>
+                {adminUnlocked && (
+                  <Link
+                    to="/admin/login"
+                    className="inline-flex items-center gap-1 rounded-full border border-[#CEE0D0] bg-[#EEF4EF] px-2.5 py-0.5 text-[11px] font-semibold text-[#4F7253] transition-colors hover:bg-[#4F7253] hover:text-white"
+                  >
+                    <KeyRound className="h-3 w-3" />
+                    <span>Studio Admin</span>
+                  </Link>
+                )}
               </div>
             </div>
 

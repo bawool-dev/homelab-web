@@ -114,6 +114,9 @@ export function AdminProjectFormPage() {
 
   if (loading) return <LoadingView />;
 
+  const inputClass =
+    'mt-1.5 w-full rounded-2xl border border-[#E2D6C5] bg-[#FAF8F3]/60 px-3.5 py-2.5 text-sm text-[#2B2520] focus:border-[#7A9E7E] focus:bg-white focus:outline-none';
+
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
       <PageMeta title={isEdit ? '프로젝트 수정' : '새 프로젝트 등록'} />
@@ -122,18 +125,25 @@ export function AdminProjectFormPage() {
         <div className="flex items-center gap-3">
           <Link
             to="/admin/projects"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E2D6C5] bg-white text-[#62574D] transition-colors hover:bg-[#EFE7DA] hover:text-[#2B2520]"
             aria-label="목록으로"
           >
             <ArrowLeft className="h-4 w-4" />
           </Link>
-          <h1 className="text-xl font-bold text-slate-900">{isEdit ? '프로젝트 수정' : '새 프로젝트 등록'}</h1>
+          <div>
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#E06D53]">
+              Project Editor
+            </p>
+            <h1 className="font-display text-xl font-extrabold text-[#2B2520]">
+              {isEdit ? '프로젝트 수정' : '새 프로젝트 등록'}
+            </h1>
+          </div>
         </div>
 
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-full bg-[#2B2520] px-5 py-2.5 text-xs font-semibold text-[#FAF7F2] shadow-2xs transition-colors hover:bg-[#E06D53] disabled:opacity-50"
         >
           <Save className="h-3.5 w-3.5" />
           {saving ? '저장 중...' : '저장하기'}
@@ -141,8 +151,8 @@ export function AdminProjectFormPage() {
       </div>
 
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-700">
-          <p className="font-semibold">{error.message}</p>
+        <div className="rounded-2xl border border-[#F3C8BC] bg-[#FCEEE9] p-4 text-xs text-[#B84734]">
+          <p className="font-bold">{error.message}</p>
           {error.errors.length > 0 && (
             <ul className="mt-1.5 list-disc pl-4">
               {error.errors.map((fe, idx) => (
@@ -155,10 +165,10 @@ export function AdminProjectFormPage() {
         </div>
       )}
 
-      <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+      <div className="space-y-5 rounded-3xl border border-[#E8DFD3] bg-white p-6 shadow-[0_10px_28px_-16px_rgba(64,48,34,0.12)]">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-semibold text-slate-700">제목 *</label>
+            <label className="block text-xs font-semibold text-[#4A4038]">제목 *</label>
             <input
               type="text"
               required
@@ -167,12 +177,14 @@ export function AdminProjectFormPage() {
                 setTitle(e.target.value);
                 setDirty(true);
               }}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+              className={inputClass}
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Slug * (영문 소문자·숫자·하이픈)</label>
+            <label className="block text-xs font-semibold text-[#4A4038]">
+              Slug * <span className="font-normal text-[#8C7E71]">(영문 소문자·숫자·하이픈)</span>
+            </label>
             <input
               type="text"
               required
@@ -182,19 +194,19 @@ export function AdminProjectFormPage() {
                 setDirty(true);
               }}
               placeholder="homelab-web"
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm focus:border-slate-900 focus:outline-none"
+              className={`${inputClass} font-mono`}
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700">유형 *</label>
+            <label className="block text-xs font-semibold text-[#4A4038]">유형 *</label>
             <select
               value={type}
               onChange={(e) => {
                 setType(e.target.value as ProjectType);
                 setDirty(true);
               }}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+              className={inputClass}
             >
               <option value="DEV">개발 (DEV)</option>
               <option value="INFRA">인프라 (INFRA)</option>
@@ -202,7 +214,7 @@ export function AdminProjectFormPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700">담당 역할</label>
+            <label className="block text-xs font-semibold text-[#4A4038]">담당 역할</label>
             <input
               type="text"
               value={role}
@@ -211,12 +223,12 @@ export function AdminProjectFormPage() {
                 setDirty(true);
               }}
               placeholder="예: 기획·백엔드·인프라 단독 구축"
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+              className={inputClass}
             />
           </div>
 
           <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-slate-700">한 줄 요약 *</label>
+            <label className="block text-xs font-semibold text-[#4A4038]">한 줄 요약 *</label>
             <input
               type="text"
               required
@@ -225,12 +237,12 @@ export function AdminProjectFormPage() {
                 setSummary(e.target.value);
                 setDirty(true);
               }}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+              className={inputClass}
             />
           </div>
 
           <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-slate-700">기술 스택 (쉼표 `,`로 구분)</label>
+            <label className="block text-xs font-semibold text-[#4A4038]">기술 스택 (쉼표 `,`로 구분)</label>
             <input
               type="text"
               value={techStackInput}
@@ -239,12 +251,12 @@ export function AdminProjectFormPage() {
                 setDirty(true);
               }}
               placeholder="Java 21, Spring Boot 3, MariaDB 11.4, React"
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+              className={inputClass}
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700">시작일</label>
+            <label className="block text-xs font-semibold text-[#4A4038]">시작일</label>
             <input
               type="date"
               value={startDate}
@@ -252,12 +264,12 @@ export function AdminProjectFormPage() {
                 setStartDate(e.target.value);
                 setDirty(true);
               }}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+              className={inputClass}
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700">종료일 (비우면 '진행 중')</label>
+            <label className="block text-xs font-semibold text-[#4A4038]">종료일 (비우면 '진행 중')</label>
             <input
               type="date"
               value={endDate}
@@ -265,12 +277,12 @@ export function AdminProjectFormPage() {
                 setEndDate(e.target.value);
                 setDirty(true);
               }}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+              className={inputClass}
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700">GitHub URL</label>
+            <label className="block text-xs font-semibold text-[#4A4038]">GitHub URL</label>
             <input
               type="url"
               value={githubUrl}
@@ -279,12 +291,12 @@ export function AdminProjectFormPage() {
                 setDirty(true);
               }}
               placeholder="https://github.com/..."
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+              className={inputClass}
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Demo URL</label>
+            <label className="block text-xs font-semibold text-[#4A4038]">Demo URL</label>
             <input
               type="url"
               value={demoUrl}
@@ -293,13 +305,13 @@ export function AdminProjectFormPage() {
                 setDirty(true);
               }}
               placeholder="https://..."
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+              className={inputClass}
             />
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-6 rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-xs">
-          <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-slate-800">
+        <div className="flex flex-wrap items-center gap-6 rounded-2xl border border-[#E8DFD3] bg-[#FAF8F3] p-4 text-xs">
+          <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-[#2B2520]">
             <input
               type="checkbox"
               checked={visible}
@@ -307,12 +319,12 @@ export function AdminProjectFormPage() {
                 setVisible(e.target.checked);
                 setDirty(true);
               }}
-              className="h-4 w-4 rounded accent-slate-900"
+              className="h-4 w-4 rounded accent-[#5B8A68]"
             />
             공개 노출 (visible)
           </label>
 
-          <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-slate-800">
+          <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-[#2B2520]">
             <input
               type="checkbox"
               checked={featured}
@@ -320,12 +332,12 @@ export function AdminProjectFormPage() {
                 setFeatured(e.target.checked);
                 setDirty(true);
               }}
-              className="h-4 w-4 rounded accent-slate-900"
+              className="h-4 w-4 rounded accent-[#E06D53]"
             />
             Home 대표 프로젝트 (featured)
           </label>
 
-          <label className="inline-flex items-center gap-2 font-medium text-slate-800">
+          <label className="inline-flex items-center gap-2 font-semibold text-[#2B2520]">
             노출 순서 (작을수록 상단):
             <input
               type="number"
@@ -335,13 +347,13 @@ export function AdminProjectFormPage() {
                 setSortOrder(e.target.value);
                 setDirty(true);
               }}
-              className="w-20 rounded border border-slate-300 bg-white px-2 py-1 font-mono text-xs focus:border-slate-900 focus:outline-none"
+              className="w-20 rounded-xl border border-[#E2D6C5] bg-white px-2.5 py-1 font-mono text-xs text-[#2B2520] focus:border-[#7A9E7E] focus:outline-none"
             />
           </label>
         </div>
 
         <div>
-          <label className="mb-1.5 block text-xs font-semibold text-slate-700">대표 이미지 (선택)</label>
+          <label className="mb-1.5 block text-xs font-semibold text-[#4A4038]">대표 이미지 (선택)</label>
           <ThumbnailPicker
             thumbnailId={thumbnailId}
             thumbnailUrl={thumbnailUrl}
@@ -354,7 +366,7 @@ export function AdminProjectFormPage() {
         </div>
 
         <div>
-          <label className="mb-1.5 block text-xs font-semibold text-slate-700">상세 본문 (Markdown) *</label>
+          <label className="mb-1.5 block text-xs font-semibold text-[#4A4038]">상세 본문 (Markdown) *</label>
           <MarkdownEditor
             value={content}
             onChange={(val) => {

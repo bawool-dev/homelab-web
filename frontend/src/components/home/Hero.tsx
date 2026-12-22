@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowRight,
+  KeyRound,
   MessageCircle,
   RotateCcw,
   Send,
@@ -12,7 +13,10 @@ import {
 } from 'lucide-react';
 import {
   BUDDIES,
+  SECRET_ADMIN_SEQUENCE,
+  isAdminEntranceUnlocked,
   openBuddyChat,
+  unlockAdminEntrance,
   type BuddyId,
 } from '../../content/buddies';
 import heroDeskBg from '../../assets/buddies/hero_cozy_desk_bg.jpg';
@@ -125,12 +129,14 @@ export function Hero({ headline }: HeroProps) {
   const buddiesRef = useRef<Record<BuddyId, BuddyState>>(createInitialBuddies());
   const hoveredBuddyRef = useRef<BuddyId | null>(null);
   const stageModeRef = useRef<StageMode>('idle');
+  const secretSeqRef = useRef<{ clicks: BuddyId[]; lastAt: number }>({ clicks: [], lastAt: 0 });
 
   const [buddies, setBuddies] = useState<Record<BuddyId, BuddyState>>(() =>
     createInitialBuddies(),
   );
   const [hoveredBuddy, setHoveredBuddy] = useState<BuddyId | null>(null);
   const [crumb, setCrumb] = useState<CrumbMarker | null>(null);
+  const [adminUnlocked, setAdminUnlocked] = useState(() => isAdminEntranceUnlocked());
 
   // Prompt & Router State Machine: idle -> peeking -> responding
   const [stageMode, setStageMode] = useState<StageMode>('idle');
@@ -306,13 +312,44 @@ export function Hero({ headline }: HeroProps) {
     }
 
     const now = performance.now();
+    const seq = secretSeqRef.current;
+    const recentClicks = now - seq.lastAt > 8000 ? [] : seq.clicks;
+    const nextClicks = [...recentClicks, id].slice(-SECRET_ADMIN_SEQUENCE.length);
+    secretSeqRef.current = { clicks: nextClicks, lastAt: now };
+
+    const isSecretMatched =
+      nextClicks.length === SECRET_ADMIN_SEQUENCE.length &&
+      SECRET_ADMIN_SEQUENCE.every((expected, idx) => nextClicks[idx] === expected);
+
     const next = { ...buddiesRef.current };
-    const b = { ...next[id] };
-    b.mood = 'reacting';
-    b.reactUntil = now + 2200;
-    b.bubbleText = pickRandom(BUDDIES[id].clickLines);
-    b.bubbleUntil = now + 3800;
-    next[id] = b;
+
+    if (isSecretMatched) {
+      secretSeqRef.current = { clicks: [], lastAt: 0 };
+      unlockAdminEntrance();
+      setAdminUnlocked(true);
+
+      const secretLines: Record<BuddyId, string> = {
+        pip: '비밀 신호 확인! 🚩',
+        lumo: '비밀 연구실 문이 열렸어요 ✨',
+        buggy: '관리자 입구 오픈! 🔑',
+      };
+      (['buggy', 'lumo', 'pip'] as BuddyId[]).forEach((buddyId) => {
+        const member = { ...next[buddyId] };
+        member.mood = 'reacting';
+        member.reactUntil = now + 2600;
+        member.bubbleText = secretLines[buddyId];
+        member.bubbleUntil = now + 4500;
+        next[buddyId] = member;
+      });
+    } else {
+      const b = { ...next[id] };
+      b.mood = 'reacting';
+      b.reactUntil = now + 2200;
+      b.bubbleText = pickRandom(BUDDIES[id].clickLines);
+      b.bubbleUntil = now + 3800;
+      next[id] = b;
+    }
+
     buddiesRef.current = next;
     setBuddies(next);
   };
@@ -613,6 +650,25 @@ export function Hero({ headline }: HeroProps) {
             </div>
 
             <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+              <AnimatePresence>
+                {adminUnlocked && (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.85, x: 6 }}
+                    animate={{ opacity: 1, scale: 1, x: 0 }}
+                    exit={{ opacity: 0, scale: 0.85 }}
+                    transition={{ duration: 0.22 }}
+                  >
+                    <Link
+                      to="/admin/login"
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#CEE0D0] bg-[#EEF4EF]/95 px-3 py-1.5 text-[11px] font-semibold text-[#4F7253] shadow-2xs transition-colors hover:border-[#4F7253] hover:bg-[#4F7253] hover:text-white sm:gap-1.5 sm:px-3.5"
+                    >
+                      <KeyRound className="h-3.5 w-3.5" />
+                      <span>Studio Admin</span>
+                    </Link>
+                  </motion.div>
+                )}
+              </AnimatePresence>
               {stageMode === 'responding' ? (
                 <button
                   type="button"
