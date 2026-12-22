@@ -143,10 +143,22 @@ export function Hero({ headline }: HeroProps) {
   const [question, setQuestion] = useState('');
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [thinking, setThinking] = useState(false);
+  const [thinkingStep, setThinkingStep] = useState(0);
   const [agentReply, setAgentReply] = useState<BuddyAgentResponse | null>(null);
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 640 : false,
   );
+
+  useEffect(() => {
+    if (!thinking) {
+      setThinkingStep(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setThinkingStep((prev) => (prev + 1) % 3);
+    }, 2200);
+    return () => window.clearInterval(timer);
+  }, [thinking]);
 
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 639px)');
@@ -569,6 +581,7 @@ export function Hero({ headline }: HeroProps) {
   };
 
   const spotlightBuddy = agentReply ? BUDDIES[agentReply.buddyId] : null;
+  const activeThinkingBuddy = BUDDIES[agentReply?.buddyId ?? liveRoute?.buddyId ?? 'buggy'];
 
   return (
     <section className="relative overflow-hidden bg-[#FAF8F3] pb-8 pt-4 sm:pb-14 sm:pt-7">
@@ -850,9 +863,69 @@ export function Hero({ headline }: HeroProps) {
           })}
 
           {/* ==============================================================
-              SPOTLIGHT RESPONSE SPEECH BUBBLE (State 3: Responding)
+              SPOTLIGHT RESPONSE / THINKING SKELETON SPEECH BUBBLE (State 3)
               ============================================================== */}
-          <AnimatePresence>
+          <AnimatePresence mode="wait">
+            {stageMode === 'responding' && thinking && (
+              <motion.div
+                key={`thinking-${activeThinkingBuddy.id}`}
+                initial={{ opacity: 0, y: 12, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 6, scale: 0.97 }}
+                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                onClick={(e) => e.stopPropagation()}
+                className="relative z-40 mx-3 mb-2.5 mt-44 rounded-3xl border-2 bg-white/96 p-4 shadow-[0_20px_44px_-18px_rgba(43,37,32,0.24)] backdrop-blur-md sm:mx-0 sm:mb-4 sm:ml-[34%] sm:mr-[17%] sm:mt-auto sm:self-end sm:p-5"
+                style={{ borderColor: activeThinkingBuddy.borderColor }}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white"
+                      style={{ backgroundColor: activeThinkingBuddy.color }}
+                    >
+                      {activeThinkingBuddy.name} · 생각 중
+                    </span>
+                    <span className="inline-flex items-center gap-1" aria-hidden="true">
+                      <span
+                        className="h-1.5 w-1.5 animate-bounce rounded-full"
+                        style={{ backgroundColor: activeThinkingBuddy.color, animationDelay: '0ms' }}
+                      />
+                      <span
+                        className="h-1.5 w-1.5 animate-bounce rounded-full"
+                        style={{ backgroundColor: activeThinkingBuddy.color, animationDelay: '140ms' }}
+                      />
+                      <span
+                        className="h-1.5 w-1.5 animate-bounce rounded-full"
+                        style={{ backgroundColor: activeThinkingBuddy.color, animationDelay: '280ms' }}
+                      />
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={resetToIdle}
+                    aria-label="응답 취소"
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#8C7E71] hover:bg-[#F4EFE6] hover:text-[#2B2520]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                <p
+                  className="mt-2.5 font-display text-sm font-bold"
+                  style={{ color: activeThinkingBuddy.colorDeep }}
+                >
+                  {activeThinkingBuddy.thinkingLines[thinkingStep % activeThinkingBuddy.thinkingLines.length]}
+                </p>
+
+                {/* Warm Cozy Skeleton Lines (reduces perceived TTFT wait!) */}
+                <div className="mt-3 space-y-2" aria-label="답변 생성 중">
+                  <div className="h-2.5 w-[92%] animate-pulse rounded-full bg-[#EFE7DA]" />
+                  <div className="h-2.5 w-[76%] animate-pulse rounded-full bg-[#F4EFE6]" />
+                  <div className="h-2.5 w-[54%] animate-pulse rounded-full bg-[#EFE7DA]" />
+                </div>
+              </motion.div>
+            )}
+
             {stageMode === 'responding' && agentReply && spotlightBuddy && !thinking && (
               <motion.div
                 key={`reply-${agentReply.buddyId}`}
@@ -872,6 +945,11 @@ export function Hero({ headline }: HeroProps) {
                     >
                       {spotlightBuddy.name} · {spotlightBuddy.titleKo}
                     </span>
+                    {agentReply.source === 'rag-api' && agentReply.model && (
+                      <span className="rounded-full border border-[#CEE0D0] bg-[#EEF4EF] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#4F7253]">
+                        Home LLM · {agentReply.model}
+                      </span>
+                    )}
                     <span className="font-mono text-[10px] text-[#8C7E71]">
                       {agentReply.route.reason}
                     </span>

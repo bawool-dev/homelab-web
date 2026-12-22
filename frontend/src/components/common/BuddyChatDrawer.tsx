@@ -23,6 +23,9 @@ interface ChatMessage {
   leadLine?: string;
   text: string;
   links?: BuddyLinkSuggestion[];
+  model?: string;
+  source?: 'mock-router' | 'rag-api';
+  pending?: boolean;
 }
 
 export function BuddyChatDrawer() {
@@ -30,6 +33,7 @@ export function BuddyChatDrawer() {
   const [activeBuddy, setActiveBuddy] = useState<BuddyId>('buggy');
   const [input, setInput] = useState('');
   const [thinking, setThinking] = useState(false);
+  const [thinkingStep, setThinkingStep] = useState(0);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome-buggy',
@@ -41,6 +45,17 @@ export function BuddyChatDrawer() {
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const buddy = BUDDIES[activeBuddy];
+
+  useEffect(() => {
+    if (!thinking) {
+      setThinkingStep(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setThinkingStep((prev) => (prev + 1) % 3);
+    }, 2200);
+    return () => window.clearInterval(timer);
+  }, [thinking]);
 
   const handleSend = async (rawText: string, overrideBuddy?: BuddyId) => {
     const text = rawText.trim();
@@ -69,6 +84,7 @@ export function BuddyChatDrawer() {
         role: 'buddy',
         buddyId: targetBuddy,
         text: '',
+        pending: true,
       },
     ]);
     setInput('');
@@ -88,6 +104,8 @@ export function BuddyChatDrawer() {
                     buddyId: meta.buddyId,
                     leadLine: meta.leadLine,
                     links: meta.links,
+                    model: meta.model,
+                    source: meta.source,
                   }
                 : m,
             ),
@@ -95,7 +113,7 @@ export function BuddyChatDrawer() {
         },
         onDelta: (_delta, accumulated) => {
           setMessages((prev) =>
-            prev.map((m) => (m.id === botMsgId ? { ...m, text: accumulated } : m)),
+            prev.map((m) => (m.id === botMsgId ? { ...m, text: accumulated, pending: false } : m)),
           );
         },
       },
@@ -111,6 +129,9 @@ export function BuddyChatDrawer() {
               leadLine: reply.leadLine,
               text: reply.answer,
               links: reply.links,
+              model: reply.model,
+              source: reply.source,
+              pending: false,
             }
           : m,
       ),
@@ -292,21 +313,45 @@ export function BuddyChatDrawer() {
                 return (
                   <div key={msg.id} className="flex items-start gap-2">
                     <img
-                      src={msgBuddy.sprites.avatar}
+                      src={msg.pending ? msgBuddy.sprites.active : msgBuddy.sprites.avatar}
                       alt={msgBuddy.name}
-                      className="mt-0.5 h-7 w-7 shrink-0 rounded-full"
+                      className={`mt-0.5 h-7 w-7 shrink-0 rounded-full ${msg.pending ? 'animate-bounce' : ''}`}
                     />
-                    <div className="max-w-[84%] space-y-2">
+                    <div className="max-w-[84%] flex-1 space-y-2">
                       <div className="rounded-2xl rounded-tl-md border border-[#E8DFD3] bg-white px-3.5 py-2.5 text-xs leading-relaxed text-[#2B2520] shadow-xs sm:text-[13px]">
-                        {msg.leadLine && (
-                          <p
-                            className="mb-1 font-display font-bold"
-                            style={{ color: msgBuddy.colorDeep }}
-                          >
-                            “{msg.leadLine}”
-                          </p>
+                        {msg.pending && !msg.text ? (
+                          <div className="space-y-2 py-0.5">
+                            <p
+                              className="flex items-center gap-1.5 font-display text-xs font-bold"
+                              style={{ color: msgBuddy.colorDeep }}
+                            >
+                              <span>
+                                {msgBuddy.thinkingLines[thinkingStep % msgBuddy.thinkingLines.length]}
+                              </span>
+                            </p>
+                            <div className="space-y-1.5" aria-label="답변 생성 중">
+                              <div className="h-2 w-[90%] animate-pulse rounded-full bg-[#EFE7DA]" />
+                              <div className="h-2 w-[68%] animate-pulse rounded-full bg-[#F4EFE6]" />
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            {msg.leadLine && (
+                              <p
+                                className="mb-1 font-display font-bold"
+                                style={{ color: msgBuddy.colorDeep }}
+                              >
+                                “{msg.leadLine}”
+                              </p>
+                            )}
+                            <p className="whitespace-pre-line">{msg.text}</p>
+                            {msg.source === 'rag-api' && msg.model && (
+                              <p className="mt-2 font-mono text-[10px] text-[#8C7E71]">
+                                Home LLM · {msg.model}
+                              </p>
+                            )}
+                          </>
                         )}
-                        <p className="whitespace-pre-line">{msg.text}</p>
                       </div>
                       {msg.links && msg.links.length > 0 && (
                         <div className="space-y-1.5">
@@ -332,19 +377,6 @@ export function BuddyChatDrawer() {
                   </div>
                 );
               })}
-
-              {thinking && (
-                <div className="flex items-center gap-2 text-xs text-[#8C7E71]">
-                  <img
-                    src={buddy.sprites.react}
-                    alt=""
-                    className="h-7 w-7 shrink-0 animate-bounce object-contain"
-                  />
-                  <span className="rounded-2xl border border-[#E8DFD3] bg-white px-3 py-2">
-                    딱 맞는 친구가 답변을 준비하는 중...
-                  </span>
-                </div>
-              )}
             </div>
 
             {/* Quick Prompt Chips (clean scrollbar-free horizontal row) */}

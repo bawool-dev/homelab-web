@@ -41,6 +41,7 @@ export interface BuddyProfile {
   };
   idleLines: string[];
   clickLines: string[];
+  thinkingLines: string[];
   ragGreeting: string;
   quickQuestions: string[];
 }
@@ -77,6 +78,11 @@ export const BUDDIES: Record<BuddyId, BuddyProfile> = {
       '오, 이건 원리를 파보면 재밌겠는데?',
       '코드 분석이나 에러 디버깅, 저한테 물어보세요!',
       '돋보기로 문서 속 핵심만 쏙 뽑아올게요.',
+    ],
+    thinkingLines: [
+      '돋보기로 IT Lab 기록을 훑어보고 있어요...',
+      '홈서버 로컬 AI로 원리를 분석하고 있어요...',
+      '거의 다 정리됐어요, 곧 답변이 나와요!',
     ],
     ragGreeting:
       '오, 이건 원리를 파보면 재밌겠는데? 호기심 많은 스마트 탐험가 buggy예요! 코드 분석, 에러·디버깅, 기술 개념이나 홈랩 자료 조사가 궁금하면 물어보세요.',
@@ -116,6 +122,11 @@ export const BUDDIES: Record<BuddyId, BuddyProfile> = {
       '글쓰기나 기획 브레인스토밍, 같이 해볼까? ✨',
       '복잡한 생각도 따뜻하게 정리해 줄게!',
     ],
+    thinkingLines: [
+      '반짝이는 아이디어를 모으고 있어요 ✨',
+      '홈서버 AI와 따뜻한 문장으로 정리 중이에요...',
+      '마지막 문장을 다듬고 있어요, 잠시만요!',
+    ],
     ragGreeting:
       '좋은 생각이야, 이렇게 묶어보면 어떨까? 따뜻한 아이디어 지킴이 lumo야 ✨ 글쓰기, 브레인스토밍, 기획 구조화나 일상 생각 정리를 도와줄게.',
     quickQuestions: [
@@ -153,6 +164,11 @@ export const BUDDIES: Record<BuddyId, BuddyProfile> = {
       '좋아! 지금 바로 해치우자!',
       '할 일 정리랑 3줄 요약은 나한테 맡겨!',
       '체크 완료! 다음 목표도 거뜬해!',
+    ],
+    thinkingLines: [
+      '관련 프로젝트와 핵심 포인트를 챙기는 중!',
+      '홈서버 AI로 깔끔하게 요약하고 있어!',
+      '마무리 체크 중! 곧 튀어나갈게!',
     ],
     ragGreeting:
       '좋아! 지금 바로 해치우자! 에너지 넘치는 행동대장 pip이야! 할 일 정리, 일정 체크, 3줄 요약이나 프로젝트 구경까지 빠르게 도와줄게!',
