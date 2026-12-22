@@ -28,8 +28,10 @@
 - [완료] M6 2차 확장(관리자 전용 개인 관리 — Flyway `V3__personal_management.sql` `diary`/`schedule`/`todo` CRUD API, Cozy Desk `/admin/diary`·`/admin/schedule`·`/admin/todos` 화면, 통합 테스트 35/35 및 프론트 빌드 통과)
 - [완료] 프론트엔드 코드 스플리팅 최적화(`App.tsx` `React.lazy`+`Suspense` + `vite.config.ts` `vendor-react`/`vendor-motion`/`vendor-markdown` 분리 — `index.js` `1,003 kB` → `148 kB`, 관리자 12개 화면·마크다운 초기 로딩 0B, Vite 500kB 경고 0건)
 - [완료] 메일 서비스 연동 아키텍처 검토서 작성([MAIL_ARCHITECTURE.md](MAIL_ARCHITECTURE.md) — 가정용 25포트 제약, 3안 비교, 관리자 `/admin/mail` 보안 경계 및 Phase 1~3 도입 로드맵)
+- [완료] 포트폴리오 완성도 개선 #1~#4(오프라인 AI 면접관용 정선 Q&A + 실시간 DB 조회, 방문자 맞춤 추천 질문, `og-cover.png` 소셜 미리보기, 홈 실시간 서버 상태 바 `serverStatus` 연동)
+- [완료] AI 품질·컨텍스트·평가 체계 #5~#7(소제목 기반 마크다운 섹션 RAG 청킹 + `profile.career` 주입 + 0점 무관 문서 링크 제외, 글·프로젝트 상세 `"이 내용에 대해 물어보기"` 컨텍스트 Q&A + DRAFT/비공개 차단, Flyway `V4__ai_feedback.sql` 답변·참고문서 기록 & 토큰 검증 👍/👎 피드백 API, 관리자 대시보드 모델별 만족도 비교표 & 질문·답변·참고문서 확장 평가 패널) — 백엔드 39/39 통과 · 프론트 빌드 통과
 - [진행 예정] 집 미니 PC(FIREBAT F2 · 64GB RAM) Proxmox에 Magnitude + Gemma/Qwen 설치 후 `.env` 연결 및 실서버 운영 점검
-- [미착수] 후속 과제(Spring Boot 4.1 마이그레이션, 메일 Phase 1~3 실제 연동)
+- [미착수] 후속 과제(#8 관리자 전용 AI 비서, Spring Boot 4.1 마이그레이션, 메일 Phase 1~3 실제 연동)
 
 ## 2.1 확정된 설계 결정사항
 - `post` / `project` 테이블·도메인·API·화면 분리 유지

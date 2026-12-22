@@ -2,6 +2,8 @@ package com.homelab.web.domain.ai;
 
 import com.homelab.web.domain.ai.HomelabRagContextBuilder.RagPromptBundle;
 import com.homelab.web.domain.ai.dto.AiChatRequest;
+import com.homelab.web.domain.ai.dto.AiFeedbackRequest;
+import com.homelab.web.domain.ai.dto.AiFeedbackResponse;
 import com.homelab.web.domain.ai.dto.AiStatusResponse;
 import com.homelab.web.global.error.BusinessException;
 import com.homelab.web.global.error.ErrorCode;
@@ -11,15 +13,21 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -41,6 +49,8 @@ public class AiBuddyService {
     private static final int MAX_PREFIX_BUFFER = 24;
     private static final long HEARTBEAT_INTERVAL_SECONDS = 5L;
     private static final int QUERY_LOG_RETENTION_DAYS = 90;
+    private static final int MAX_STORED_ANSWER_CHARS = 2000;
+    private static final int MAX_REFERENCED_SLUGS_CHARS = 300;
 
     private final AiProperties properties;
     private final HomelabRagContextBuilder ragContextBuilder;
@@ -104,7 +114,12 @@ public class AiBuddyService {
                 throw ex;
             }
             try {
-                bundle = ragContextBuilder.build(request.message(), request.buddyId());
+                bundle = ragContextBuilder.build(
+                        request.message(),
+                        request.buddyId(),
+                        request.contextType(),
+                        request.contextSlug()
+                );
             } catch (RuntimeException ex) {
                 quotaLimiter.refund(clientIp, isAdmin, consumedDate);
                 throw ex;
@@ -133,6 +148,7 @@ public class AiBuddyService {
         try {
             workerTask = streamExecutor.submit(() -> {
                 AtomicReference<String> finalBuddy = new AtomicReference<>(bundle.buddyId());
+                StringBuilder answerAccumulator = new StringBuilder();
                 try {
                     if (cancelled.get() || Thread.currentThread().isInterrupted()) {
                         return;
@@ -145,6 +161,7 @@ public class AiBuddyService {
                                 request.message(),
                                 delta -> {
                                     sendDelta(emitter, emitterLock, delta);
+                                    appendAnswer(answerAccumulator, delta);
                                     firstDeltaSent.set(true);
                                 },
                                 upstreamCancel
@@ -160,6 +177,7 @@ public class AiBuddyService {
                                 delta -> {
                                     if (metaSent.get()) {
                                         sendDelta(emitter, emitterLock, delta);
+                                        appendAnswer(answerAccumulator, delta);
                                         firstDeltaSent.set(true);
                                         return;
                                     }
@@ -180,6 +198,7 @@ public class AiBuddyService {
                                         metaSent.set(true);
                                         if (!rest.isEmpty()) {
                                             sendDelta(emitter, emitterLock, rest);
+                                            appendAnswer(answerAccumulator, rest);
                                             firstDeltaSent.set(true);
                                         }
                                         prefixBuffer.setLength(0);
@@ -188,6 +207,7 @@ public class AiBuddyService {
                                         metaSent.set(true);
                                         if (!buffered.isEmpty()) {
                                             sendDelta(emitter, emitterLock, buffered);
+                                            appendAnswer(answerAccumulator, buffered);
                                             firstDeltaSent.set(true);
                                         }
                                         prefixBuffer.setLength(0);
@@ -202,6 +222,7 @@ public class AiBuddyService {
                             sendMeta(emitter, emitterLock, parsed.buddyId(), bundle);
                             if (!parsed.cleanText().isEmpty()) {
                                 sendDelta(emitter, emitterLock, parsed.cleanText());
+                                appendAnswer(answerAccumulator, parsed.cleanText());
                                 firstDeltaSent.set(true);
                             }
                         }
@@ -212,13 +233,30 @@ public class AiBuddyService {
                         throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "AI 응답을 생성하지 못했습니다.");
                     }
 
-                    recordLog(finalBuddy.get(), request.message(), "SUCCESS", elapsedMs(startedNs), isAdmin);
+                    String feedbackToken = UUID.randomUUID().toString();
+                    AiQueryLog savedLog = recordLog(
+                            finalBuddy.get(),
+                            request.message(),
+                            answerAccumulator.toString(),
+                            bundle.referencedSlugs(),
+                            "SUCCESS",
+                            feedbackToken,
+                            elapsedMs(startedNs),
+                            isAdmin
+                    );
+
+                    Map<String, Object> donePayload = new LinkedHashMap<>();
+                    donePayload.put("done", true);
+                    if (savedLog != null && savedLog.getId() != null) {
+                        donePayload.put("queryLogId", savedLog.getId());
+                        donePayload.put("feedbackToken", feedbackToken);
+                    }
 
                     synchronized (emitterLock) {
                         finished.set(true);
                         emitter.send(SseEmitter.event()
                                 .name("done")
-                                .data(Map.of("done", true), MediaType.APPLICATION_JSON));
+                                .data(donePayload, MediaType.APPLICATION_JSON));
                         emitter.complete();
                     }
                 } catch (StreamClientDisconnectedException disconnected) {
@@ -311,6 +349,24 @@ public class AiBuddyService {
         return emitter;
     }
 
+    @Transactional
+    public AiFeedbackResponse submitFeedback(AiFeedbackRequest request) {
+        AiQueryLog queryLog = queryLogRepository.findById(request.queryLogId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "질의 기록을 찾을 수 없습니다."));
+
+        String storedToken = queryLog.getFeedbackToken();
+        if (storedToken == null || !MessageDigest.isEqual(
+                storedToken.getBytes(StandardCharsets.UTF_8),
+                request.feedbackToken().getBytes(StandardCharsets.UTF_8)
+        )) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "유효하지 않은 피드백 토큰입니다.");
+        }
+
+        queryLog.applyFeedback(request.feedback());
+        queryLogRepository.save(queryLog);
+        return new AiFeedbackResponse(queryLog.getId(), queryLog.getFeedback());
+    }
+
     /**
      * 매일 새벽 03:30 KST에 보관 기간(90일)을 지난 AI 질문 로그를 정리합니다.
      */
@@ -323,30 +379,86 @@ public class AiBuddyService {
         }
     }
 
-    private void recordLog(String buddyId, String question, String status, int latencyMs, boolean isAdmin) {
+    private AiQueryLog recordLog(String buddyId, String question, String status, int latencyMs, boolean isAdmin) {
+        return recordLog(buddyId, question, null, null, status, null, latencyMs, isAdmin);
+    }
+
+    private AiQueryLog recordLog(
+            String buddyId,
+            String question,
+            String answer,
+            List<String> referencedSlugs,
+            String status,
+            String feedbackToken,
+            int latencyMs,
+            boolean isAdmin
+    ) {
         try {
             String safeQuestion = question == null ? "" : question.trim();
             if (safeQuestion.length() > 500) {
                 safeQuestion = safeQuestion.substring(0, 500);
             }
+            String safeAnswer = (answer == null || answer.isBlank()) ? null : answer.trim();
+            if (safeAnswer != null && safeAnswer.length() > MAX_STORED_ANSWER_CHARS) {
+                safeAnswer = safeAnswer.substring(0, MAX_STORED_ANSWER_CHARS);
+            }
+            String joinedRefs = formatReferencedSlugs(referencedSlugs);
             String safeBuddy = (buddyId == null || buddyId.isBlank()) ? "buggy" : buddyId;
             String safeModel = (properties.getModel() == null || properties.getModel().isBlank())
                     ? "unknown"
                     : properties.getModel();
             LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
 
-            queryLogRepository.save(new AiQueryLog(
+            return queryLogRepository.save(new AiQueryLog(
                     safeBuddy,
                     safeModel,
                     safeQuestion,
+                    safeAnswer,
+                    joinedRefs,
                     status,
+                    feedbackToken,
                     latencyMs,
                     isAdmin,
                     now
             ));
         } catch (Exception ex) {
             log.warn("Failed to save AI query log: {}", ex.getMessage());
+            return null;
         }
+    }
+
+    private void appendAnswer(StringBuilder accumulator, String delta) {
+        if (delta == null || delta.isEmpty()) {
+            return;
+        }
+        int remaining = MAX_STORED_ANSWER_CHARS - accumulator.length();
+        if (remaining <= 0) {
+            return;
+        }
+        if (delta.length() <= remaining) {
+            accumulator.append(delta);
+        } else {
+            accumulator.append(delta, 0, remaining);
+        }
+    }
+
+    private String formatReferencedSlugs(List<String> slugs) {
+        if (slugs == null || slugs.isEmpty()) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String slug : slugs) {
+            if (slug == null || slug.isBlank()) continue;
+            int needed = sb.isEmpty() ? slug.length() : slug.length() + 1;
+            if (sb.length() + needed > MAX_REFERENCED_SLUGS_CHARS) {
+                break;
+            }
+            if (!sb.isEmpty()) {
+                sb.append(',');
+            }
+            sb.append(slug.trim());
+        }
+        return sb.isEmpty() ? null : sb.toString();
     }
 
     private int elapsedMs(long startedNs) {

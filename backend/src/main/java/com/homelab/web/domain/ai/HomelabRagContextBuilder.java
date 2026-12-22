@@ -6,6 +6,7 @@ import com.homelab.web.domain.post.PostRepository;
 import com.homelab.web.domain.post.PostStatus;
 import com.homelab.web.domain.profile.Profile;
 import com.homelab.web.domain.profile.ProfileRepository;
+import com.homelab.web.domain.profile.dto.CoreCompetencyDto;
 import com.homelab.web.domain.project.Project;
 import com.homelab.web.domain.project.ProjectRepository;
 import org.springframework.data.domain.PageRequest;
@@ -15,9 +16,11 @@ import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -26,6 +29,24 @@ import java.util.regex.Pattern;
 public class HomelabRagContextBuilder {
 
     private static final Pattern TOKEN_PATTERN = Pattern.compile("[가-힣a-zA-Z0-9]{2,}");
+    private static final Pattern HEADING_PATTERN = Pattern.compile("^#{1,3}\\s+(.+)$");
+    private static final Pattern KOREAN_PARTICLE_SUFFIX = Pattern.compile(
+            "(에서|으로|까지|부터|이나|처럼|보다|라고|하고|은|는|이|가|을|를|의|에|로|과|와|도|만|나)$"
+    );
+
+    private static final Set<String> STOPWORDS = Set.of(
+            "어떻게", "무엇", "무슨", "있나요", "없나요", "알려줘", "알려주세요", "설명해", "설명해줘",
+            "궁금해", "궁금해요", "대해서", "대한", "여기서", "이거", "이것", "내용", "관련", "가장",
+            "정말", "혹시", "좀", "해줘", "해주세요", "인가요", "할까요", "될까요", "뭐야", "뭔가요",
+            "하나만", "소개해", "정리해", "요약해"
+    );
+
+    private static final List<String> PORTFOLIO_OVERVIEW_TRIGGERS = List.of(
+            "대표 프로젝트", "프로젝트 소개", "포트폴리오", "대표작", "만든 프로젝트", "작업물"
+    );
+
+    private static final int MAX_FOCUSED_CONTENT_CHARS = 2400;
+    private static final int MAX_SECTION_CHARS = 750;
 
     private static final List<String> BUGGY_HINTS = List.of(
             // 개발 · 에러 · 디버깅 · 백엔드/프론트
@@ -84,6 +105,16 @@ public class HomelabRagContextBuilder {
 
     @Transactional(readOnly = true)
     public RagPromptBundle build(String userMessage, String requestedBuddyId) {
+        return build(userMessage, requestedBuddyId, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public RagPromptBundle build(
+            String userMessage,
+            String requestedBuddyId,
+            String contextType,
+            String contextSlug
+    ) {
         RouteDecision decision = decideBuddy(userMessage, requestedBuddyId);
         Set<String> keywords = extractKeywords(userMessage);
 
@@ -94,17 +125,47 @@ public class HomelabRagContextBuilder {
         List<Project> visibleProjects = projectRepository.findPublicProjects(null, PageRequest.of(0, 30)).getContent();
         Profile profile = profileRepository.findById(Profile.SINGLETON_ID).orElse(null);
 
-        List<Post> topPosts = publishedPosts.stream()
-                .sorted(Comparator.comparingInt((Post p) -> scorePost(p, keywords)).reversed())
-                .limit(3)
+        // #6 현재 보고 있는 공개 문서 컨텍스트 (DRAFT 게시글 / 비공개 프로젝트는 절대 로드하지 않음)
+        Post focusedPost = null;
+        Project focusedProject = null;
+        if ("POST".equals(contextType) && StringUtils.hasText(contextSlug)) {
+            focusedPost = postRepository.findBySlugAndStatus(contextSlug.trim(), PostStatus.PUBLISHED).orElse(null);
+        } else if ("PROJECT".equals(contextType) && StringUtils.hasText(contextSlug)) {
+            focusedProject = projectRepository.findBySlugAndVisibleTrue(contextSlug.trim()).orElse(null);
+        }
+
+        // #5 소제목 단위 섹션 청킹 및 매칭 스코어 계산 (0점 무관 문서는 컨텍스트·링크에서 제외)
+        String focusedPostSlug = focusedPost != null ? focusedPost.getSlug() : null;
+        String focusedProjectSlug = focusedProject != null ? focusedProject.getSlug() : null;
+
+        List<ScoredPost> matchedPosts = publishedPosts.stream()
+                .filter(p -> !p.getSlug().equals(focusedPostSlug))
+                .map(p -> scorePost(p, keywords))
+                .filter(sp -> sp.score() > 0)
+                .sorted(Comparator.comparingInt(ScoredPost::score).reversed())
+                .limit(focusedPost != null ? 2 : 3)
                 .toList();
 
-        List<Project> topProjects = visibleProjects.stream()
-                .sorted(Comparator.comparingInt((Project p) -> scoreProject(p, keywords)).reversed())
-                .limit(2)
+        List<ScoredProject> matchedProjects = visibleProjects.stream()
+                .filter(pr -> !pr.getSlug().equals(focusedProjectSlug))
+                .map(pr -> scoreProject(pr, keywords))
+                .filter(sp -> sp.score() > 0)
+                .sorted(Comparator.comparingInt(ScoredProject::score).reversed()
+                        .thenComparing(sp -> sp.project().isFeatured(), Comparator.reverseOrder()))
+                .limit(focusedProject != null ? 1 : 2)
                 .toList();
 
-        List<AiLinkSuggestion> links = new ArrayList<>();
+        // "대표 프로젝트 소개" 등 포트폴리오 총괄 질문인데 키워드 직매칭이 없으면 featured 프로젝트 최대 2건 제공
+        if (matchedProjects.isEmpty() && focusedProject == null && isPortfolioOverviewQuery(userMessage)) {
+            matchedProjects = visibleProjects.stream()
+                    .filter(Project::isFeatured)
+                    .limit(2)
+                    .map(pr -> new ScoredProject(pr, 1, selectTopSections(splitMarkdownSections(pr.getContent()), keywords, 2)))
+                    .toList();
+        }
+
+        Map<String, AiLinkSuggestion> linkMap = new LinkedHashMap<>();
+        List<String> referencedSlugs = new ArrayList<>();
         StringBuilder ctx = new StringBuilder();
 
         ctx.append(decision.autoRouteByLlm()
@@ -113,10 +174,50 @@ public class HomelabRagContextBuilder {
         ).append("\n\n");
         ctx.append("=== BW.lab 공개 데이터 컨텍스트 (이 데이터에 없는 사실은 지어내지 마세요) ===\n");
 
+        // 1) 현재 보고 있는 문서가 있으면 최우선 근거로 상세 섹션 주입 (#6)
+        if (focusedPost != null) {
+            String catName = focusedPost.getCategory() != null ? focusedPost.getCategory().getName() : "IT Lab";
+            String path = "/lab/" + focusedPost.getSlug();
+            ctx.append("[현재 방문자가 보고 있는 IT Lab 글 — 최우선 근거]\n");
+            ctx.append("- 제목: ").append(focusedPost.getTitle()).append(" (").append(path).append(", ").append(catName).append(")\n");
+            if (StringUtils.hasText(focusedPost.getSummary())) {
+                ctx.append("- 요약: ").append(focusedPost.getSummary()).append("\n");
+            }
+            ctx.append("- 본문 관련 섹션:\n");
+            ctx.append(formatFocusedContent(focusedPost.getContent(), keywords)).append("\n\n");
+            linkMap.put(path, new AiLinkSuggestion(focusedPost.getTitle(), path, "현재 글 · " + catName));
+            referencedSlugs.add(path);
+        } else if (focusedProject != null) {
+            String path = "/projects/" + focusedProject.getSlug();
+            ctx.append("[현재 방문자가 보고 있는 프로젝트 — 최우선 근거]\n");
+            ctx.append("- 제목: ").append(focusedProject.getTitle()).append(" (").append(path).append(", ").append(focusedProject.getType()).append(")\n");
+            ctx.append("- 요약: ").append(focusedProject.getSummary()).append("\n");
+            if (StringUtils.hasText(focusedProject.getRole())) {
+                ctx.append("- 역할: ").append(focusedProject.getRole()).append("\n");
+            }
+            if (focusedProject.getTechStack() != null && !focusedProject.getTechStack().isEmpty()) {
+                ctx.append("- 기술 스택: ").append(String.join(", ", focusedProject.getTechStack())).append("\n");
+            }
+            ctx.append("- 본문 관련 섹션:\n");
+            ctx.append(formatFocusedContent(focusedProject.getContent(), keywords)).append("\n\n");
+            linkMap.put(path, new AiLinkSuggestion(focusedProject.getTitle(), path, "현재 프로젝트 · " + focusedProject.getType()));
+            referencedSlugs.add(path);
+        }
+
+        // 2) 프로필 (경력 career + 핵심 역량 coreCompetencies + 기술 스택 포함) (#5)
         if (profile != null) {
             ctx.append("[프로필]\n");
             ctx.append("- 이름: ").append(profile.getName()).append("\n");
             ctx.append("- 소개: ").append(profile.getHeadline()).append("\n");
+            if (profile.getCoreCompetencies() != null && !profile.getCoreCompetencies().isEmpty()) {
+                ctx.append("- 핵심 역량: ");
+                for (int i = 0; i < profile.getCoreCompetencies().size(); i++) {
+                    CoreCompetencyDto comp = profile.getCoreCompetencies().get(i);
+                    if (i > 0) ctx.append(" / ");
+                    ctx.append(comp.title()).append("(").append(clip(comp.description(), 80)).append(")");
+                }
+                ctx.append("\n");
+            }
             if (profile.getSkills() != null && !profile.getSkills().isEmpty()) {
                 ctx.append("- 주요 스택: ");
                 profile.getSkills().forEach(group -> ctx.append(group.category())
@@ -125,59 +226,76 @@ public class HomelabRagContextBuilder {
                         .append(") "));
                 ctx.append("\n");
             }
-            ctx.append("- 요약 자기소개: ").append(clip(profile.getIntro(), 260)).append("\n\n");
+            if (StringUtils.hasText(profile.getIntro())) {
+                ctx.append("- 자기소개: ").append(clip(profile.getIntro(), 360)).append("\n");
+            }
+            if (StringUtils.hasText(profile.getCareer())) {
+                ctx.append("- 경력 및 이력: ").append(clipPreserveLines(profile.getCareer(), 700)).append("\n");
+            }
+            ctx.append("\n");
         }
 
-        if (!topProjects.isEmpty()) {
-            ctx.append("[공개 프로젝트]\n");
-            for (Project project : topProjects) {
+        // 3) 매칭된 공개 프로젝트 (관련 섹션 중심)
+        if (!matchedProjects.isEmpty()) {
+            ctx.append("[관련 공개 프로젝트]\n");
+            for (ScoredProject sp : matchedProjects) {
+                Project project = sp.project();
+                String path = "/projects/" + project.getSlug();
                 ctx.append("- ").append(project.getTitle())
-                        .append(" (/projects/").append(project.getSlug()).append(", ")
+                        .append(" (").append(path).append(", ")
                         .append(project.getType()).append("): ")
                         .append(project.getSummary());
                 if (project.getTechStack() != null && !project.getTechStack().isEmpty()) {
                     ctx.append(" | 스택: ").append(String.join(", ", project.getTechStack()));
                 }
-                ctx.append(" | 내용 요약: ").append(clip(project.getContent(), 320)).append("\n");
-                links.add(new AiLinkSuggestion(
+                ctx.append("\n");
+                appendSections(ctx, sp.sections());
+                linkMap.putIfAbsent(path, new AiLinkSuggestion(
                         project.getTitle(),
-                        "/projects/" + project.getSlug(),
+                        path,
                         "Project · " + project.getType()
                 ));
+                if (!referencedSlugs.contains(path)) {
+                    referencedSlugs.add(path);
+                }
             }
             ctx.append("\n");
         }
 
-        if (!topPosts.isEmpty()) {
-            ctx.append("[발행된 IT Lab 기술 문서]\n");
-            for (Post post : topPosts) {
+        // 4) 매칭된 발행 IT Lab 글 (소제목 섹션 기반)
+        if (!matchedPosts.isEmpty()) {
+            ctx.append("[관련 IT Lab 기술 문서]\n");
+            for (ScoredPost sp : matchedPosts) {
+                Post post = sp.post();
                 String catName = post.getCategory() != null ? post.getCategory().getName() : "IT Lab";
+                String path = "/lab/" + post.getSlug();
                 ctx.append("- ").append(post.getTitle())
-                        .append(" (/lab/").append(post.getSlug()).append(", ")
-                        .append(catName).append("): ");
+                        .append(" (").append(path).append(", ")
+                        .append(catName).append(")");
                 if (StringUtils.hasText(post.getSummary())) {
-                    ctx.append(post.getSummary()).append(" | ");
+                    ctx.append(": ").append(post.getSummary());
                 }
-                ctx.append(clip(post.getContent(), 360)).append("\n");
-                links.add(new AiLinkSuggestion(
+                ctx.append("\n");
+                appendSections(ctx, sp.sections());
+                linkMap.putIfAbsent(path, new AiLinkSuggestion(
                         post.getTitle(),
-                        "/lab/" + post.getSlug(),
+                        path,
                         "IT Lab · " + catName
                 ));
+                if (!referencedSlugs.contains(path)) {
+                    referencedSlugs.add(path);
+                }
             }
         }
 
-        if (links.isEmpty()) {
-            links.add(new AiLinkSuggestion("IT Lab 문서 둘러보기", "/lab", "IT Lab"));
-            links.add(new AiLinkSuggestion("Projects 포트폴리오 보기", "/projects", "Projects"));
-        }
-
+        List<AiLinkSuggestion> links = linkMap.values().stream().limit(4).toList();
         return new RagPromptBundle(
                 decision.buddyId(),
                 decision.autoRouteByLlm(),
                 leadLine(decision.buddyId()),
                 ctx.toString(),
-                links.stream().limit(4).toList()
+                links,
+                referencedSlugs.stream().limit(6).toList()
         );
     }
 
@@ -201,7 +319,6 @@ public class HomelabRagContextBuilder {
 
         int maxScore = Math.max(pipScore, Math.max(lumoScore, buggyScore));
         if (maxScore == 0) {
-            // 키워드가 없거나 오타로 매칭되지 않은 경우 -> 1-pass LLM 자동 라우팅 + 프론트와 동일한 휴리스틱 폴백
             return new RouteDecision(heuristicFallbackBuddy(normalized), true);
         }
 
@@ -234,54 +351,229 @@ public class HomelabRagContextBuilder {
         return score;
     }
 
-    private Set<String> extractKeywords(String text) {
+    private boolean isPortfolioOverviewQuery(String userMessage) {
+        String normalized = safeLower(userMessage);
+        for (String trigger : PORTFOLIO_OVERVIEW_TRIGGERS) {
+            if (normalized.contains(trigger)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    Set<String> extractKeywords(String text) {
         Set<String> tokens = new LinkedHashSet<>();
         if (!StringUtils.hasText(text)) {
             return tokens;
         }
         Matcher matcher = TOKEN_PATTERN.matcher(text.toLowerCase(Locale.ROOT));
-        while (matcher.find() && tokens.size() < 12) {
-            tokens.add(matcher.group());
+        while (matcher.find() && tokens.size() < 20) {
+            String raw = matcher.group();
+            if (!STOPWORDS.contains(raw)) {
+                tokens.add(raw);
+            }
+            // 한국어 조사 제거 어간도 함께 추출 ("장애를" -> "장애", "원인은" -> "원인")
+            String stemmed = KOREAN_PARTICLE_SUFFIX.matcher(raw).replaceFirst("");
+            if (stemmed.length() >= 2 && !stemmed.equals(raw) && !STOPWORDS.contains(stemmed)) {
+                tokens.add(stemmed);
+            }
         }
         return tokens;
     }
 
-    private int scorePost(Post post, Set<String> keywords) {
+    List<MarkdownSection> splitMarkdownSections(String content) {
+        List<MarkdownSection> sections = new ArrayList<>();
+        if (!StringUtils.hasText(content)) {
+            return sections;
+        }
+        String[] lines = content.split("\\r?\\n");
+        String currentHeading = "개요";
+        StringBuilder currentBody = new StringBuilder();
+        boolean inCodeFence = false;
+
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("```")) {
+                inCodeFence = !inCodeFence;
+                currentBody.append(line).append("\n");
+                continue;
+            }
+            if (!inCodeFence) {
+                Matcher headingMatcher = HEADING_PATTERN.matcher(trimmed);
+                if (headingMatcher.matches()) {
+                    String bodyStr = currentBody.toString().trim();
+                    if (!bodyStr.isEmpty()) {
+                        sections.add(new MarkdownSection(currentHeading, bodyStr));
+                    }
+                    currentHeading = headingMatcher.group(1).trim();
+                    currentBody.setLength(0);
+                    continue;
+                }
+            }
+            currentBody.append(line).append("\n");
+        }
+
+        String tail = currentBody.toString().trim();
+        if (!tail.isEmpty()) {
+            sections.add(new MarkdownSection(currentHeading, tail));
+        }
+        return sections;
+    }
+
+    private ScoredPost scorePost(Post post, Set<String> keywords) {
         if (keywords.isEmpty()) {
-            return 0;
+            return new ScoredPost(post, 0, List.of());
         }
         String title = safeLower(post.getTitle());
         String summary = safeLower(post.getSummary());
         String category = post.getCategory() != null ? safeLower(post.getCategory().getName()) : "";
-        String content = safeLower(clip(post.getContent(), 1200));
 
-        int score = 0;
+        int metaScore = 0;
         for (String kw : keywords) {
-            if (title.contains(kw)) score += 5;
-            if (category.contains(kw)) score += 3;
-            if (summary.contains(kw)) score += 3;
-            if (content.contains(kw)) score += 1;
+            if (title.contains(kw)) metaScore += 6;
+            if (category.contains(kw)) metaScore += 3;
+            if (summary.contains(kw)) metaScore += 3;
         }
-        return score;
+
+        List<MarkdownSection> allSections = splitMarkdownSections(post.getContent());
+        List<ScoredSection> scoredSections = scoreSections(allSections, keywords);
+        int sectionScore = scoredSections.stream()
+                .filter(s -> s.score() > 0)
+                .limit(2)
+                .mapToInt(ScoredSection::score)
+                .sum();
+
+        int totalScore = metaScore + sectionScore;
+        if (totalScore <= 0) {
+            return new ScoredPost(post, 0, List.of());
+        }
+
+        List<MarkdownSection> chosen = selectFromScored(allSections, scoredSections, 2);
+        return new ScoredPost(post, totalScore, chosen);
     }
 
-    private int scoreProject(Project project, Set<String> keywords) {
+    private ScoredProject scoreProject(Project project, Set<String> keywords) {
         if (keywords.isEmpty()) {
-            return project.isFeatured() ? 1 : 0;
+            return new ScoredProject(project, 0, List.of());
         }
         String title = safeLower(project.getTitle());
         String summary = safeLower(project.getSummary());
         String stack = project.getTechStack() != null ? safeLower(String.join(" ", project.getTechStack())) : "";
-        String content = safeLower(clip(project.getContent(), 1200));
 
-        int score = project.isFeatured() ? 1 : 0;
+        int metaScore = 0;
         for (String kw : keywords) {
-            if (title.contains(kw)) score += 5;
-            if (stack.contains(kw)) score += 4;
-            if (summary.contains(kw)) score += 3;
-            if (content.contains(kw)) score += 1;
+            if (title.contains(kw)) metaScore += 6;
+            if (stack.contains(kw)) metaScore += 4;
+            if (summary.contains(kw)) metaScore += 3;
         }
-        return score;
+
+        List<MarkdownSection> allSections = splitMarkdownSections(project.getContent());
+        List<ScoredSection> scoredSections = scoreSections(allSections, keywords);
+        int sectionScore = scoredSections.stream()
+                .filter(s -> s.score() > 0)
+                .limit(2)
+                .mapToInt(ScoredSection::score)
+                .sum();
+
+        int totalScore = metaScore + sectionScore;
+        if (totalScore <= 0) {
+            return new ScoredProject(project, 0, List.of());
+        }
+
+        List<MarkdownSection> chosen = selectFromScored(allSections, scoredSections, 2);
+        return new ScoredProject(project, totalScore, chosen);
+    }
+
+    private List<ScoredSection> scoreSections(List<MarkdownSection> sections, Set<String> keywords) {
+        if (sections.isEmpty() || keywords.isEmpty()) {
+            return List.of();
+        }
+        List<ScoredSection> result = new ArrayList<>(sections.size());
+        for (int i = 0; i < sections.size(); i++) {
+            MarkdownSection sec = sections.get(i);
+            String headingLower = safeLower(sec.heading());
+            String bodyLower = safeLower(sec.body());
+            int score = 0;
+            for (String kw : keywords) {
+                if (headingLower.contains(kw)) score += 4;
+                if (bodyLower.contains(kw)) score += 2;
+            }
+            result.add(new ScoredSection(i, sec, score));
+        }
+        result.sort(Comparator.comparingInt(ScoredSection::score).reversed().thenComparingInt(ScoredSection::index));
+        return result;
+    }
+
+    private List<MarkdownSection> selectTopSections(List<MarkdownSection> allSections, Set<String> keywords, int maxCount) {
+        if (allSections.isEmpty()) {
+            return List.of();
+        }
+        List<ScoredSection> scored = scoreSections(allSections, keywords);
+        return selectFromScored(allSections, scored, maxCount);
+    }
+
+    private List<MarkdownSection> selectFromScored(
+            List<MarkdownSection> allSections,
+            List<ScoredSection> scored,
+            int maxCount
+    ) {
+        List<MarkdownSection> positive = scored.stream()
+                .filter(s -> s.score() > 0)
+                .limit(maxCount)
+                .sorted(Comparator.comparingInt(ScoredSection::index))
+                .map(ScoredSection::section)
+                .toList();
+        if (!positive.isEmpty()) {
+            return positive;
+        }
+        return allSections.stream().limit(Math.min(maxCount, allSections.size())).toList();
+    }
+
+    private String formatFocusedContent(String content, Set<String> keywords) {
+        List<MarkdownSection> sections = splitMarkdownSections(content);
+        if (sections.isEmpty()) {
+            return clipPreserveLines(content, MAX_FOCUSED_CONTENT_CHARS);
+        }
+
+        // 키워드에 매칭된 섹션을 우선 포함하고, 남은 예산에 앞 섹션부터 순서대로 채움
+        List<ScoredSection> scored = scoreSections(sections, keywords);
+        LinkedHashSet<Integer> chosenIndices = new LinkedHashSet<>();
+        int budget = MAX_FOCUSED_CONTENT_CHARS;
+
+        for (ScoredSection ss : scored) {
+            if (ss.score() <= 0) break;
+            int cost = Math.min(ss.section().body().length(), MAX_SECTION_CHARS) + ss.section().heading().length() + 16;
+            if (cost <= budget || chosenIndices.isEmpty()) {
+                chosenIndices.add(ss.index());
+                budget -= cost;
+            }
+        }
+        for (int i = 0; i < sections.size() && budget > 160; i++) {
+            if (chosenIndices.contains(i)) continue;
+            MarkdownSection sec = sections.get(i);
+            int cost = Math.min(sec.body().length(), MAX_SECTION_CHARS) + sec.heading().length() + 16;
+            if (cost <= budget || chosenIndices.isEmpty()) {
+                chosenIndices.add(i);
+                budget -= cost;
+            }
+        }
+
+        List<Integer> ordered = chosenIndices.stream().sorted().toList();
+        StringBuilder sb = new StringBuilder();
+        for (int idx : ordered) {
+            MarkdownSection sec = sections.get(idx);
+            sb.append("  ### ").append(sec.heading()).append("\n");
+            sb.append("  ").append(clip(sec.body(), MAX_SECTION_CHARS)).append("\n");
+        }
+        return sb.toString().stripTrailing();
+    }
+
+    private void appendSections(StringBuilder ctx, List<MarkdownSection> sections) {
+        for (MarkdownSection sec : sections) {
+            ctx.append("  [").append(sec.heading()).append("] ")
+                    .append(clip(sec.body(), MAX_SECTION_CHARS))
+                    .append("\n");
+        }
     }
 
     private static final String ACCURACY_GUARDRAIL = """
@@ -342,7 +634,30 @@ public class HomelabRagContextBuilder {
         return singleLine.substring(0, maxLength) + "...";
     }
 
+    private String clipPreserveLines(String value, int maxLength) {
+        if (!StringUtils.hasText(value)) {
+            return "";
+        }
+        String normalized = value.replaceAll("\\r\\n?", "\n").replaceAll("\\n{3,}", "\n\n").trim();
+        if (normalized.length() <= maxLength) {
+            return normalized;
+        }
+        return normalized.substring(0, maxLength) + "...";
+    }
+
     private record RouteDecision(String buddyId, boolean autoRouteByLlm) {
+    }
+
+    record MarkdownSection(String heading, String body) {
+    }
+
+    private record ScoredSection(int index, MarkdownSection section, int score) {
+    }
+
+    private record ScoredPost(Post post, int score, List<MarkdownSection> sections) {
+    }
+
+    private record ScoredProject(Project project, int score, List<MarkdownSection> sections) {
     }
 
     public record RagPromptBundle(
@@ -350,7 +665,8 @@ public class HomelabRagContextBuilder {
             boolean autoRouteByLlm,
             String leadLine,
             String systemPrompt,
-            List<AiLinkSuggestion> links
+            List<AiLinkSuggestion> links,
+            List<String> referencedSlugs
     ) {
     }
 }

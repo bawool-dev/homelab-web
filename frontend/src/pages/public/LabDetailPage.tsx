@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import axios from 'axios';
-import { ArrowLeft, ArrowRight, List } from 'lucide-react';
+import { ArrowLeft, ArrowRight, List, MessageCircleQuestion, Sparkles } from 'lucide-react';
 import { publicApi } from '../../api/publicApi';
 import { extractApiError } from '../../api/client';
 import type { PostDetail } from '../../types/api';
+import { BUDDIES, openBuddyChat } from '../../content/buddies';
 import { PageMeta } from '../../components/common/PageMeta';
 import { ErrorView, LoadingView, NotFoundPage } from '../../components/common/StateViews';
 import { MarkdownViewer } from '../../components/markdown/MarkdownViewer';
@@ -58,6 +59,18 @@ export function LabDetailPage() {
 
   const pubDate = formatDate(post.publishedAt);
   const updDate = formatDate(post.updatedAt);
+  const askAboutPost = (initialPrompt?: string) =>
+    openBuddyChat({
+      buddyId: 'buggy',
+      initialPrompt,
+      context: { type: 'POST', slug: post.slug, title: post.title },
+    });
+
+  const postQuickPrompts = [
+    '이 글 핵심만 3줄로 요약해 줘',
+    '여기서 왜 이 해결 방식을 골랐나요?',
+    '재발을 막기 위해 어떤 안전장치를 뒀어?',
+  ];
 
   return (
     <article className="w-full bg-[#FAF7F2] text-[#2B2520]">
@@ -81,6 +94,14 @@ export function LabDetailPage() {
               <span>발행 {pubDate}</span>
               {updDate && updDate !== pubDate && <span>수정 {updDate}</span>}
             </div>
+            <button
+              type="button"
+              onClick={() => askAboutPost()}
+              className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-[#CEE0D0] bg-white px-3.5 py-1 text-xs font-semibold text-[#4F7253] shadow-2xs transition-colors hover:border-[#4F7253] hover:bg-[#4F7253] hover:text-white"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>이 글에 대해 AI에게 물어보기</span>
+            </button>
           </div>
 
           <h1 className="font-display text-2xl font-extrabold leading-snug tracking-tight text-[#2B2520] sm:text-4xl sm:leading-tight">
@@ -103,6 +124,52 @@ export function LabDetailPage() {
         <div className="rounded-2xl border border-[#E8DFD3] bg-white p-5 shadow-2xs sm:rounded-3xl sm:p-10">
           <MarkdownViewer content={post.content} className="prose-sm sm:prose-base" />
         </div>
+
+        {/* #6 이 글에 대해 AI에게 바로 물어보기 */}
+        <section
+          aria-label="이 글에 대해 AI에게 물어보기"
+          className="rounded-3xl border border-[#CEE0D0] bg-gradient-to-br from-[#EEF4EF]/85 to-white p-5 shadow-2xs sm:p-6"
+        >
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <img
+                src={BUDDIES.buggy.sprites.avatar}
+                alt="buggy"
+                className="h-11 w-11 shrink-0 rounded-full border border-[#CEE0D0] bg-white p-0.5"
+                draggable={false}
+              />
+              <div>
+                <p className="inline-flex items-center gap-1.5 font-display text-sm font-extrabold text-[#2B2520] sm:text-base">
+                  <MessageCircleQuestion className="h-4 w-4 text-[#4F7253]" />
+                  이 글의 내용에 대해 buggy에게 물어보세요
+                </p>
+                <p className="mt-0.5 text-xs text-[#62574D]">
+                  지금 읽으신 글의 소제목과 해결 과정을 근거로 바로 답변해 드려요.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => askAboutPost()}
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#4F7253] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#3E5D42]"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>직접 질문하기</span>
+            </button>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {postQuickPrompts.map((prompt) => (
+              <button
+                key={prompt}
+                type="button"
+                onClick={() => askAboutPost(prompt)}
+                className="rounded-full border border-[#CEE0D0] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#3A322C] transition-colors hover:border-[#4F7253] hover:bg-[#EEF4EF] hover:text-[#4F7253]"
+              >
+                “{prompt}”
+              </button>
+            ))}
+          </div>
+        </section>
 
         {/* 이전 / 다음 글 내비게이션 (FR-012) */}
         <nav className="grid grid-cols-1 gap-3.5 sm:grid-cols-2" aria-label="이전·다음 게시글">

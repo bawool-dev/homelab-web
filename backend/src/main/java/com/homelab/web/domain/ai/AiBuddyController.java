@@ -1,6 +1,8 @@
 package com.homelab.web.domain.ai;
 
 import com.homelab.web.domain.ai.dto.AiChatRequest;
+import com.homelab.web.domain.ai.dto.AiFeedbackRequest;
+import com.homelab.web.domain.ai.dto.AiFeedbackResponse;
 import com.homelab.web.domain.ai.dto.AiStatusResponse;
 import com.homelab.web.global.response.ApiResponse;
 import com.homelab.web.global.web.ClientIpResolver;
@@ -42,6 +44,11 @@ public class AiBuddyController {
                 ClientIpResolver.resolve(httpRequest),
                 isAdminAuthenticated(authentication)
         );
+    }
+
+    @PostMapping("/feedback")
+    public ApiResponse<AiFeedbackResponse> submitFeedback(@Valid @RequestBody AiFeedbackRequest request) {
+        return ApiResponse.of(aiBuddyService.submitFeedback(request));
     }
 
     private boolean isAdminAuthenticated(Authentication authentication) {

@@ -6,13 +6,18 @@ import {
   BookOpen,
   CalendarDays,
   CheckSquare,
+  ChevronDown,
+  ChevronUp,
   Cpu,
   Eye,
   FilePlus2,
+  FileText,
   FolderPlus,
   MessageSquareText,
   Pencil,
   ShieldCheck,
+  ThumbsDown,
+  ThumbsUp,
 } from 'lucide-react';
 import { adminApi } from '../../api/adminApi';
 import { extractApiError } from '../../api/client';
@@ -43,6 +48,9 @@ export function AdminDashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [feedbackFilter, setFeedbackFilter] = useState<'ALL' | 'DOWN' | 'UP'>('ALL');
+  const [modelFilter, setModelFilter] = useState<string>('ALL');
+  const [expandedQueryId, setExpandedQueryId] = useState<number | null>(null);
 
   const load = () => {
     setLoading(true);
@@ -367,6 +375,22 @@ export function AdminDashboardPage() {
                 <span>고유 IP: {ai.todayUniqueIps}</span>
                 <span>한도 차단: {ai.rateLimitedCount}건 · 오류: {ai.errorCount}건</span>
               </div>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#EFE7DA] pt-2 font-mono text-[11px]">
+                <span className="text-[#6E6257]">누적 답변 평가</span>
+                <span className="inline-flex items-center gap-2.5 font-semibold">
+                  <span className="inline-flex items-center gap-1 text-[#4F7253]">
+                    <ThumbsUp className="h-3 w-3" /> {ai.totalThumbsUp}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[#B84734]">
+                    <ThumbsDown className="h-3 w-3" /> {ai.totalThumbsDown}
+                  </span>
+                  {ai.totalThumbsUp + ai.totalThumbsDown > 0 && (
+                    <span className="rounded-full bg-[#EEF4EF] px-2 py-0.5 text-[10px] text-[#4F7253]">
+                      만족도 {Math.round((ai.totalThumbsUp / (ai.totalThumbsUp + ai.totalThumbsDown)) * 100)}%
+                    </span>
+                  )}
+                </span>
+              </div>
             </div>
 
             <div className="space-y-2.5">
@@ -425,30 +449,48 @@ export function AdminDashboardPage() {
                       <th className="px-3 py-2.5 text-right font-semibold">총 호출</th>
                       <th className="px-3 py-2.5 text-right font-semibold">성공</th>
                       <th className="px-3 py-2.5 text-right font-semibold">오류/차단</th>
+                      <th className="px-3 py-2.5 text-right font-semibold">만족도 (👍/👎)</th>
                       <th className="px-4 py-2.5 text-right font-semibold">평균 응답</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F1EAE0]">
-                    {ai.modelStats.map((m) => (
-                      <tr key={m.modelName} className="hover:bg-[#FAF8F3]/80">
-                        <td className="px-4 py-2.5 font-mono font-semibold text-[#2B2520]">
-                          {m.modelName}
-                          {m.modelName === ai.currentModel && (
-                            <span className="ml-2 rounded-full bg-[#EEF4EF] px-2 py-0.5 text-[10px] text-[#4F7253]">
-                              현재
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5 text-right font-mono text-[#2B2520]">{m.totalCalls}</td>
-                        <td className="px-3 py-2.5 text-right font-mono text-[#4F7253]">{m.successCalls}</td>
-                        <td className="px-3 py-2.5 text-right font-mono text-[#B84734]">{m.errorCalls}</td>
-                        <td className="px-4 py-2.5 text-right font-mono font-bold text-[#2B2520]">
-                          {m.avgLatencyMs >= 1000
-                            ? `${(m.avgLatencyMs / 1000).toFixed(2)}s`
-                            : `${m.avgLatencyMs}ms`}
-                        </td>
-                      </tr>
-                    ))}
+                    {ai.modelStats.map((m) => {
+                      const rated = m.thumbsUpCount + m.thumbsDownCount;
+                      const satPct = rated > 0 ? Math.round((m.thumbsUpCount / rated) * 100) : null;
+                      return (
+                        <tr key={m.modelName} className="hover:bg-[#FAF8F3]/80">
+                          <td className="px-4 py-2.5 font-mono font-semibold text-[#2B2520]">
+                            {m.modelName}
+                            {m.modelName === ai.currentModel && (
+                              <span className="ml-2 rounded-full bg-[#EEF4EF] px-2 py-0.5 text-[10px] text-[#4F7253]">
+                                현재
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono text-[#2B2520]">{m.totalCalls}</td>
+                          <td className="px-3 py-2.5 text-right font-mono text-[#4F7253]">{m.successCalls}</td>
+                          <td className="px-3 py-2.5 text-right font-mono text-[#B84734]">{m.errorCalls}</td>
+                          <td className="px-3 py-2.5 text-right font-mono">
+                            {rated === 0 ? (
+                              <span className="text-[#9B8E80]">-</span>
+                            ) : (
+                              <span className="inline-flex items-center justify-end gap-1.5">
+                                <span className="text-[#4F7253]">👍{m.thumbsUpCount}</span>
+                                <span className="text-[#B84734]">👎{m.thumbsDownCount}</span>
+                                <span className="rounded-full bg-[#F4EFE6] px-1.5 py-0.5 text-[10px] font-bold text-[#2B2520]">
+                                  {satPct}%
+                                </span>
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5 text-right font-mono font-bold text-[#2B2520]">
+                            {m.avgLatencyMs >= 1000
+                              ? `${(m.avgLatencyMs / 1000).toFixed(2)}s`
+                              : `${m.avgLatencyMs}ms`}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -544,66 +586,205 @@ export function AdminDashboardPage() {
         </section>
       </div>
 
-      {/* 4. 방문자가 AI에게 보낸 최근 질문 로그 (최대 15건 · IP 비저장) */}
+      {/* 4. 최근 AI 질문 · 답변 & 피드백 평가 (최대 30건 · 모델 비교 및 RAG 튜닝용) */}
       <section className="overflow-hidden rounded-3xl border border-[#E8DFD3] bg-white shadow-[0_10px_28px_-16px_rgba(64,48,34,0.12)]">
-        <div className="flex items-center justify-between border-b border-[#E8DFD3] bg-[#F4EFE6]/60 px-6 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E8DFD3] bg-[#F4EFE6]/60 px-6 py-4">
           <div className="flex items-center gap-2">
             <MessageSquareText className="h-4 w-4 text-[#B37B12]" />
-            <h2 className="text-sm font-bold text-[#2B2520]">최근 AI 질문 내역 (최대 15건 · IP 비저장)</h2>
+            <div>
+              <h2 className="text-sm font-bold text-[#2B2520]">
+                AI 질문 · 답변 & 피드백 평가 (최대 30건 · IP 비저장)
+              </h2>
+              <p className="text-[11px] text-[#8C7E71]">
+                행을 클릭하면 AI 답변 전문과 RAG 참고 문서를 바로 확인해 모델·RAG 품질을 비교할 수 있습니다.
+              </p>
+            </div>
           </div>
-          <span className="font-mono text-[11px] text-[#8C7E71]">Visitor Prompts</span>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-full border border-[#E2D6C5] bg-white p-0.5 text-[11px] font-semibold">
+              {(
+                [
+                  { key: 'ALL', label: `전체 ${ai.recentQueries.length}` },
+                  {
+                    key: 'DOWN',
+                    label: `👎 아쉬워요 ${ai.recentQueries.filter((q) => q.feedback === 'DOWN').length}`,
+                  },
+                  {
+                    key: 'UP',
+                    label: `👍 도움됨 ${ai.recentQueries.filter((q) => q.feedback === 'UP').length}`,
+                  },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setFeedbackFilter(tab.key)}
+                  className={`rounded-full px-2.5 py-1 transition-colors ${
+                    feedbackFilter === tab.key
+                      ? 'bg-[#2B2520] text-white'
+                      : 'text-[#6E6257] hover:text-[#2B2520]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {ai.modelStats.length > 1 && (
+              <select
+                value={modelFilter}
+                onChange={(e) => setModelFilter(e.target.value)}
+                aria-label="모델 필터"
+                className="rounded-full border border-[#E2D6C5] bg-white px-3 py-1 font-mono text-[11px] font-semibold text-[#4A4038] outline-none focus:border-[#4F7253]"
+              >
+                <option value="ALL">모든 모델</option>
+                {ai.modelStats.map((m) => (
+                  <option key={m.modelName} value={m.modelName}>
+                    {m.modelName}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
         </div>
 
-        {ai.recentQueries.length === 0 ? (
-          <p className="px-6 py-8 text-center text-xs text-[#8C7E71]">
-            아직 기록된 AI 질문이 없습니다.
-          </p>
-        ) : (
-          <div className="divide-y divide-[#F1EAE0]">
-            {ai.recentQueries.map((q) => {
-              const b = isBuddyId(q.buddyId) ? BUDDIES[q.buddyId] : BUDDIES.buggy;
-              return (
-                <div
-                  key={q.id}
-                  className="flex flex-col justify-between gap-2 px-6 py-3.5 text-xs hover:bg-[#FAF8F3]/80 sm:flex-row sm:items-center"
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span
-                      className="shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] font-bold text-white"
-                      style={{ backgroundColor: b.color }}
+        {(() => {
+          const filteredQueries = ai.recentQueries.filter((q) => {
+            if (feedbackFilter === 'UP' && q.feedback !== 'UP') return false;
+            if (feedbackFilter === 'DOWN' && q.feedback !== 'DOWN') return false;
+            if (modelFilter !== 'ALL' && q.modelName !== modelFilter) return false;
+            return true;
+          });
+
+          if (filteredQueries.length === 0) {
+            return (
+              <p className="px-6 py-8 text-center text-xs text-[#8C7E71]">
+                {ai.recentQueries.length === 0
+                  ? '아직 기록된 AI 질문이 없습니다.'
+                  : '선택한 필터 조건에 해당하는 질문 기록이 없습니다.'}
+              </p>
+            );
+          }
+
+          return (
+            <div className="divide-y divide-[#F1EAE0]">
+              {filteredQueries.map((q) => {
+                const b = isBuddyId(q.buddyId) ? BUDDIES[q.buddyId] : BUDDIES.buggy;
+                const isExpanded = expandedQueryId === q.id;
+                return (
+                  <div key={q.id} className="transition-colors hover:bg-[#FAF8F3]/60">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedQueryId(isExpanded ? null : q.id)}
+                      className="flex w-full flex-col justify-between gap-2 px-6 py-3.5 text-left text-xs sm:flex-row sm:items-center"
                     >
-                      {b.name}
-                    </span>
-                    <p className="truncate font-medium text-[#2B2520]" title={q.question}>
-                      {q.question}
-                    </p>
-                    {q.adminRequest && (
-                      <span className="shrink-0 rounded-full bg-[#FEF7E2] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#B37B12]">
-                        Admin
-                      </span>
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className="shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] font-bold text-white"
+                          style={{ backgroundColor: b.color }}
+                        >
+                          {b.name}
+                        </span>
+                        <p className="truncate font-medium text-[#2B2520]" title={q.question}>
+                          {q.question}
+                        </p>
+                        {q.adminRequest && (
+                          <span className="shrink-0 rounded-full bg-[#FEF7E2] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#B37B12]">
+                            Admin
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2 font-mono text-[11px] text-[#8C7E71]">
+                        {q.feedback === 'UP' && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-[#EEF4EF] px-2 py-0.5 text-[10px] font-bold text-[#4F7253]">
+                            <ThumbsUp className="h-2.5 w-2.5" /> UP
+                          </span>
+                        )}
+                        {q.feedback === 'DOWN' && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-[#FCEEE9] px-2 py-0.5 text-[10px] font-bold text-[#B84734]">
+                            <ThumbsDown className="h-2.5 w-2.5" /> DOWN
+                          </span>
+                        )}
+                        <span className="hidden sm:inline">{q.modelName}</span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            q.status === 'SUCCESS'
+                              ? 'bg-[#EEF4EF] text-[#4F7253]'
+                              : q.status === 'RATE_LIMITED'
+                                ? 'bg-[#FEF7E2] text-[#B37B12]'
+                                : 'bg-[#FCEEE9] text-[#B84734]'
+                          }`}
+                        >
+                          {q.status}
+                        </span>
+                        <span>{q.latencyMs > 0 ? `${q.latencyMs}ms` : '-'}</span>
+                        <span>{formatDateTimeShort(q.createdAt)}</span>
+                        {isExpanded ? (
+                          <ChevronUp className="h-3.5 w-3.5 text-[#6E6257]" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5 text-[#8C7E71]" />
+                        )}
+                      </div>
+                    </button>
+
+                    {isExpanded && (
+                      <div className="space-y-3 border-t border-[#F1EAE0] bg-[#FAF8F3]/90 px-6 py-4 text-xs">
+                        <div>
+                          <p className="font-mono text-[10px] font-semibold uppercase tracking-wide text-[#8C7E71]">
+                            질문 전문
+                          </p>
+                          <p className="mt-1 whitespace-pre-wrap font-medium text-[#2B2520]">
+                            {q.question}
+                          </p>
+                        </div>
+
+                        <div>
+                          <p className="font-mono text-[10px] font-semibold uppercase tracking-wide text-[#8C7E71]">
+                            AI 답변 ({q.modelName})
+                          </p>
+                          {q.answer ? (
+                            <p className="mt-1 whitespace-pre-wrap rounded-2xl border border-[#E8DFD3] bg-white p-3.5 leading-relaxed text-[#3A322C]">
+                              {q.answer}
+                            </p>
+                          ) : (
+                            <p className="mt-1 text-[#9B8E80]">
+                              기록된 답변이 없습니다. (오류·차단 또는 이전 버전 로그)
+                            </p>
+                          )}
+                        </div>
+
+                        <div>
+                          <p className="font-mono text-[10px] font-semibold uppercase tracking-wide text-[#8C7E71]">
+                            RAG 참고 문서
+                          </p>
+                          {q.referencedSlugs.length > 0 ? (
+                            <div className="mt-1.5 flex flex-wrap gap-1.5">
+                              {q.referencedSlugs.map((path) => (
+                                <Link
+                                  key={`${q.id}-${path}`}
+                                  to={path}
+                                  className="inline-flex items-center gap-1 rounded-full border border-[#CEE0D0] bg-white px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#4F7253] hover:bg-[#EEF4EF]"
+                                >
+                                  <FileText className="h-3 w-3" />
+                                  {path}
+                                </Link>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="mt-1 text-[#9B8E80]">
+                              매칭된 참고 문서 없음 (프로필·일반 컨텍스트 기반)
+                            </p>
+                          )}
+                        </div>
+                      </div>
                     )}
                   </div>
-                  <div className="flex shrink-0 items-center gap-2.5 font-mono text-[11px] text-[#8C7E71]">
-                    <span className="hidden sm:inline">{q.modelName}</span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                        q.status === 'SUCCESS'
-                          ? 'bg-[#EEF4EF] text-[#4F7253]'
-                          : q.status === 'RATE_LIMITED'
-                            ? 'bg-[#FEF7E2] text-[#B37B12]'
-                            : 'bg-[#FCEEE9] text-[#B84734]'
-                      }`}
-                    >
-                      {q.status}
-                    </span>
-                    <span>{q.latencyMs > 0 ? `${q.latencyMs}ms` : '-'}</span>
-                    <span>{formatDateTimeShort(q.createdAt)}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+                );
+              })}
+            </div>
+          );
+        })()}
       </section>
 
       {/* 5. 최근 수정 콘텐츠 5건 */}

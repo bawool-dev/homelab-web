@@ -21,6 +21,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -156,19 +157,24 @@ public class AdminDashboardEndpoint {
                         ((Number) row[1]).longValue(),
                         row[2] != null ? ((Number) row[2]).longValue() : 0L,
                         row[3] != null ? ((Number) row[3]).longValue() : 0L,
-                        row[4] != null ? Math.round(((Number) row[4]).doubleValue()) : 0L
+                        row[4] != null ? Math.round(((Number) row[4]).doubleValue()) : 0L,
+                        row[5] != null ? ((Number) row[5]).longValue() : 0L,
+                        row[6] != null ? ((Number) row[6]).longValue() : 0L
                 ))
                 .toList();
 
         List<DashboardResponse.RecentAiQueryItem> recentQueries = aiQueryLogRepository
-                .findTop15ByOrderByIdDesc()
+                .findTop30ByOrderByIdDesc()
                 .stream()
                 .map(log -> new DashboardResponse.RecentAiQueryItem(
                         log.getId(),
                         log.getBuddyId(),
                         log.getModelName(),
                         log.getQuestion(),
+                        log.getAnswer(),
+                        parseReferencedSlugs(log.getReferencedSlugs()),
                         log.getStatus(),
+                        log.getFeedback(),
                         log.getLatencyMs(),
                         log.isAdminRequest(),
                         log.getCreatedAt()
@@ -186,6 +192,8 @@ public class AdminDashboardEndpoint {
                 aiQueryLogRepository.countByCreatedAtGreaterThanEqual(startOfToday),
                 aiQueryLogRepository.countByStatus("RATE_LIMITED"),
                 aiQueryLogRepository.countByStatus("ERROR"),
+                aiQueryLogRepository.countByFeedback("UP"),
+                aiQueryLogRepository.countByFeedback("DOWN"),
                 buddyStats,
                 modelStats,
                 recentQueries
@@ -240,5 +248,15 @@ public class AdminDashboardEndpoint {
         );
 
         return ApiResponse.of(new DashboardResponse(counts, mergedTop5, visitorStats, aiAnalytics, personalToday));
+    }
+
+    private List<String> parseReferencedSlugs(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        return Arrays.stream(raw.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
     }
 }

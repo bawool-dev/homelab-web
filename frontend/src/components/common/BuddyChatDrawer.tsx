@@ -1,16 +1,18 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, Send, Sparkles, X } from 'lucide-react';
+import { ArrowRight, FileText, Send, Sparkles, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import {
   BUDDIES,
   BUDDY_LIST,
   OPEN_BUDDY_CHAT_EVENT,
+  type BuddyChatContext,
   type BuddyId,
   type OpenBuddyChatDetail,
 } from '../../content/buddies';
 import {
   streamBuddyAgent,
+  submitBuddyFeedback,
   type BuddyHistoryTurn,
   type BuddyLinkSuggestion,
 } from '../../services/buddyRouter';
@@ -25,12 +27,30 @@ interface ChatMessage {
   links?: BuddyLinkSuggestion[];
   model?: string;
   source?: 'mock-router' | 'rag-api';
+  queryLogId?: number;
+  feedbackToken?: string;
+  feedback?: 'UP' | 'DOWN';
+  feedbackPending?: boolean;
   pending?: boolean;
 }
+
+const CONTEXT_QUICK_PROMPTS: Record<'POST' | 'PROJECT', string[]> = {
+  POST: [
+    '핵심만 3줄로 요약해 줘',
+    '여기서 왜 이 해결 방식을 골랐나요?',
+    '재발 방지 안전장치가 뭐야?',
+  ],
+  PROJECT: [
+    '핵심 아키텍처를 3줄로 요약해 줘',
+    '왜 이 기술 스택을 선택했나요?',
+    '가장 까다로웠던 과제는 뭐야?',
+  ],
+};
 
 export function BuddyChatDrawer() {
   const [open, setOpen] = useState(false);
   const [activeBuddy, setActiveBuddy] = useState<BuddyId>('buggy');
+  const [docContext, setDocContext] = useState<BuddyChatContext | null>(null);
   const [input, setInput] = useState('');
   const [thinking, setThinking] = useState(false);
   const [thinkingStep, setThinkingStep] = useState(0);
@@ -44,7 +64,12 @@ export function BuddyChatDrawer() {
   ]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const docContextRef = useRef<BuddyChatContext | null>(null);
   const buddy = BUDDIES[activeBuddy];
+
+  useEffect(() => {
+    docContextRef.current = docContext;
+  }, [docContext]);
 
   useEffect(() => {
     if (!thinking) {
@@ -57,11 +82,17 @@ export function BuddyChatDrawer() {
     return () => window.clearInterval(timer);
   }, [thinking]);
 
-  const handleSend = async (rawText: string, overrideBuddy?: BuddyId) => {
+  const handleSend = async (
+    rawText: string,
+    overrideBuddy?: BuddyId,
+    overrideContext?: BuddyChatContext | null,
+  ) => {
     const text = rawText.trim();
     if (!text || thinking) return;
 
     const targetBuddy = overrideBuddy ?? activeBuddy;
+    const effectiveContext =
+      overrideContext !== undefined ? overrideContext : docContextRef.current;
     const recentHistory: BuddyHistoryTurn[] = messages
       .slice(-4)
       .filter((m) => m.text.trim().length > 0)
@@ -93,6 +124,7 @@ export function BuddyChatDrawer() {
     const reply = await streamBuddyAgent(text, {
       forcedBuddyId: overrideBuddy,
       history: recentHistory,
+      context: effectiveContext,
       callbacks: {
         onMeta: (meta) => {
           setActiveBuddy(meta.buddyId);
@@ -131,6 +163,8 @@ export function BuddyChatDrawer() {
               links: reply.links,
               model: reply.model,
               source: reply.source,
+              queryLogId: reply.queryLogId,
+              feedbackToken: reply.feedbackToken,
               pending: false,
             }
           : m,
@@ -139,15 +173,50 @@ export function BuddyChatDrawer() {
     setThinking(false);
   };
 
+  const handleFeedback = async (msgId: string, feedback: 'UP' | 'DOWN') => {
+    const target = messages.find((m) => m.id === msgId);
+    if (!target || !target.queryLogId || !target.feedbackToken || target.feedbackPending) {
+      return;
+    }
+    setMessages((prev) =>
+      prev.map((m) => (m.id === msgId ? { ...m, feedbackPending: true } : m)),
+    );
+    const ok = await submitBuddyFeedback(target.queryLogId, target.feedbackToken, feedback);
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === msgId
+          ? {
+              ...m,
+              feedbackPending: false,
+              feedback: ok ? feedback : m.feedback,
+            }
+          : m,
+      ),
+    );
+  };
+
   useEffect(() => {
     const onOpenEvent = (event: Event) => {
       const detail = (event as CustomEvent<OpenBuddyChatDetail>).detail ?? {};
       const nextBuddy = detail.buddyId ?? activeBuddy;
+      const nextContext = detail.context ?? null;
       setActiveBuddy(nextBuddy);
+      setDocContext(nextContext);
+      docContextRef.current = nextContext;
       setOpen(true);
 
       if (detail.initialPrompt) {
-        void handleSend(detail.initialPrompt, detail.buddyId);
+        void handleSend(detail.initialPrompt, detail.buddyId, nextContext);
+      } else if (nextContext) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `ctx-${nextContext.slug}-${Date.now()}`,
+            role: 'buddy',
+            buddyId: nextBuddy,
+            text: `「${nextContext.title}」 내용을 펼쳐 두고 기다리고 있어요! 궁금한 부분을 바로 물어보세요.`,
+          },
+        ]);
       } else {
         setMessages((prev) => {
           const last = prev[prev.length - 1];
@@ -291,6 +360,26 @@ export function BuddyChatDrawer() {
                   );
                 })}
               </div>
+
+              {/* Active Document Context Pill (#6) */}
+              {docContext && (
+                <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#CEE0D0] bg-[#EEF4EF]/85 px-2.5 py-1.5 text-[11px] text-[#3E5D42]">
+                  <span className="flex min-w-0 items-center gap-1.5 font-semibold">
+                    <FileText className="h-3.5 w-3.5 shrink-0 text-[#4F7253]" />
+                    <span className="truncate">
+                      참고 {docContext.type === 'POST' ? '글' : '프로젝트'}: {docContext.title}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setDocContext(null)}
+                    aria-label="참고 문서 해제"
+                    className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[#4F7253] transition-colors hover:bg-white"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Message Thread */}
@@ -345,10 +434,53 @@ export function BuddyChatDrawer() {
                               </p>
                             )}
                             <p className="whitespace-pre-line">{msg.text}</p>
-                            {msg.source === 'rag-api' && msg.model && (
-                              <p className="mt-2 font-mono text-[10px] text-[#8C7E71]">
-                                Home LLM · {msg.model}
-                              </p>
+                            {msg.source === 'rag-api' && (msg.model || (msg.queryLogId && msg.feedbackToken)) && (
+                              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#F1EAE0] pt-2">
+                                {msg.model ? (
+                                  <span className="font-mono text-[10px] text-[#8C7E71]">
+                                    Home LLM · {msg.model}
+                                  </span>
+                                ) : (
+                                  <span />
+                                )}
+                                {msg.queryLogId && msg.feedbackToken && (
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      disabled={msg.feedbackPending}
+                                      onClick={() => void handleFeedback(msg.id, 'UP')}
+                                      aria-label="도움이 되었어요"
+                                      title="도움이 되었어요"
+                                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors disabled:opacity-50 ${
+                                        msg.feedback === 'UP'
+                                          ? 'border-[#7A9E7E] bg-[#EEF4EF] text-[#4F7253]'
+                                          : 'border-[#E8DFD3] bg-[#FAF8F3] text-[#7A6E63] hover:border-[#7A9E7E] hover:text-[#4F7253]'
+                                      }`}
+                                    >
+                                      <ThumbsUp className="h-3 w-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={msg.feedbackPending}
+                                      onClick={() => void handleFeedback(msg.id, 'DOWN')}
+                                      aria-label="아쉬워요"
+                                      title="아쉬워요"
+                                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors disabled:opacity-50 ${
+                                        msg.feedback === 'DOWN'
+                                          ? 'border-[#E06D53] bg-[#FCEEE9] text-[#B84734]'
+                                          : 'border-[#E8DFD3] bg-[#FAF8F3] text-[#7A6E63] hover:border-[#E06D53] hover:text-[#B84734]'
+                                      }`}
+                                    >
+                                      <ThumbsDown className="h-3 w-3" />
+                                    </button>
+                                    {msg.feedback && (
+                                      <span className="ml-0.5 text-[10px] font-medium text-[#8C7E71]">
+                                        {msg.feedback === 'UP' ? '고마워요!' : '개선할게요!'}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
                             )}
                           </>
                         )}
@@ -382,7 +514,7 @@ export function BuddyChatDrawer() {
             {/* Quick Prompt Chips (clean scrollbar-free horizontal row) */}
             <div className="border-t border-[#ECE4D8] bg-[#F4EFE6]/70 px-3 py-2">
               <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                {buddy.quickQuestions.map((q) => (
+                {(docContext ? CONTEXT_QUICK_PROMPTS[docContext.type] : buddy.quickQuestions).map((q) => (
                   <button
                     key={q}
                     type="button"

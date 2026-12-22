@@ -185,9 +185,16 @@ export const BUDDY_LIST: BuddyProfile[] = [BUDDIES.buggy, BUDDIES.lumo, BUDDIES.
 /** Custom browser event name to open the AI RAG Buddy drawer from anywhere */
 export const OPEN_BUDDY_CHAT_EVENT = 'bwlab:open-buddy-chat';
 
+export interface BuddyChatContext {
+  type: 'POST' | 'PROJECT';
+  slug: string;
+  title: string;
+}
+
 export interface OpenBuddyChatDetail {
   buddyId?: BuddyId;
   initialPrompt?: string;
+  context?: BuddyChatContext;
 }
 
 export function openBuddyChat(detail: OpenBuddyChatDetail = {}) {

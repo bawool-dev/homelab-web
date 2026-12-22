@@ -26,8 +26,20 @@ public class AiQueryLog {
     @Column(name = "question", nullable = false, length = 500)
     private String question;
 
+    @Column(name = "answer", columnDefinition = "TEXT")
+    private String answer;
+
+    @Column(name = "referenced_slugs", length = 300)
+    private String referencedSlugs;
+
     @Column(name = "status", nullable = false, length = 30)
     private String status;
+
+    @Column(name = "feedback", length = 10)
+    private String feedback;
+
+    @Column(name = "feedback_token", length = 36)
+    private String feedbackToken;
 
     @Column(name = "latency_ms", nullable = false)
     private int latencyMs;
@@ -50,13 +62,35 @@ public class AiQueryLog {
             boolean adminRequest,
             LocalDateTime createdAt
     ) {
+        this(buddyId, modelName, question, null, null, status, null, latencyMs, adminRequest, createdAt);
+    }
+
+    public AiQueryLog(
+            String buddyId,
+            String modelName,
+            String question,
+            String answer,
+            String referencedSlugs,
+            String status,
+            String feedbackToken,
+            int latencyMs,
+            boolean adminRequest,
+            LocalDateTime createdAt
+    ) {
         this.buddyId = buddyId;
         this.modelName = modelName;
         this.question = question;
+        this.answer = answer;
+        this.referencedSlugs = referencedSlugs;
         this.status = status;
+        this.feedbackToken = feedbackToken;
         this.latencyMs = Math.max(0, latencyMs);
         this.adminRequest = adminRequest;
         this.createdAt = createdAt;
+    }
+
+    public void applyFeedback(String feedback) {
+        this.feedback = feedback;
     }
 
     public Long getId() {
@@ -75,8 +109,24 @@ public class AiQueryLog {
         return question;
     }
 
+    public String getAnswer() {
+        return answer;
+    }
+
+    public String getReferencedSlugs() {
+        return referencedSlugs;
+    }
+
     public String getStatus() {
         return status;
+    }
+
+    public String getFeedback() {
+        return feedback;
+    }
+
+    public String getFeedbackToken() {
+        return feedbackToken;
     }
 
     public int getLatencyMs() {

@@ -57,6 +57,8 @@ public record DashboardResponse(
             long todayTotalQueries,
             long rateLimitedCount,
             long errorCount,
+            long totalThumbsUp,
+            long totalThumbsDown,
             List<BuddyStatItem> buddyStats,
             List<ModelStatItem> modelStats,
             List<RecentAiQueryItem> recentQueries
@@ -74,7 +76,9 @@ public record DashboardResponse(
             long totalCalls,
             long successCalls,
             long errorCalls,
-            long avgLatencyMs
+            long avgLatencyMs,
+            long thumbsUpCount,
+            long thumbsDownCount
     ) {
     }
 
@@ -83,7 +87,10 @@ public record DashboardResponse(
             String buddyId,
             String modelName,
             String question,
+            String answer,
+            List<String> referencedSlugs,
             String status,
+            String feedback,
             int latencyMs,
             boolean adminRequest,
             LocalDateTime createdAt

@@ -176,6 +176,8 @@ export interface ModelStatItem {
   successCalls: number;
   errorCalls: number;
   avgLatencyMs: number;
+  thumbsUpCount: number;
+  thumbsDownCount: number;
 }
 
 export interface RecentAiQueryItem {
@@ -183,7 +185,10 @@ export interface RecentAiQueryItem {
   buddyId: string;
   modelName: string;
   question: string;
+  answer: string | null;
+  referencedSlugs: string[];
   status: string;
+  feedback: 'UP' | 'DOWN' | null;
   latencyMs: number;
   adminRequest: boolean;
   createdAt: string;
@@ -220,6 +225,8 @@ export interface DashboardData {
     todayTotalQueries: number;
     rateLimitedCount: number;
     errorCount: number;
+    totalThumbsUp: number;
+    totalThumbsDown: number;
     buddyStats: BuddyStatItem[];
     modelStats: ModelStatItem[];
     recentQueries: RecentAiQueryItem[];

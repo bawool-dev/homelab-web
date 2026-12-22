@@ -2,6 +2,11 @@ package com.homelab.web.domain.ai;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.homelab.web.domain.category.Category;
+import com.homelab.web.domain.category.CategoryRepository;
+import com.homelab.web.domain.post.Post;
+import com.homelab.web.domain.post.PostRepository;
+import com.homelab.web.domain.post.PostStatus;
 import com.homelab.web.support.TestAuthHelper;
 import com.sun.net.httpserver.HttpServer;
 import jakarta.servlet.AsyncEvent;
@@ -75,6 +80,12 @@ class AiBuddyIntegrationTest {
 
     @Autowired
     private AiQueryLogRepository queryLogRepository;
+
+    @Autowired
+    private PostRepository postRepository;
+
+    @Autowired
+    private CategoryRepository categoryRepository;
 
     @Autowired
     private Clock clock;
@@ -537,6 +548,190 @@ class AiBuddyIntegrationTest {
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
     }
 
+    @Test
+    @DisplayName("소제목 단위 섹션 청킹으로 400자 이후 본문과 경력(career)을 주입하고 무관한 문서는 링크에서 제외한다 (#5)")
+    void sectionBasedRagInjectsDeepSectionAndCareerAndExcludesUnrelatedLinks() throws Exception {
+        aiProperties.setEnabled(true);
+        Category category = categoryRepository.findAllByOrderBySortOrderAscIdAsc().getFirst();
+        String longIntro = "초반 배경 설명 텍스트입니다. ".repeat(35);
+        String deepContent = "## 1. 배경\n" + longIntro
+                + "\n\n## 2. 원인 분석\n메모리 설정 기본값이 너무 커서 발생했습니다."
+                + "\n\n## 3. 해결 방법\nZFS_ARC_MAX_TUNING_KEY_991 값을 8GB로 제한해 OOM을 해결했습니다.";
+        Post deepPost = postRepository.save(new Post(
+                category,
+                null,
+                "홈서버 메모리 튜닝 가이드",
+                "rag-deep-section-test",
+                "메모리 최적화 기록",
+                deepContent,
+                PostStatus.PUBLISHED,
+                LocalDateTime.now(clock)
+        ));
+        Post unrelatedPost = postRepository.save(new Post(
+                category,
+                null,
+                "주말 핸드드립 커피 레시피",
+                "rag-unrelated-coffee-test",
+                "에티오피아 원두 추출 노트",
+                "## 추출 비율\n원두 18g에 물 270ml를 부어 추출합니다.",
+                PostStatus.PUBLISHED,
+                LocalDateTime.now(clock)
+        ));
+
+        try {
+            // 1) 400자 이후 섹션에만 있는 키워드로 질문 -> 깊은 섹션과 프로필 경력이 모두 프롬프트에 포함되고 무관 글은 링크에서 제외
+            String body = performCompletedStream(
+                    """
+                            {"message":"ZFS_ARC_MAX_TUNING_KEY_991 해결 방법 알려줘","buddyId":"buggy"}
+                            """,
+                    "203.0.113.51",
+                    null
+            );
+
+            JsonNode sent = objectMapper.readTree(lastCapturedRequestBody.get());
+            String systemPrompt = sent.path("messages").get(0).path("content").asText();
+            assertThat(systemPrompt).contains("ZFS_ARC_MAX_TUNING_KEY_991");
+            assertThat(systemPrompt).contains("경력 및 이력:");
+
+            JsonNode meta = extractEventJson(body, "meta");
+            assertThat(meta.path("links").toString()).contains("/lab/rag-deep-section-test");
+            assertThat(meta.path("links").toString()).doesNotContain("/lab/rag-unrelated-coffee-test");
+
+            // 2) 어떤 문서와도 무관한 질문 -> 관련 없는 링크를 억지로 붙이지 않음
+            String unrelatedBody = performCompletedStream(
+                    """
+                            {"message":"화성 탐사선 궤도 계산 공식 알려줘","buddyId":"buggy"}
+                            """,
+                    "203.0.113.52",
+                    null
+            );
+            JsonNode unrelatedMeta = extractEventJson(unrelatedBody, "meta");
+            assertThat(unrelatedMeta.path("links")).isEmpty();
+        } finally {
+            postRepository.deleteById(deepPost.getId());
+            postRepository.deleteById(unrelatedPost.getId());
+        }
+    }
+
+    @Test
+    @DisplayName("현재 보고 있는 공개 글 컨텍스트를 최우선 근거로 주입하되 DRAFT 글은 절대 노출하지 않는다 (#6)")
+    void documentContextPrioritizesPublishedPostAndBlocksDraftLeak() throws Exception {
+        aiProperties.setEnabled(true);
+        Category category = categoryRepository.findAllByOrderBySortOrderAscIdAsc().getFirst();
+        Post published = postRepository.save(new Post(
+                category,
+                null,
+                "Nginx Keepalive 설정 회고",
+                "rag-context-published-test",
+                "리버스 프록시 커넥션 유지 전략",
+                "## 왜 이 방식을 골랐는가\nCONTEXT_UNIQUE_DECISION_MARKER_404 방식으로 레이턴시를 40% 줄였습니다.",
+                PostStatus.PUBLISHED,
+                LocalDateTime.now(clock)
+        ));
+        Post draft = postRepository.save(new Post(
+                category,
+                null,
+                "비공개 초안 메모",
+                "rag-context-draft-test",
+                "아직 공개 전 초안",
+                "## 비밀 내용\nSECRET_DRAFT_ONLY_TOKEN_777 절대 노출 금지",
+                PostStatus.DRAFT,
+                LocalDateTime.now(clock)
+        ));
+
+        try {
+            // 1) 공개 글 컨텍스트 전달 -> 일반적인 "3줄 요약" 질문에도 해당 글이 최우선 주입됨
+            String pubBody = performCompletedStream(
+                    """
+                            {"message":"핵심만 3줄로 요약해 줘","buddyId":"buggy","contextType":"POST","contextSlug":"rag-context-published-test"}
+                            """,
+                    "203.0.113.61",
+                    null
+            );
+            assertThat(pubBody).contains("event:done");
+            JsonNode pubSent = objectMapper.readTree(lastCapturedRequestBody.get());
+            String pubPrompt = pubSent.path("messages").get(0).path("content").asText();
+            assertThat(pubPrompt).contains("현재 방문자가 보고 있는 IT Lab 글 — 최우선 근거");
+            assertThat(pubPrompt).contains("CONTEXT_UNIQUE_DECISION_MARKER_404");
+
+            // 2) DRAFT 글 슬러그를 컨텍스트로 전달해도 초안 내용은 절대 프롬프트에 들어가지 않음
+            performCompletedStream(
+                    """
+                            {"message":"이 글 요약해 줘","buddyId":"buggy","contextType":"POST","contextSlug":"rag-context-draft-test"}
+                            """,
+                    "203.0.113.62",
+                    null
+            );
+            JsonNode draftSent = objectMapper.readTree(lastCapturedRequestBody.get());
+            String draftPrompt = draftSent.path("messages").get(0).path("content").asText();
+            assertThat(draftPrompt).doesNotContain("SECRET_DRAFT_ONLY_TOKEN_777");
+        } finally {
+            postRepository.deleteById(published.getId());
+            postRepository.deleteById(draft.getId());
+        }
+    }
+
+    @Test
+    @DisplayName("답변·참고문서 기록 및 토큰 검증 기반 👍/👎 피드백이 관리자 대시보드 모델 비교에 집계된다 (#7)")
+    void answerLoggingAndTokenVerifiedFeedbackReflectedInAdminDashboard() throws Exception {
+        aiProperties.setEnabled(true);
+        aiProperties.setModel("qwen3-30b-a3b");
+
+        String body = performCompletedStream(
+                """
+                        {"message":"Proxmox 홈랩 구조 알려줘","buddyId":"buggy"}
+                        """,
+                "203.0.113.71",
+                null
+        );
+
+        JsonNode done = extractEventJson(body, "done");
+        long queryLogId = done.path("queryLogId").asLong();
+        String feedbackToken = done.path("feedbackToken").asText();
+        assertThat(queryLogId).isPositive();
+        assertThat(feedbackToken).isNotBlank();
+
+        // 1) 위조된 토큰으로 피드백 전송 시 403 FORBIDDEN 차단
+        mockMvc.perform(post("/api/v1/ai/feedback")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"queryLogId":%d,"feedbackToken":"forged-token-0000","feedback":"DOWN"}
+                                """.formatted(queryLogId)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        // 2) 정상 토큰으로 DOWN -> UP 변경 가능
+        mockMvc.perform(post("/api/v1/ai/feedback")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"queryLogId":%d,"feedbackToken":"%s","feedback":"DOWN"}
+                                """.formatted(queryLogId, feedbackToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.feedback").value("DOWN"));
+
+        mockMvc.perform(post("/api/v1/ai/feedback")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"queryLogId":%d,"feedbackToken":"%s","feedback":"UP"}
+                                """.formatted(queryLogId, feedbackToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.feedback").value("UP"));
+
+        // 3) 관리자 대시보드에 답변 전문·피드백·모델별 👍 집계가 반환됨
+        MockHttpSession adminSession = TestAuthHelper.loginAsAdmin(mockMvc).session();
+        mockMvc.perform(get("/api/v1/admin/dashboard").session(adminSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.aiAnalytics.totalThumbsUp").value(1))
+                .andExpect(jsonPath("$.data.aiAnalytics.totalThumbsDown").value(0))
+                .andExpect(jsonPath("$.data.aiAnalytics.modelStats[0].thumbsUpCount").value(1))
+                .andExpect(jsonPath("$.data.aiAnalytics.modelStats[0].thumbsDownCount").value(0))
+                .andExpect(jsonPath("$.data.aiAnalytics.recentQueries[0].id").value(queryLogId))
+                .andExpect(jsonPath("$.data.aiAnalytics.recentQueries[0].answer")
+                        .value("Proxmox와 Docker로 안전하게 격리 운영 중이에요!"))
+                .andExpect(jsonPath("$.data.aiAnalytics.recentQueries[0].feedback").value("UP"))
+                .andExpect(jsonPath("$.data.aiAnalytics.recentQueries[0].referencedSlugs").isArray());
+    }
+
     private String performCompletedStream(String jsonBody, String clientIp, MockHttpSession session) throws Exception {
         var req = post("/api/v1/ai/chat/stream")
                 .header("X-Real-IP", clientIp)
@@ -568,5 +763,18 @@ class AiBuddyIntegrationTest {
             }
         }
         return streamedText.toString();
+    }
+
+    private JsonNode extractEventJson(String sseBody, String targetEvent) throws Exception {
+        String[] lines = sseBody.split("\\r?\\n");
+        String currentEvent = "";
+        for (String line : lines) {
+            if (line.startsWith("event:")) {
+                currentEvent = line.substring(6).trim();
+            } else if (line.startsWith("data:") && targetEvent.equals(currentEvent)) {
+                return objectMapper.readTree(line.substring(5).trim());
+            }
+        }
+        return objectMapper.createObjectNode();
     }
 }

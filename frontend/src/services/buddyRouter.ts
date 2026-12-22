@@ -1,5 +1,5 @@
 import { publicApi } from '../api/publicApi';
-import type { BuddyId } from '../content/buddies';
+import type { BuddyChatContext, BuddyId } from '../content/buddies';
 
 export interface BuddyRouteResult {
   buddyId: BuddyId;
@@ -22,6 +22,8 @@ export interface BuddyAgentResponse {
   links?: BuddyLinkSuggestion[];
   model?: string;
   source: 'mock-router' | 'rag-api';
+  queryLogId?: number;
+  feedbackToken?: string;
 }
 
 export interface BuddyHistoryTurn {
@@ -184,12 +186,14 @@ export async function streamBuddyAgent(
   options?: {
     forcedBuddyId?: BuddyId;
     history?: BuddyHistoryTurn[];
+    context?: BuddyChatContext | null;
     callbacks?: BuddyStreamCallbacks;
     signal?: AbortSignal;
   },
 ): Promise<BuddyAgentResponse> {
   const query = rawQuery.trim();
   const forcedBuddyId = options?.forcedBuddyId;
+  const context = options?.context ?? null;
   const callbacks = options?.callbacks;
   const baseRoute = forcedBuddyId
     ? {
@@ -219,6 +223,8 @@ export async function streamBuddyAgent(
         message: query,
         buddyId: forcedBuddyId ?? null,
         history: options?.history?.slice(-4) ?? [],
+        contextType: context?.type ?? null,
+        contextSlug: context?.slug ?? null,
       }),
       signal: options?.signal,
     });
@@ -296,6 +302,8 @@ export async function streamBuddyAgent(
       let model: string | undefined;
       let answer = '';
       let streamError = false;
+      let queryLogId: number | undefined;
+      let feedbackToken: string | undefined;
 
       const handleEvent = (eventName: string, dataLine: string) => {
         if (!dataLine) return;
@@ -321,6 +329,13 @@ export async function streamBuddyAgent(
             if (chunk) {
               answer += chunk;
               callbacks?.onDelta?.(chunk, answer);
+            }
+          } else if (eventName === 'done') {
+            if (typeof parsed.queryLogId === 'number') {
+              queryLogId = parsed.queryLogId;
+            }
+            if (typeof parsed.feedbackToken === 'string' && parsed.feedbackToken) {
+              feedbackToken = parsed.feedbackToken;
             }
           } else if (eventName === 'error') {
             streamError = true;
@@ -361,6 +376,8 @@ export async function streamBuddyAgent(
           links,
           model,
           source: 'rag-api',
+          queryLogId,
+          feedbackToken,
         };
       }
 
@@ -395,7 +412,7 @@ export async function streamBuddyAgent(
     // AI_DISABLED(503) or local LLM offline before any tokens -> gracefully fall back to mock-router below
   }
 
-  const fallback = await askBuddyAgentMock(query, forcedBuddyId);
+  const fallback = await askBuddyAgentMock(query, forcedBuddyId, context);
   callbacks?.onMeta?.({
     buddyId: fallback.buddyId,
     leadLine: fallback.leadLine,
@@ -404,6 +421,23 @@ export async function streamBuddyAgent(
   });
   callbacks?.onDelta?.(fallback.answer, fallback.answer);
   return fallback;
+}
+
+export async function submitBuddyFeedback(
+  queryLogId: number,
+  feedbackToken: string,
+  feedback: 'UP' | 'DOWN',
+): Promise<boolean> {
+  try {
+    const res = await fetch('/api/v1/ai/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ queryLogId, feedbackToken, feedback }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 interface CuratedFaqEntry {
@@ -489,6 +523,7 @@ const CURATED_FAQ: CuratedFaqEntry[] = [
 async function askBuddyAgentMock(
   rawQuery: string,
   forcedBuddyId?: BuddyId,
+  context?: BuddyChatContext | null,
 ): Promise<BuddyAgentResponse> {
   const query = rawQuery.trim();
   const route = forcedBuddyId
@@ -504,6 +539,39 @@ async function askBuddyAgentMock(
   const q = query.toLowerCase();
   const seed = query.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
   const leadLine = pickOne(ROUTE_RULES[buddyId].leadLines, seed);
+
+  // 0) 현재 보고 있는 글/프로젝트 컨텍스트 질문 (로컬 AI 대기 상태에서도 실제 문서 요약 제공)
+  if (context) {
+    try {
+      if (context.type === 'POST') {
+        const post = await publicApi.getPostBySlug(context.slug);
+        const excerpt = post.summary || post.content.replace(/[#*`>\-\n]+/g, ' ').trim().slice(0, 220);
+        return {
+          buddyId: forcedBuddyId ?? 'buggy',
+          route: { ...route, buddyId: forcedBuddyId ?? 'buggy' },
+          leadLine: pickOne(ROUTE_RULES[forcedBuddyId ?? 'buggy'].leadLines, seed),
+          answer: `현재 보고 계신 「${post.title}」 글 기준 핵심 요약이에요.\n${excerpt}\n\n로컬 AI 엔진이 활성화되면 이 글의 소제목·원인·해결 섹션을 직접 읽고 질문하신 "${query}"에 맞춰 상세히 답해 드려요.`,
+          links: [{ label: post.title, to: `/lab/${post.slug}`, meta: `현재 글 · ${post.category.name}` }],
+          source: 'mock-router',
+        };
+      }
+      if (context.type === 'PROJECT') {
+        const proj = await publicApi.getProjectBySlug(context.slug);
+        const stackLine = proj.techStack.length > 0 ? `\n주요 스택: ${proj.techStack.slice(0, 6).join(', ')}` : '';
+        const roleLine = proj.role ? `\n담당 역할: ${proj.role}` : '';
+        return {
+          buddyId: forcedBuddyId ?? 'pip',
+          route: { ...route, buddyId: forcedBuddyId ?? 'pip' },
+          leadLine: pickOne(ROUTE_RULES[forcedBuddyId ?? 'pip'].leadLines, seed),
+          answer: `현재 보고 계신 「${proj.title}」 프로젝트 요약이에요.\n${proj.summary}${roleLine}${stackLine}\n\n로컬 AI 엔진이 활성화되면 이 프로젝트 본문 섹션을 근거로 질문하신 "${query}"에 맞춰 자세히 답해 드려요.`,
+          links: [{ label: proj.title, to: `/projects/${proj.slug}`, meta: `현재 프로젝트 · ${proj.type}` }],
+          source: 'mock-router',
+        };
+      }
+    } catch {
+      // fall through to standard mock router
+    }
+  }
 
   // 1) 대표 프로젝트 질문 -> 실제 DB featuredProjects 기반 응답
   if (q.includes('프로젝트') || q.includes('포트폴리오') || q.includes('대표작') || q.includes('만든')) {

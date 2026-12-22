@@ -8,6 +8,8 @@ import {
   RotateCcw,
   Send,
   Sparkles,
+  ThumbsDown,
+  ThumbsUp,
   Users,
   X,
 } from 'lucide-react';
@@ -23,6 +25,7 @@ import heroDeskBg from '../../assets/buddies/hero_cozy_desk_bg.jpg';
 import {
   routeBuddy,
   streamBuddyAgent,
+  submitBuddyFeedback,
   type BuddyAgentResponse,
 } from '../../services/buddyRouter';
 
@@ -145,6 +148,8 @@ export function Hero({ headline }: HeroProps) {
   const [thinking, setThinking] = useState(false);
   const [thinkingStep, setThinkingStep] = useState(0);
   const [agentReply, setAgentReply] = useState<BuddyAgentResponse | null>(null);
+  const [replyFeedback, setReplyFeedback] = useState<'UP' | 'DOWN' | null>(null);
+  const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 640 : false,
   );
@@ -419,6 +424,7 @@ export function Hero({ headline }: HeroProps) {
     setThinking(true);
     setStageMode('responding');
     setAgentReply(null);
+    setReplyFeedback(null);
 
     const reply = await streamBuddyAgent(text, {
       callbacks: {
@@ -461,9 +467,20 @@ export function Hero({ headline }: HeroProps) {
 
   const resetToIdle = () => {
     setAgentReply(null);
+    setReplyFeedback(null);
     setQuestion('');
     setThinking(false);
     setStageMode('idle');
+  };
+
+  const handleHeroFeedback = async (feedback: 'UP' | 'DOWN') => {
+    if (!agentReply?.queryLogId || !agentReply.feedbackToken || feedbackSubmitting) return;
+    setFeedbackSubmitting(true);
+    const ok = await submitBuddyFeedback(agentReply.queryLogId, agentReply.feedbackToken, feedback);
+    if (ok) {
+      setReplyFeedback(feedback);
+    }
+    setFeedbackSubmitting(false);
   };
 
   // Compute exact display coordinates & scale for each buddy across the 3 states!
@@ -1005,6 +1022,46 @@ export function Hero({ headline }: HeroProps) {
                     <MessageCircle className="h-3 w-3" />
                     <span>채팅으로 이어가기</span>
                   </button>
+
+                  {agentReply.source === 'rag-api' &&
+                    agentReply.queryLogId &&
+                    agentReply.feedbackToken && (
+                      <div className="ml-auto flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={feedbackSubmitting}
+                          onClick={() => void handleHeroFeedback('UP')}
+                          aria-label="도움이 되었어요"
+                          title="도움이 되었어요"
+                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                            replyFeedback === 'UP'
+                              ? 'border-[#7A9E7E] bg-[#EEF4EF] text-[#4F7253]'
+                              : 'border-[#E5DACB] bg-[#FAF8F3] text-[#6E6257] hover:border-[#7A9E7E] hover:text-[#4F7253]'
+                          }`}
+                        >
+                          <ThumbsUp className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={feedbackSubmitting}
+                          onClick={() => void handleHeroFeedback('DOWN')}
+                          aria-label="아쉬워요"
+                          title="아쉬워요"
+                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                            replyFeedback === 'DOWN'
+                              ? 'border-[#E06D53] bg-[#FCEEE9] text-[#B84734]'
+                              : 'border-[#E5DACB] bg-[#FAF8F3] text-[#6E6257] hover:border-[#E06D53] hover:text-[#B84734]'
+                          }`}
+                        >
+                          <ThumbsDown className="h-3 w-3" />
+                        </button>
+                        {replyFeedback && (
+                          <span className="text-[11px] font-medium text-[#8C7E71]">
+                            {replyFeedback === 'UP' ? '피드백 감사해요!' : '기록해 둘게요!'}
+                          </span>
+                        )}
+                      </div>
+                    )}
                 </div>
               </motion.div>
             )}

@@ -11,11 +11,13 @@ import java.util.List;
 
 public interface AiQueryLogRepository extends JpaRepository<AiQueryLog, Long> {
 
-    List<AiQueryLog> findTop15ByOrderByIdDesc();
+    List<AiQueryLog> findTop30ByOrderByIdDesc();
 
     long countByCreatedAtGreaterThanEqual(LocalDateTime startOfDay);
 
     long countByStatus(String status);
+
+    long countByFeedback(String feedback);
 
     @Query("SELECT l.buddyId, COUNT(l) FROM AiQueryLog l GROUP BY l.buddyId")
     List<Object[]> countGroupedByBuddy();
@@ -25,7 +27,9 @@ public interface AiQueryLogRepository extends JpaRepository<AiQueryLog, Long> {
                    COUNT(l),
                    SUM(CASE WHEN l.status = 'SUCCESS' THEN 1 ELSE 0 END),
                    SUM(CASE WHEN l.status <> 'SUCCESS' THEN 1 ELSE 0 END),
-                   COALESCE(AVG(CASE WHEN l.status = 'SUCCESS' THEN l.latencyMs ELSE NULL END), 0)
+                   COALESCE(AVG(CASE WHEN l.status = 'SUCCESS' THEN l.latencyMs ELSE NULL END), 0),
+                   SUM(CASE WHEN l.feedback = 'UP' THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN l.feedback = 'DOWN' THEN 1 ELSE 0 END)
             FROM AiQueryLog l
             GROUP BY l.modelName
             ORDER BY COUNT(l) DESC
