@@ -16,6 +16,9 @@ import { AdminProjectListPage } from './pages/admin/AdminProjectListPage';
 import { AdminProjectFormPage } from './pages/admin/AdminProjectFormPage';
 import { AdminProfilePage } from './pages/admin/AdminProfilePage';
 import { AdminMediaPage } from './pages/admin/AdminMediaPage';
+import { AdminDiaryPage } from './pages/admin/AdminDiaryPage';
+import { AdminSchedulePage } from './pages/admin/AdminSchedulePage';
+import { AdminTodoPage } from './pages/admin/AdminTodoPage';
 
 export function App() {
   return (
@@ -45,6 +48,9 @@ export function App() {
         <Route path="projects/:id/edit" element={<AdminProjectFormPage />} />
         <Route path="profile" element={<AdminProfilePage />} />
         <Route path="media" element={<AdminMediaPage />} />
+        <Route path="diary" element={<AdminDiaryPage />} />
+        <Route path="schedule" element={<AdminSchedulePage />} />
+        <Route path="todos" element={<AdminTodoPage />} />
       </Route>
     </Routes>
   );

@@ -4,6 +4,8 @@ import type {
   CategoryData,
   CoreCompetency,
   DashboardData,
+  DiaryItem,
+  DiaryMood,
   MediaItem,
   PageResponse,
   PostDetail,
@@ -13,7 +15,10 @@ import type {
   ProjectDetail,
   ProjectSummary,
   ProjectType,
+  ScheduleItem,
   SkillGroup,
+  TodoItem,
+  TodoPriority,
 } from '../types/api';
 
 export interface PostSavePayload {
@@ -59,6 +64,28 @@ export interface CategoryPayload {
   name: string;
   slug: string;
   sortOrder: number;
+}
+
+export interface DiarySavePayload {
+  entryDate: string;
+  title: string;
+  content: string;
+  mood: DiaryMood | null;
+}
+
+export interface ScheduleSavePayload {
+  title: string;
+  startAt: string;
+  endAt: string;
+  allDay: boolean;
+  memo: string | null;
+}
+
+export interface TodoSavePayload {
+  title: string;
+  dueDate: string | null;
+  priority: TodoPriority;
+  done?: boolean;
 }
 
 export const adminApi = {
@@ -166,5 +193,68 @@ export const adminApi = {
 
   async deleteMedia(id: number, force = false): Promise<void> {
     await httpClient.delete(`/admin/media/${id}`, { params: { force } });
+  },
+
+  // M6: 관리자 전용 개인 관리 (Diary · Schedule · TODO)
+  async getDiaries(params?: { month?: string; q?: string }): Promise<DiaryItem[]> {
+    const res = await httpClient.get<ApiResponse<DiaryItem[]>>('/admin/diary', { params });
+    return res.data.data;
+  },
+
+  async createDiary(payload: DiarySavePayload): Promise<DiaryItem> {
+    const res = await httpClient.post<ApiResponse<DiaryItem>>('/admin/diary', payload);
+    return res.data.data;
+  },
+
+  async updateDiary(id: number, payload: DiarySavePayload): Promise<DiaryItem> {
+    const res = await httpClient.put<ApiResponse<DiaryItem>>(`/admin/diary/${id}`, payload);
+    return res.data.data;
+  },
+
+  async deleteDiary(id: number): Promise<void> {
+    await httpClient.delete(`/admin/diary/${id}`);
+  },
+
+  async getSchedules(params?: { from?: string; to?: string }): Promise<ScheduleItem[]> {
+    const res = await httpClient.get<ApiResponse<ScheduleItem[]>>('/admin/schedules', { params });
+    return res.data.data;
+  },
+
+  async createSchedule(payload: ScheduleSavePayload): Promise<ScheduleItem> {
+    const res = await httpClient.post<ApiResponse<ScheduleItem>>('/admin/schedules', payload);
+    return res.data.data;
+  },
+
+  async updateSchedule(id: number, payload: ScheduleSavePayload): Promise<ScheduleItem> {
+    const res = await httpClient.put<ApiResponse<ScheduleItem>>(`/admin/schedules/${id}`, payload);
+    return res.data.data;
+  },
+
+  async deleteSchedule(id: number): Promise<void> {
+    await httpClient.delete(`/admin/schedules/${id}`);
+  },
+
+  async getTodos(params?: { done?: boolean }): Promise<TodoItem[]> {
+    const res = await httpClient.get<ApiResponse<TodoItem[]>>('/admin/todos', { params });
+    return res.data.data;
+  },
+
+  async createTodo(payload: TodoSavePayload): Promise<TodoItem> {
+    const res = await httpClient.post<ApiResponse<TodoItem>>('/admin/todos', payload);
+    return res.data.data;
+  },
+
+  async updateTodo(id: number, payload: TodoSavePayload): Promise<TodoItem> {
+    const res = await httpClient.put<ApiResponse<TodoItem>>(`/admin/todos/${id}`, payload);
+    return res.data.data;
+  },
+
+  async toggleTodo(id: number): Promise<TodoItem> {
+    const res = await httpClient.patch<ApiResponse<TodoItem>>(`/admin/todos/${id}/toggle`);
+    return res.data.data;
+  },
+
+  async deleteTodo(id: number): Promise<void> {
+    await httpClient.delete(`/admin/todos/${id}`);
   },
 };

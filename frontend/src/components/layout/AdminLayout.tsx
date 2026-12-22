@@ -5,6 +5,9 @@ import {
   FolderGit2,
   UserCog,
   Image as ImageIcon,
+  BookOpen,
+  CalendarDays,
+  CheckSquare,
   ExternalLink,
   LogOut,
 } from 'lucide-react';
@@ -13,13 +16,21 @@ import { DESK_SCENE_IMAGE } from '../../content/buddies';
 import { LoadingView } from '../common/StateViews';
 import { TinyBugTrioIcon } from '../common/TinyBugTrioIcon';
 
-const ADMIN_MENUS = [
+const CMS_MENUS = [
   { to: '/admin', label: '대시보드', icon: LayoutDashboard, end: true },
   { to: '/admin/posts', label: '게시글 관리', icon: FileText, end: false },
   { to: '/admin/projects', label: '프로젝트 관리', icon: FolderGit2, end: false },
   { to: '/admin/profile', label: '프로필 관리', icon: UserCog, end: false },
   { to: '/admin/media', label: '이미지 관리', icon: ImageIcon, end: false },
 ];
+
+const PERSONAL_MENUS = [
+  { to: '/admin/diary', label: '다이어리', icon: BookOpen, end: false },
+  { to: '/admin/schedule', label: '일정 관리', icon: CalendarDays, end: false },
+  { to: '/admin/todos', label: '할 일 (TODO)', icon: CheckSquare, end: false },
+];
+
+const ALL_ADMIN_MENUS = [...CMS_MENUS, ...PERSONAL_MENUS];
 
 export function AdminLayout() {
   const { user, loading, logout } = useAuth();
@@ -64,24 +75,52 @@ export function AdminLayout() {
             </span>
           </Link>
 
-          <nav className="space-y-1.5" aria-label="관리자 메뉴">
-            {ADMIN_MENUS.map(({ to, label, icon: Icon, end }) => (
-              <NavLink
-                key={to}
-                to={to}
-                end={end}
-                className={({ isActive }) =>
-                  `flex items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-sm font-semibold transition-colors ${
-                    isActive
-                      ? 'bg-[#2B2520] text-[#FAF7F2] shadow-2xs'
-                      : 'text-[#62574D] hover:bg-[#EFE7DA] hover:text-[#2B2520]'
-                  }`
-                }
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{label}</span>
-              </NavLink>
-            ))}
+          <nav className="space-y-4" aria-label="관리자 메뉴">
+            <div className="space-y-1">
+              <p className="px-3.5 pb-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#9B8E80]">
+                CMS · 콘텐츠
+              </p>
+              {CMS_MENUS.map(({ to, label, icon: Icon, end }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={end}
+                  className={({ isActive }) =>
+                    `flex items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-sm font-semibold transition-colors ${
+                      isActive
+                        ? 'bg-[#2B2520] text-[#FAF7F2] shadow-2xs'
+                        : 'text-[#62574D] hover:bg-[#EFE7DA] hover:text-[#2B2520]'
+                    }`
+                  }
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{label}</span>
+                </NavLink>
+              ))}
+            </div>
+
+            <div className="space-y-1 border-t border-[#E8DFD3] pt-3">
+              <p className="px-3.5 pb-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#5B8A68]">
+                Personal · 비공개
+              </p>
+              {PERSONAL_MENUS.map(({ to, label, icon: Icon, end }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={end}
+                  className={({ isActive }) =>
+                    `flex items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-sm font-semibold transition-colors ${
+                      isActive
+                        ? 'bg-[#2B2520] text-[#FAF7F2] shadow-2xs'
+                        : 'text-[#62574D] hover:bg-[#EFE7DA] hover:text-[#2B2520]'
+                    }`
+                  }
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{label}</span>
+                </NavLink>
+              ))}
+            </div>
           </nav>
         </div>
 
@@ -141,7 +180,7 @@ export function AdminLayout() {
           </div>
         </div>
         <nav className="flex gap-1.5 overflow-x-auto border-t border-[#E8DFD3]/70 px-3 py-2">
-          {ADMIN_MENUS.map(({ to, label, end }) => (
+          {ALL_ADMIN_MENUS.map(({ to, label, end }) => (
             <NavLink
               key={to}
               to={to}

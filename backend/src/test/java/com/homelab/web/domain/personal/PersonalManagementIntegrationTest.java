@@ -1,0 +1,324 @@
+package com.homelab.web.domain.personal;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.homelab.web.support.TestAuthHelper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class PersonalManagementIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private DiaryRepository diaryRepository;
+
+    @Autowired
+    private ScheduleRepository scheduleRepository;
+
+    @Autowired
+    private TodoRepository todoRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @BeforeEach
+    void resetState() {
+        diaryRepository.deleteAll();
+        scheduleRepository.deleteAll();
+        todoRepository.deleteAll();
+        jdbcTemplate.update("UPDATE admin_user SET failed_count = 0, locked_until = NULL");
+    }
+
+    @Test
+    @DisplayName("비로그인 사용자는 다이어리·일정·TODO 관리자 API에 일체 접근할 수 없다 (401 UNAUTHORIZED)")
+    void unauthenticatedAccessBlocked() throws Exception {
+        mockMvc.perform(get("/api/v1/admin/diary"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/admin/schedules"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/admin/todos"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("다이어리 CRUD, 날짜 중복 409, 기분/월 필터 검증 및 검색이 정상 동작한다 (FR-031 ~ FR-032)")
+    void diaryCrudAndValidation() throws Exception {
+        TestAuthHelper.AdminAuthContext auth = TestAuthHelper.loginAsAdmin(mockMvc);
+
+        String createReq = """
+                {
+                  "entryDate": "2026-12-22",
+                  "title": "홈랩 M6 착수",
+                  "content": "다이어리, 일정, TODO를 한 번에 구축했다.",
+                  "mood": "great"
+                }
+                """;
+
+        MvcResult created = mockMvc.perform(post("/api/v1/admin/diary")
+                        .session(auth.session())
+                        .cookie(auth.xsrfCookie())
+                        .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createReq))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.entryDate").value("2026-12-22"))
+                .andExpect(jsonPath("$.data.mood").value("GREAT"))
+                .andReturn();
+
+        long id = objectMapper.readTree(created.getResponse().getContentAsString()).get("data").get("id").asLong();
+
+        // 동일 날짜 중복 -> 409 DUPLICATE_RESOURCE
+        mockMvc.perform(post("/api/v1/admin/diary")
+                        .session(auth.session())
+                        .cookie(auth.xsrfCookie())
+                        .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createReq))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DUPLICATE_RESOURCE"));
+
+        // 허용되지 않은 기분 태그 -> 400 VALIDATION_ERROR
+        mockMvc.perform(post("/api/v1/admin/diary")
+                        .session(auth.session())
+                        .cookie(auth.xsrfCookie())
+                        .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createReq.replace("2026-12-22", "2026-12-23").replace("great", "ANGRY")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.errors[0].field").value("mood"));
+
+        // 월별 + 키워드 조회 및 잘못된 월 형식 차단
+        mockMvc.perform(get("/api/v1/admin/diary?month=2026-12&q=M6").session(auth.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(id));
+
+        mockMvc.perform(get("/api/v1/admin/diary?month=2026-99").session(auth.session()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        // 수정 및 삭제
+        mockMvc.perform(put("/api/v1/admin/diary/" + id)
+                        .session(auth.session())
+                        .cookie(auth.xsrfCookie())
+                        .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "entryDate": "2026-12-22",
+                                  "title": "홈랩 M6 완료",
+                                  "content": "테스트까지 완료!",
+                                  "mood": "CALM"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("홈랩 M6 완료"))
+                .andExpect(jsonPath("$.data.mood").value("CALM"));
+
+        mockMvc.perform(delete("/api/v1/admin/diary/" + id)
+                        .session(auth.session())
+                        .cookie(auth.xsrfCookie())
+                        .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue()))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/v1/admin/diary/" + id).session(auth.session()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("일정 CRUD, 시간 역전(endAt < startAt) 400 차단 및 기간 겹침 조회가 동작한다 (FR-033 ~ FR-034)")
+    void scheduleCrudAndRangeQuery() throws Exception {
+        TestAuthHelper.AdminAuthContext auth = TestAuthHelper.loginAsAdmin(mockMvc);
+
+        // 종료 시각 < 시작 시각 -> 400 VALIDATION_ERROR
+        mockMvc.perform(post("/api/v1/admin/schedules")
+                        .session(auth.session())
+                        .cookie(auth.xsrfCookie())
+                        .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "역전 일정",
+                                  "startAt": "2026-12-22T15:00:00",
+                                  "endAt": "2026-12-22T14:00:00",
+                                  "allDay": false
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.errors[0].field").value("endAt"));
+
+        // 정상 일정 2건 등록 (12월 22일, 1월 5일)
+        MvcResult dec = mockMvc.perform(post("/api/v1/admin/schedules")
+                        .session(auth.session())
+                        .cookie(auth.xsrfCookie())
+                        .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "FIREBAT F2 Magnitude 설치",
+                                  "startAt": "2026-12-22T20:00:00",
+                                  "endAt": "2026-12-22T22:00:00",
+                                  "allDay": false,
+                                  "memo": "Qwen3-30B-A3B 테스트"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long decId = objectMapper.readTree(dec.getResponse().getContentAsString()).get("data").get("id").asLong();
+
+        mockMvc.perform(post("/api/v1/admin/schedules")
+                        .session(auth.session())
+                        .cookie(auth.xsrfCookie())
+                        .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "새해 백업 리허설",
+                                  "startAt": "2027-01-05T00:00:00",
+                                  "endAt": "2027-01-05T23:59:59",
+                                  "allDay": true
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        // 12월 범위 조회 -> 1건만 반환
+        mockMvc.perform(get("/api/v1/admin/schedules?from=2026-12-01&to=2026-12-31").session(auth.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(decId));
+
+        // 조회 기간 역전 -> 400
+        mockMvc.perform(get("/api/v1/admin/schedules?from=2026-12-31&to=2026-12-01").session(auth.session()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        // 수정 & 삭제
+        mockMvc.perform(put("/api/v1/admin/schedules/" + decId)
+                        .session(auth.session())
+                        .cookie(auth.xsrfCookie())
+                        .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "Magnitude + Gemma 테스트",
+                                  "startAt": "2026-12-22T20:30:00",
+                                  "endAt": "2026-12-22T22:30:00",
+                                  "allDay": false,
+                                  "memo": "변경됨"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("Magnitude + Gemma 테스트"));
+
+        mockMvc.perform(delete("/api/v1/admin/schedules/" + decId)
+                        .session(auth.session())
+                        .cookie(auth.xsrfCookie())
+                        .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue()))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    @DisplayName("TODO 생성, 마감일/우선순위 정렬, 완료 토글(doneAt 자동 기록·초기화) 및 필터가 동작한다 (FR-035 ~ FR-036)")
+    void todoCrudOrderingAndToggle() throws Exception {
+        TestAuthHelper.AdminAuthContext auth = TestAuthHelper.loginAsAdmin(mockMvc);
+
+        // 1) 마감일 없음(LOW), 2) 12/25(MEDIUM), 3) 12/23(HIGH)
+        mockMvc.perform(post("/api/v1/admin/todos")
+                        .session(auth.session())
+                        .cookie(auth.xsrfCookie())
+                        .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title":"언젠가 할 일","priority":"LOW"}
+                                """))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/v1/admin/todos")
+                        .session(auth.session())
+                        .cookie(auth.xsrfCookie())
+                        .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title":"둘째 마감","dueDate":"2026-12-25"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.priority").value("MEDIUM"));
+
+        MvcResult urgent = mockMvc.perform(post("/api/v1/admin/todos")
+                        .session(auth.session())
+                        .cookie(auth.xsrfCookie())
+                        .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title":"집 서버 UFW 443 적용","dueDate":"2026-12-23","priority":"HIGH"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.done").value(false))
+                .andExpect(jsonPath("$.data.doneAt").isEmpty())
+                .andReturn();
+        long urgentId = objectMapper.readTree(urgent.getResponse().getContentAsString()).get("data").get("id").asLong();
+
+        // 정렬 확인: 12/23 -> 12/25 -> 마감일 없음
+        mockMvc.perform(get("/api/v1/admin/todos").session(auth.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].title").value("집 서버 UFW 443 적용"))
+                .andExpect(jsonPath("$.data[1].title").value("둘째 마감"))
+                .andExpect(jsonPath("$.data[2].title").value("언젠가 할 일"));
+
+        // 완료 토글 -> done=true, doneAt 기록, 목록 맨 아래로 이동
+        mockMvc.perform(patch("/api/v1/admin/todos/" + urgentId + "/toggle")
+                        .session(auth.session())
+                        .cookie(auth.xsrfCookie())
+                        .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.done").value(true))
+                .andExpect(jsonPath("$.data.doneAt").isNotEmpty());
+
+        mockMvc.perform(get("/api/v1/admin/todos?done=true").session(auth.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(urgentId));
+
+        // 다시 토글 -> done=false, doneAt=null
+        mockMvc.perform(patch("/api/v1/admin/todos/" + urgentId + "/toggle")
+                        .session(auth.session())
+                        .cookie(auth.xsrfCookie())
+                        .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.done").value(false))
+                .andExpect(jsonPath("$.data.doneAt").isEmpty());
+
+        // 삭제
+        mockMvc.perform(delete("/api/v1/admin/todos/" + urgentId)
+                        .session(auth.session())
+                        .cookie(auth.xsrfCookie())
+                        .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue()))
+                .andExpect(status().isNoContent());
+    }
+}

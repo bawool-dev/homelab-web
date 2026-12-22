@@ -1,0 +1,22 @@
+package com.homelab.web.domain.personal;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+public interface ScheduleRepository extends JpaRepository<Schedule, Long> {
+
+    @Query("""
+            SELECT s FROM Schedule s
+            WHERE (:rangeEnd IS NULL OR s.startAt <= :rangeEnd)
+              AND (:rangeStart IS NULL OR s.endAt >= :rangeStart)
+            ORDER BY s.startAt ASC, s.id ASC
+            """)
+    List<Schedule> findOverlapping(
+            @Param("rangeStart") LocalDateTime rangeStart,
+            @Param("rangeEnd") LocalDateTime rangeEnd
+    );
+}

@@ -218,3 +218,39 @@ export interface DashboardData {
     recentQueries: RecentAiQueryItem[];
   };
 }
+
+export type DiaryMood = 'GREAT' | 'GOOD' | 'CALM' | 'TIRED' | 'STRESSED';
+
+export interface DiaryItem {
+  id: number;
+  entryDate: string;
+  title: string;
+  content: string;
+  mood: DiaryMood | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ScheduleItem {
+  id: number;
+  title: string;
+  startAt: string;
+  endAt: string;
+  allDay: boolean;
+  memo: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type TodoPriority = 'HIGH' | 'MEDIUM' | 'LOW';
+
+export interface TodoItem {
+  id: number;
+  title: string;
+  dueDate: string | null;
+  priority: TodoPriority;
+  done: boolean;
+  doneAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}

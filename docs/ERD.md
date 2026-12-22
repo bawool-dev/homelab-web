@@ -250,9 +250,9 @@ erDiagram
 
 ---
 
-## 5. 2차 확장 예정 스키마 (`V2__personal_management.sql`, M6 범위)
+## 5. 2차 확장 스키마 (`V3__personal_management.sql`, M6 반영 완료)
 
-1차 `V1__init.sql`에는 포함하지 않으며, M6 착수 시 아래 3개 테이블을 `V2` 마이그레이션으로 추가합니다.
+M6 단계에서 아래 3개 관리자 전용 테이블을 `backend/src/main/resources/db/migration/V3__personal_management.sql`로 추가했습니다(공개 API 및 AI RAG 컨텍스트에서 완전 제외).
 - `diary`: `id, entry_date(UK), title, content(MEDIUMTEXT), mood, created_at, updated_at` (`FR-031 ~ FR-032`)
 - `schedule`: `id, title, start_at, end_at(CHECK end_at >= start_at), all_day, memo, created_at, updated_at` (`FR-033 ~ FR-034`)
-- `todo`: `id, title, due_date, done, done_at, created_at, updated_at` (`FR-035 ~ FR-036`)
+- `todo`: `id, title, due_date, priority(HIGH|MEDIUM|LOW), done, done_at, created_at, updated_at` (`FR-035 ~ FR-036`)
