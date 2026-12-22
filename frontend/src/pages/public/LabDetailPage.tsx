@@ -6,6 +6,7 @@ import { publicApi } from '../../api/publicApi';
 import { extractApiError } from '../../api/client';
 import type { PostDetail } from '../../types/api';
 import { BUDDIES, openBuddyChat } from '../../content/buddies';
+import { getAiEnabledStatus } from '../../services/buddyRouter';
 import { PageMeta } from '../../components/common/PageMeta';
 import { ErrorView, LoadingView, NotFoundPage } from '../../components/common/StateViews';
 import { MarkdownViewer } from '../../components/markdown/MarkdownViewer';
@@ -17,6 +18,11 @@ export function LabDetailPage() {
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [aiEnabled, setAiEnabled] = useState(false);
+
+  useEffect(() => {
+    void getAiEnabledStatus().then(setAiEnabled);
+  }, []);
 
   useEffect(() => {
     setLoading(true);
@@ -66,11 +72,13 @@ export function LabDetailPage() {
       context: { type: 'POST', slug: post.slug, title: post.title },
     });
 
-  const postQuickPrompts = [
-    '이 글 핵심만 3줄로 요약해 줘',
-    '여기서 왜 이 해결 방식을 골랐나요?',
-    '재발을 막기 위해 어떤 안전장치를 뒀어?',
-  ];
+  const postQuickPrompts = aiEnabled
+    ? [
+        '이 글 핵심만 3줄로 요약해 줘',
+        '여기서 왜 이 해결 방식을 골랐나요?',
+        '재발을 막기 위해 어떤 안전장치를 뒀어?',
+      ]
+    : ['이 글 핵심만 요약해 줘'];
 
   return (
     <article className="w-full bg-[#FAF7F2] text-[#2B2520]">

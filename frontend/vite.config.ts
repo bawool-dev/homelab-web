@@ -3,7 +3,22 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      name: 'inject-og-site-url',
+      transformIndexHtml(html) {
+        const siteUrl = (process.env.VITE_SITE_URL ?? '').trim().replace(/\/+$/, '');
+        const ogUrlTag = siteUrl
+          ? `    <meta property="og:url" content="${siteUrl}/" />\n`
+          : '';
+        return html
+          .replace(/%OG_URL_TAG%/g, ogUrlTag)
+          .replace(/%SITE_URL%/g, siteUrl);
+      },
+    },
+  ],
   build: {
     rolldownOptions: {
       output: {

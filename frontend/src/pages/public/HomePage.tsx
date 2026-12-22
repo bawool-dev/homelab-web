@@ -73,7 +73,7 @@ export function HomePage() {
       value: serverStatus ? formatUptime(serverStatus.uptimeSeconds) : '연결 확인 중...',
     },
     {
-      label: '마지막 배포',
+      label: '마지막 재시작',
       value: serverStatus ? formatKstShort(serverStatus.deployedAt) : '-',
     },
     {
@@ -84,8 +84,8 @@ export function HomePage() {
       label: '로컬 AI 엔진',
       value: serverStatus
         ? serverStatus.aiEnabled
-          ? 'LIVE · 실시간 추론 활성'
-          : 'STANDBY · 대기 중'
+          ? '사용 설정됨'
+          : '대기 중'
         : '-',
     },
   ];

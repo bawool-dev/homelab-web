@@ -6,6 +6,7 @@ import { publicApi } from '../../api/publicApi';
 import { extractApiError } from '../../api/client';
 import type { ProjectDetail } from '../../types/api';
 import { BUDDIES, openBuddyChat } from '../../content/buddies';
+import { getAiEnabledStatus } from '../../services/buddyRouter';
 import { PageMeta } from '../../components/common/PageMeta';
 import { ErrorView, LoadingView, NotFoundPage } from '../../components/common/StateViews';
 import { MarkdownViewer } from '../../components/markdown/MarkdownViewer';
@@ -17,6 +18,11 @@ export function ProjectDetailPage() {
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [aiEnabled, setAiEnabled] = useState(false);
+
+  useEffect(() => {
+    void getAiEnabledStatus().then(setAiEnabled);
+  }, []);
 
   useEffect(() => {
     setLoading(true);
@@ -65,11 +71,13 @@ export function ProjectDetailPage() {
       context: { type: 'PROJECT', slug: project.slug, title: project.title },
     });
 
-  const projectQuickPrompts = [
-    '이 프로젝트 핵심 아키텍처를 요약해 줘',
-    '왜 이 기술 스택을 선택했나요?',
-    '가장 까다로웠던 기술적 과제는 뭐야?',
-  ];
+  const projectQuickPrompts = aiEnabled
+    ? [
+        '이 프로젝트 핵심 아키텍처를 요약해 줘',
+        '왜 이 기술 스택을 선택했나요?',
+        '가장 까다로웠던 기술적 과제는 뭐야?',
+      ]
+    : ['이 프로젝트 핵심만 요약해 줘'];
 
   return (
     <article className="w-full bg-[#FAF7F2] text-[#2B2520]">

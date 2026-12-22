@@ -52,13 +52,6 @@ tar -czf "${UPLOAD_TMP}" -C "${UPLOAD_SRC}" .
 chmod 600 "${UPLOAD_TMP}"
 mv -f "${UPLOAD_TMP}" "${UPLOAD_ARCHIVE}"
 
-# 홈 화면 실시간 백업 상태 표시용 마커 기록 (내부 경로/IP 미노출, 성공 타임스탬프만 기록)
-APP_LOG_DIR="${HOST_APP_LOG_DIR:-./data/logs/app}"
-mkdir -p "${APP_LOG_DIR}"
-BACKUP_MARKER_TMP="${APP_LOG_DIR}/last-backup.txt.tmp"
-date '+%Y-%m-%dT%H:%M:%S' > "${BACKUP_MARKER_TMP}"
-mv -f "${BACKUP_MARKER_TMP}" "${APP_LOG_DIR}/last-backup.txt"
-
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] 3) ${RETENTION_DAYS}일 초과 백업 정리"
 find "$BACKUP_DIR" -maxdepth 1 -type f \( -name "db-*.sql.gz" -o -name "uploads-*.tar.gz" \) -mtime +"$((RETENTION_DAYS - 1))" -delete
 
@@ -69,6 +62,18 @@ if [[ -n "${OFFSITE_BACKUP_DIR:-}" ]]; then
   find "${OFFSITE_BACKUP_DIR}" -maxdepth 1 -type f \( -name "db-*.sql.gz" -o -name "uploads-*.tar.gz" \) -mtime +"$((RETENTION_DAYS - 1))" -delete
 else
   echo "[WARN] OFFSITE_BACKUP_DIR 미설정: NFR-016 충족을 위해 운영 VM 외부 저장소(NAS/다른 디스크) 경로를 설정하세요."
+fi
+
+# 홈 화면 실시간 백업 상태 표시용 마커 기록 (권한 문제 등으로 실패해도 백업 본작업은 중단하지 않음)
+APP_LOG_DIR="${HOST_APP_LOG_DIR:-./data/logs/app}"
+BACKUP_MARKER_TMP="${APP_LOG_DIR}/last-backup.txt.tmp"
+if mkdir -p "${APP_LOG_DIR}" 2>/dev/null \
+  && date '+%Y-%m-%dT%H:%M:%S' > "${BACKUP_MARKER_TMP}" 2>/dev/null \
+  && mv -f "${BACKUP_MARKER_TMP}" "${APP_LOG_DIR}/last-backup.txt" 2>/dev/null; then
+  echo "[$(date '+%Y-%m-%d %H:%M:%S')] 5) 백업 상태 마커 기록 완료 -> ${APP_LOG_DIR}/last-backup.txt"
+else
+  rm -f "${BACKUP_MARKER_TMP}" 2>/dev/null || true
+  echo "[WARN] 백업 상태 마커(${APP_LOG_DIR}/last-backup.txt) 기록 실패 — 권한(uid 1001)을 확인하세요. 백업 파일은 정상 생성되었습니다." >&2
 fi
 
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] 백업 완료"

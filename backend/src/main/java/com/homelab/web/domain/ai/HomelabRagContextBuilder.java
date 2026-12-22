@@ -403,7 +403,7 @@ public class HomelabRagContextBuilder {
                 if (headingMatcher.matches()) {
                     String bodyStr = currentBody.toString().trim();
                     if (!bodyStr.isEmpty()) {
-                        sections.add(new MarkdownSection(currentHeading, bodyStr));
+                        addSplitSections(sections, currentHeading, bodyStr);
                     }
                     currentHeading = headingMatcher.group(1).trim();
                     currentBody.setLength(0);
@@ -415,9 +415,55 @@ public class HomelabRagContextBuilder {
 
         String tail = currentBody.toString().trim();
         if (!tail.isEmpty()) {
-            sections.add(new MarkdownSection(currentHeading, tail));
+            addSplitSections(sections, currentHeading, tail);
         }
         return sections;
+    }
+
+    private void addSplitSections(List<MarkdownSection> out, String heading, String body) {
+        String normalized = body.replaceAll("\\r\\n?", "\n").trim();
+        if (normalized.length() <= MAX_SECTION_CHARS) {
+            out.add(new MarkdownSection(heading, normalized));
+            return;
+        }
+
+        List<String> chunks = new ArrayList<>();
+        int start = 0;
+        int len = normalized.length();
+        while (start < len) {
+            int remaining = len - start;
+            if (remaining <= MAX_SECTION_CHARS) {
+                chunks.add(normalized.substring(start).trim());
+                break;
+            }
+            int limit = start + MAX_SECTION_CHARS;
+            int splitAt = normalized.lastIndexOf("\n\n", limit);
+            if (splitAt <= start + 180) {
+                splitAt = normalized.lastIndexOf('\n', limit);
+            }
+            if (splitAt <= start + 180) {
+                splitAt = normalized.lastIndexOf(' ', limit);
+            }
+            if (splitAt <= start + 180) {
+                splitAt = limit;
+            }
+            String piece = normalized.substring(start, splitAt).trim();
+            if (!piece.isEmpty()) {
+                chunks.add(piece);
+            }
+            start = splitAt;
+            while (start < len && Character.isWhitespace(normalized.charAt(start))) {
+                start++;
+            }
+        }
+
+        if (chunks.size() <= 1) {
+            out.add(new MarkdownSection(heading, normalized));
+            return;
+        }
+        for (int i = 0; i < chunks.size(); i++) {
+            out.add(new MarkdownSection(heading + " (" + (i + 1) + "/" + chunks.size() + ")", chunks.get(i)));
+        }
     }
 
     private ScoredPost scorePost(Post post, Set<String> keywords) {

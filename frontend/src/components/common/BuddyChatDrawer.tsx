@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowRight, FileText, Send, Sparkles, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import {
@@ -11,6 +11,7 @@ import {
   type OpenBuddyChatDetail,
 } from '../../content/buddies';
 import {
+  getAiEnabledStatus,
   streamBuddyAgent,
   submitBuddyFeedback,
   type BuddyHistoryTurn,
@@ -48,9 +49,11 @@ const CONTEXT_QUICK_PROMPTS: Record<'POST' | 'PROJECT', string[]> = {
 };
 
 export function BuddyChatDrawer() {
+  const location = useLocation();
   const [open, setOpen] = useState(false);
   const [activeBuddy, setActiveBuddy] = useState<BuddyId>('buggy');
   const [docContext, setDocContext] = useState<BuddyChatContext | null>(null);
+  const [aiEnabled, setAiEnabled] = useState(false);
   const [input, setInput] = useState('');
   const [thinking, setThinking] = useState(false);
   const [thinkingStep, setThinkingStep] = useState(0);
@@ -70,6 +73,21 @@ export function BuddyChatDrawer() {
   useEffect(() => {
     docContextRef.current = docContext;
   }, [docContext]);
+
+  useEffect(() => {
+    void getAiEnabledStatus().then(setAiEnabled);
+  }, []);
+
+  // #4 다른 페이지/글로 이동하면 이전 글의 컨텍스트를 즉시 비워 오답 방지
+  useEffect(() => {
+    const current = docContextRef.current;
+    if (!current) return;
+    const expectedPath = current.type === 'POST' ? `/lab/${current.slug}` : `/projects/${current.slug}`;
+    if (location.pathname !== expectedPath) {
+      docContextRef.current = null;
+      setDocContext(null);
+    }
+  }, [location.pathname]);
 
   useEffect(() => {
     if (!thinking) {
@@ -514,7 +532,12 @@ export function BuddyChatDrawer() {
             {/* Quick Prompt Chips (clean scrollbar-free horizontal row) */}
             <div className="border-t border-[#ECE4D8] bg-[#F4EFE6]/70 px-3 py-2">
               <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                {(docContext ? CONTEXT_QUICK_PROMPTS[docContext.type] : buddy.quickQuestions).map((q) => (
+                {(docContext
+                  ? aiEnabled
+                    ? CONTEXT_QUICK_PROMPTS[docContext.type]
+                    : [docContext.type === 'POST' ? '이 글 핵심만 요약해 줘' : '이 프로젝트 핵심만 요약해 줘']
+                  : buddy.quickQuestions
+                ).map((q) => (
                   <button
                     key={q}
                     type="button"

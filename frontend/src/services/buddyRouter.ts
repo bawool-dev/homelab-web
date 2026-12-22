@@ -440,6 +440,27 @@ export async function submitBuddyFeedback(
   }
 }
 
+let cachedAiEnabled: { value: boolean; fetchedAt: number } | null = null;
+const AI_STATUS_CACHE_TTL_MS = 60_000;
+
+export async function getAiEnabledStatus(): Promise<boolean> {
+  if (cachedAiEnabled && Date.now() - cachedAiEnabled.fetchedAt < AI_STATUS_CACHE_TTL_MS) {
+    return cachedAiEnabled.value;
+  }
+  try {
+    const res = await fetch('/api/v1/ai/status');
+    if (res.ok) {
+      const json = (await res.json()) as { data?: { enabled?: boolean } };
+      const enabled = Boolean(json.data?.enabled);
+      cachedAiEnabled = { value: enabled, fetchedAt: Date.now() };
+      return enabled;
+    }
+  } catch {
+    // ignore offline
+  }
+  return false;
+}
+
 interface CuratedFaqEntry {
   buddyId: BuddyId;
   keywords: string[];
@@ -460,9 +481,9 @@ const CURATED_FAQ: CuratedFaqEntry[] = [
   },
   {
     buddyId: 'lumo',
-    keywords: ['왜 직접', '왜 홈랩', '직접 운영', '셀프 호스팅', '계기', '이유'],
+    keywords: ['왜 직접', '왜 홈랩', '직접 운영', '셀프 호스팅', '홈랩 계기', '운영 계기', '홈랩 이유'],
     answer:
-      '클라우드 PaaS의 자동 배포만으로는 경험하기 어려운 네트워크(이중 공유기·포트포워딩·Cloudflare Real-IP), TLS 인증서 자동 갱신, DB 백업·복구 리허설, 로컬 LLM 동시성 제어까지 서비스의 처음과 끝을 직접 책임지며 체득하기 위해 집 미니 PC에 홈랩을 구축했습니다.',
+      '클라우드 PaaS의 자동 배포만으로는 경험하기 어려운 네트워크(이중 공유기·포트포워딩·Cloudflare Real-IP), TLS 인증서 자동 갱신, 자동 DB·파일 백업, 로컬 LLM 동시성 제어까지 서비스의 처음과 끝을 직접 책임지며 체득하기 위해 집 미니 PC에 홈랩을 구축했습니다.',
     links: [
       { label: 'About · 개발자 소개 & 홈랩 이야기', to: '/about', meta: 'About' },
       { label: 'IT Lab 구축 기록 보기', to: '/lab', meta: 'Homelab' },
@@ -492,7 +513,7 @@ const CURATED_FAQ: CuratedFaqEntry[] = [
     buddyId: 'pip',
     keywords: ['rag', 'ai', 'llm', '스트리밍', '버디', '모델', 'qwen', 'gemma', 'magnitude', 'ollama'],
     answer:
-      '집 미니 PC에서 구동하는 OpenAI 호환 로컬 LLM(Magnitude/Ollama)을 Spring Boot 백엔드에 연결해, 공개 MariaDB 데이터 기반 RAG 컨텍스트 주입과 SSE 실시간 스트리밍을 구현했습니다. Semaphore 동시성 제어, 5초 Keepalive 이탈 슬롯 회수, 3단 일일 한도, 모델별 응답 속도 비교 대시보드까지 갖추고 있습니다.',
+      '집 미니 PC의 OpenAI 호환 로컬 LLM(Magnitude/Ollama)을 Spring Boot 백엔드에 연결할 수 있도록 공개 MariaDB 데이터 기반 소제목 섹션 RAG 컨텍스트 주입과 SSE 실시간 스트리밍을 구현했습니다. Semaphore 동시성 제어, 5초 Keepalive 이탈 슬롯 회수, 3단 일일 한도, 모델별 응답 속도·만족도 비교 대시보드까지 갖추고 있습니다.',
     links: [
       { label: '대표 프로젝트 보기', to: '/projects', meta: 'AI Architecture' },
       { label: 'IT Lab 기술 기록', to: '/lab', meta: 'RAG Source' },
@@ -512,13 +533,31 @@ const CURATED_FAQ: CuratedFaqEntry[] = [
     buddyId: 'buggy',
     keywords: ['테스트', '검증', '품질', '리뷰', '유지보수'],
     answer:
-      '인증·잠금·권한 차단, 조회수 증가 시 수정일 불변, AI 동시성·타임아웃 스트림 취소·한도 환불, 관리자 전용 개인 스튜디오 CRUD까지 36개의 백엔드 통합 테스트와 TypeScript 프로덕션 빌드로 회귀를 자동 검증하고 있습니다.',
+      '인증·잠금·권한 차단, 조회수 증가 시 수정일 불변, AI 동시성·타임아웃 스트림 취소·한도 환불·피드백 토큰 검증, 관리자 전용 개인 스튜디오 CRUD까지 백엔드 통합 테스트와 TypeScript 프로덕션 빌드로 회귀를 자동 검증하고 있습니다.',
     links: [
       { label: 'IT Lab 기록 보기', to: '/lab', meta: 'Engineering' },
       { label: 'Projects 아카이브', to: '/projects', meta: 'Projects' },
     ],
   },
 ];
+
+function isDocumentSummaryRequest(q: string): boolean {
+  if (q.includes('대표 프로젝트') || q.includes('전체 프로젝트') || q.includes('포트폴리오')) {
+    return false;
+  }
+  return ['요약', '핵심', '정리', '이 글', '이 프로젝트', '이 내용'].some((kw) => q.includes(kw));
+}
+
+function extractMarkdownOutline(content: string): string {
+  const headings = content
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => /^#{1,3}\s+/.test(line))
+    .map((line) => line.replace(/^#{1,3}\s+/, '').trim())
+    .slice(0, 4);
+  if (headings.length === 0) return '';
+  return `\n주요 목차: ${headings.join(' · ')}`;
+}
 
 async function askBuddyAgentMock(
   rawQuery: string,
@@ -540,17 +579,18 @@ async function askBuddyAgentMock(
   const seed = query.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
   const leadLine = pickOne(ROUTE_RULES[buddyId].leadLines, seed);
 
-  // 0) 현재 보고 있는 글/프로젝트 컨텍스트 질문 (로컬 AI 대기 상태에서도 실제 문서 요약 제공)
-  if (context) {
+  // 0) 현재 보고 있는 글/프로젝트 요약 요청일 때만 해당 문서 요약 반환 (일반 질문은 아래 Q&A로 전달)
+  if (context && isDocumentSummaryRequest(q)) {
     try {
       if (context.type === 'POST') {
         const post = await publicApi.getPostBySlug(context.slug);
         const excerpt = post.summary || post.content.replace(/[#*`>\-\n]+/g, ' ').trim().slice(0, 220);
+        const outline = extractMarkdownOutline(post.content);
         return {
           buddyId: forcedBuddyId ?? 'buggy',
           route: { ...route, buddyId: forcedBuddyId ?? 'buggy' },
           leadLine: pickOne(ROUTE_RULES[forcedBuddyId ?? 'buggy'].leadLines, seed),
-          answer: `현재 보고 계신 「${post.title}」 글 기준 핵심 요약이에요.\n${excerpt}\n\n로컬 AI 엔진이 활성화되면 이 글의 소제목·원인·해결 섹션을 직접 읽고 질문하신 "${query}"에 맞춰 상세히 답해 드려요.`,
+          answer: `「${post.title}」 핵심 요약이에요.\n${excerpt}${outline}`,
           links: [{ label: post.title, to: `/lab/${post.slug}`, meta: `현재 글 · ${post.category.name}` }],
           source: 'mock-router',
         };
@@ -559,11 +599,12 @@ async function askBuddyAgentMock(
         const proj = await publicApi.getProjectBySlug(context.slug);
         const stackLine = proj.techStack.length > 0 ? `\n주요 스택: ${proj.techStack.slice(0, 6).join(', ')}` : '';
         const roleLine = proj.role ? `\n담당 역할: ${proj.role}` : '';
+        const outline = extractMarkdownOutline(proj.content);
         return {
           buddyId: forcedBuddyId ?? 'pip',
           route: { ...route, buddyId: forcedBuddyId ?? 'pip' },
           leadLine: pickOne(ROUTE_RULES[forcedBuddyId ?? 'pip'].leadLines, seed),
-          answer: `현재 보고 계신 「${proj.title}」 프로젝트 요약이에요.\n${proj.summary}${roleLine}${stackLine}\n\n로컬 AI 엔진이 활성화되면 이 프로젝트 본문 섹션을 근거로 질문하신 "${query}"에 맞춰 자세히 답해 드려요.`,
+          answer: `「${proj.title}」 핵심 요약이에요.\n${proj.summary}${roleLine}${stackLine}${outline}`,
           links: [{ label: proj.title, to: `/projects/${proj.slug}`, meta: `현재 프로젝트 · ${proj.type}` }],
           source: 'mock-router',
         };
@@ -573,32 +614,7 @@ async function askBuddyAgentMock(
     }
   }
 
-  // 1) 대표 프로젝트 질문 -> 실제 DB featuredProjects 기반 응답
-  if (q.includes('프로젝트') || q.includes('포트폴리오') || q.includes('대표작') || q.includes('만든')) {
-    try {
-      const home = await publicApi.getHome();
-      if (home.featuredProjects.length > 0) {
-        const top = home.featuredProjects[0];
-        const stackText = top.techStack.slice(0, 4).join(', ');
-        return {
-          buddyId: forcedBuddyId ?? 'pip',
-          route: { ...route, buddyId: forcedBuddyId ?? 'pip' },
-          leadLine: pickOne(ROUTE_RULES[forcedBuddyId ?? 'pip'].leadLines, seed),
-          answer: `대표 프로젝트인 「${top.title}」를 먼저 추천해요!\n${top.summary}${stackText ? `\n주요 스택: ${stackText}` : ''}\n아래 링크에서 아키텍처와 상세 회고를 바로 확인하실 수 있어요.`,
-          links: home.featuredProjects.slice(0, 3).map((p) => ({
-            label: p.title,
-            to: `/projects/${p.slug}`,
-            meta: p.type,
-          })),
-          source: 'mock-router',
-        };
-      }
-    } catch {
-      // ignore offline
-    }
-  }
-
-  // 2) 개발자 소개 / 기술 스택 / 연락처 질문 -> 실제 DB Profile 기반 응답
+  // 1) 개발자 소개 / 기술 스택 / 연락처 질문 -> 실제 DB Profile 기반 응답
   if (
     q.includes('어떤 개발자') ||
     q.includes('자기소개') ||
@@ -640,7 +656,7 @@ async function askBuddyAgentMock(
     }
   }
 
-  // 3) 사전 작성된 핵심 면접/방문자 Q&A 매칭 (로컬 AI 대기 중에도 완성도 높은 답변 제공)
+  // 2) 사전 작성된 핵심 면접/방문자 Q&A 매칭 (장애·보안·로그인·아키텍처 등 구체 주제를 우선 매칭)
   const matchedFaq = CURATED_FAQ.find((entry) => entry.keywords.some((kw) => q.includes(kw)));
   if (matchedFaq) {
     const resolvedBuddy = forcedBuddyId ?? matchedFaq.buddyId;
@@ -652,6 +668,31 @@ async function askBuddyAgentMock(
       links: matchedFaq.links,
       source: 'mock-router',
     };
+  }
+
+  // 3) 다른 구체 Q&A에 해당하지 않는 프로젝트 소개 질문 -> 실제 DB featuredProjects 기반 응답
+  if (q.includes('프로젝트') || q.includes('포트폴리오') || q.includes('대표작')) {
+    try {
+      const home = await publicApi.getHome();
+      if (home.featuredProjects.length > 0) {
+        const top = home.featuredProjects[0];
+        const stackText = top.techStack.slice(0, 4).join(', ');
+        return {
+          buddyId: forcedBuddyId ?? 'pip',
+          route: { ...route, buddyId: forcedBuddyId ?? 'pip' },
+          leadLine: pickOne(ROUTE_RULES[forcedBuddyId ?? 'pip'].leadLines, seed),
+          answer: `대표 프로젝트인 「${top.title}」를 먼저 추천해요!\n${top.summary}${stackText ? `\n주요 스택: ${stackText}` : ''}\n아래 링크에서 아키텍처와 상세 회고를 바로 확인하실 수 있어요.`,
+          links: home.featuredProjects.slice(0, 3).map((p) => ({
+            label: p.title,
+            to: `/projects/${p.slug}`,
+            meta: p.type,
+          })),
+          source: 'mock-router',
+        };
+      }
+    } catch {
+      // ignore offline
+    }
   }
 
   // 4) 실제 IT Lab 게시글 키워드 검색 매칭

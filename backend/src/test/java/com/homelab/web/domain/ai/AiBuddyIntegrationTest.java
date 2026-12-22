@@ -614,6 +614,56 @@ class AiBuddyIntegrationTest {
     }
 
     @Test
+    @DisplayName("소제목 없는 2,000자 이상 긴 본문도 750자 청크로 분할해 1,200자 이후 내용까지 매칭·주입한다 (#5 보강)")
+    void longHeadinglessPostSplitsInto750CharChunksForSearchAndFocusedContext() throws Exception {
+        aiProperties.setEnabled(true);
+        Category category = categoryRepository.findAllByOrderBySortOrderAscIdAsc().getFirst();
+        String part1 = "앞부분 도입부 설명 문장입니다. ".repeat(45); // ~850 chars
+        String part2 = "\n\n중간 구간 배경 설명 문장입니다. ".repeat(35); // ~700 chars
+        String part3 = "\n\n후반부 핵심 해결책: LONG_SECTION_TAIL_MARKER_2048 설정을 적용해 지연 시간을 절반으로 줄였습니다.";
+        Post longPost = postRepository.save(new Post(
+                category,
+                null,
+                "소제목 없는 긴 회고 글",
+                "rag-long-headingless-test",
+                "긴 단일 본문 청킹 검증",
+                part1 + part2 + part3,
+                PostStatus.PUBLISHED,
+                LocalDateTime.now(clock)
+        ));
+
+        try {
+            // 1) 일반 검색에서도 1,200자 이후 마커가 담긴 하위 청크가 주입됨
+            performCompletedStream(
+                    """
+                            {"message":"LONG_SECTION_TAIL_MARKER_2048 설정이 뭐야?","buddyId":"buggy"}
+                            """,
+                    "203.0.113.55",
+                    null
+            );
+            JsonNode sent = objectMapper.readTree(lastCapturedRequestBody.get());
+            String prompt = sent.path("messages").get(0).path("content").asText();
+            assertThat(prompt).contains("LONG_SECTION_TAIL_MARKER_2048");
+
+            // 2) 상세 문서 컨텍스트 요약 요청 시 750자에서 잘리지 않고 여러 청크(2,400자 한도 내)가 함께 전달됨
+            performCompletedStream(
+                    """
+                            {"message":"이 글 전체 요약해 줘","buddyId":"buggy","contextType":"POST","contextSlug":"rag-long-headingless-test"}
+                            """,
+                    "203.0.113.56",
+                    null
+            );
+            JsonNode focusedSent = objectMapper.readTree(lastCapturedRequestBody.get());
+            String focusedPrompt = focusedSent.path("messages").get(0).path("content").asText();
+            assertThat(focusedPrompt).contains("개요 (1/");
+            assertThat(focusedPrompt).contains("개요 (2/");
+            assertThat(focusedPrompt).contains("LONG_SECTION_TAIL_MARKER_2048");
+        } finally {
+            postRepository.deleteById(longPost.getId());
+        }
+    }
+
+    @Test
     @DisplayName("현재 보고 있는 공개 글 컨텍스트를 최우선 근거로 주입하되 DRAFT 글은 절대 노출하지 않는다 (#6)")
     void documentContextPrioritizesPublishedPostAndBlocksDraftLeak() throws Exception {
         aiProperties.setEnabled(true);
