@@ -50,11 +50,21 @@ export function AdminLayout() {
 
   const handleLogout = async () => {
     try {
-      for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
+      const draftKeys: string[] = [];
+      for (let i = 0; i < sessionStorage.length; i += 1) {
         const key = sessionStorage.key(i);
         if (key && key.startsWith('bwlab_draft_')) {
-          sessionStorage.removeItem(key);
+          draftKeys.push(key);
         }
+      }
+      if (draftKeys.length > 0) {
+        const confirmed = window.confirm(
+          '저장하지 않은 임시 작성 글이 있습니다. 로그아웃하면 지워집니다. 계속할까요?',
+        );
+        if (!confirmed) {
+          return;
+        }
+        draftKeys.forEach((key) => sessionStorage.removeItem(key));
       }
     } catch {
       // ignore storage errors

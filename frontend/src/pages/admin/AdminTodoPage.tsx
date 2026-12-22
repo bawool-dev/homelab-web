@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   Check,
@@ -67,16 +67,22 @@ export function AdminTodoPage() {
   const [deleteTarget, setDeleteTarget] = useState<TodoItem | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<ErrorResponse | null>(null);
+  const fetchSeqRef = useRef(0);
 
   const fetchTodos = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
     setError(null);
     try {
       const data = await adminApi.getTodos();
+      if (seq !== fetchSeqRef.current) return;
       setTodos(data);
     } catch (err) {
+      if (seq !== fetchSeqRef.current) return;
       setError(extractApiError(err));
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
