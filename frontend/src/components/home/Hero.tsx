@@ -21,8 +21,8 @@ import {
 } from '../../content/buddies';
 import heroDeskBg from '../../assets/buddies/hero_cozy_desk_bg.jpg';
 import {
-  askBuddyAgent,
   routeBuddy,
+  streamBuddyAgent,
   type BuddyAgentResponse,
 } from '../../services/buddyRouter';
 
@@ -402,14 +402,41 @@ export function Hero({ headline }: HeroProps) {
     const text = rawText.trim();
     if (!text || thinking) return;
 
+    const initialRoute = routeBuddy(text);
     setQuestion(text);
     setThinking(true);
     setStageMode('responding');
+    setAgentReply(null);
 
-    const [reply] = await Promise.all([
-      askBuddyAgent(text),
-      new Promise((resolve) => window.setTimeout(resolve, 360)),
-    ]);
+    const reply = await streamBuddyAgent(text, {
+      callbacks: {
+        onMeta: (meta) => {
+          setAgentReply({
+            buddyId: meta.buddyId,
+            route: { ...initialRoute, buddyId: meta.buddyId },
+            leadLine: meta.leadLine,
+            answer: '',
+            links: meta.links,
+            model: meta.model,
+            source: meta.source,
+          });
+        },
+        onDelta: (_delta, accumulated) => {
+          setThinking(false);
+          setAgentReply((prev) =>
+            prev
+              ? { ...prev, answer: accumulated }
+              : {
+                  buddyId: initialRoute.buddyId,
+                  route: initialRoute,
+                  leadLine: '',
+                  answer: accumulated,
+                  source: 'rag-api',
+                },
+          );
+        },
+      },
+    });
 
     setAgentReply(reply);
     setThinking(false);
@@ -828,7 +855,7 @@ export function Hero({ headline }: HeroProps) {
           <AnimatePresence>
             {stageMode === 'responding' && agentReply && spotlightBuddy && !thinking && (
               <motion.div
-                key={`reply-${agentReply.buddyId}-${agentReply.answer.slice(0, 12)}`}
+                key={`reply-${agentReply.buddyId}`}
                 initial={{ opacity: 0, y: 14, scale: 0.96 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8, scale: 0.96 }}

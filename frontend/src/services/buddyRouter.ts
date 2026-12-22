@@ -20,7 +20,24 @@ export interface BuddyAgentResponse {
   leadLine: string;
   answer: string;
   links?: BuddyLinkSuggestion[];
+  model?: string;
   source: 'mock-router' | 'rag-api';
+}
+
+export interface BuddyHistoryTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface BuddyStreamCallbacks {
+  onMeta?: (meta: {
+    buddyId: BuddyId;
+    leadLine: string;
+    links?: BuddyLinkSuggestion[];
+    model?: string;
+    source: 'mock-router' | 'rag-api';
+  }) => void;
+  onDelta?: (delta: string, accumulated: string) => void;
 }
 
 const ROUTE_RULES: Record<
@@ -145,14 +162,163 @@ export function routeBuddy(query: string): BuddyRouteResult {
 }
 
 /**
- * Main AI Agent entry point.
- * Currently uses the keyword Mock Router + live publicApi lookup for BW.lab posts/projects.
- *
- * Future real AI RAG API integration:
- *   const res = await fetch('/api/v1/rag/chat', { method: 'POST', body: JSON.stringify({ query, buddyId }) });
- *   return res.json();
+ * Local LLM (Magnitude / Ollama OpenAI-compatible) SSE streaming agent with automatic mock fallback.
+ */
+export async function streamBuddyAgent(
+  rawQuery: string,
+  options?: {
+    forcedBuddyId?: BuddyId;
+    history?: BuddyHistoryTurn[];
+    callbacks?: BuddyStreamCallbacks;
+    signal?: AbortSignal;
+  },
+): Promise<BuddyAgentResponse> {
+  const query = rawQuery.trim();
+  const forcedBuddyId = options?.forcedBuddyId;
+  const callbacks = options?.callbacks;
+  const baseRoute = forcedBuddyId
+    ? {
+        buddyId: forcedBuddyId,
+        reason: `${forcedBuddyId} 직접 지정`,
+        matchedKeywords: [],
+        confidence: 'high' as const,
+      }
+    : routeBuddy(query);
+
+  try {
+    const res = await fetch('/api/v1/ai/chat/stream', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+      },
+      body: JSON.stringify({
+        message: query,
+        buddyId: forcedBuddyId ?? null,
+        history: options?.history?.slice(-4) ?? [],
+      }),
+      signal: options?.signal,
+    });
+
+    if (res.status === 429) {
+      const busyReply: BuddyAgentResponse = {
+        buddyId: baseRoute.buddyId,
+        route: baseRoute,
+        leadLine: '잠깐만 기다려 주세요!',
+        answer: '지금 다른 질문에 답변하는 중이에요. 몇 초 뒤에 다시 물어봐 주시면 바로 도와드릴게요!',
+        source: 'rag-api',
+      };
+      callbacks?.onMeta?.({
+        buddyId: busyReply.buddyId,
+        leadLine: busyReply.leadLine,
+        source: 'rag-api',
+      });
+      callbacks?.onDelta?.(busyReply.answer, busyReply.answer);
+      return busyReply;
+    }
+
+    if (res.ok && res.body) {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+      let currentEvent = 'message';
+      let buddyId: BuddyId = baseRoute.buddyId;
+      let leadLine = pickOne(ROUTE_RULES[buddyId].leadLines, query.length);
+      let links: BuddyLinkSuggestion[] = [];
+      let model: string | undefined;
+      let answer = '';
+      let streamError = false;
+
+      const handleEvent = (eventName: string, dataLine: string) => {
+        if (!dataLine) return;
+        try {
+          const parsed = JSON.parse(dataLine) as Record<string, unknown>;
+          if (eventName === 'meta') {
+            const rawBuddy = parsed.buddyId;
+            if (rawBuddy === 'buggy' || rawBuddy === 'lumo' || rawBuddy === 'pip') {
+              buddyId = rawBuddy;
+            }
+            if (typeof parsed.leadLine === 'string' && parsed.leadLine) {
+              leadLine = parsed.leadLine;
+            }
+            if (Array.isArray(parsed.links)) {
+              links = parsed.links as BuddyLinkSuggestion[];
+            }
+            if (typeof parsed.model === 'string') {
+              model = parsed.model;
+            }
+            callbacks?.onMeta?.({ buddyId, leadLine, links, model, source: 'rag-api' });
+          } else if (eventName === 'delta') {
+            const chunk = typeof parsed.text === 'string' ? parsed.text : '';
+            if (chunk) {
+              answer += chunk;
+              callbacks?.onDelta?.(chunk, answer);
+            }
+          } else if (eventName === 'error') {
+            streamError = true;
+          }
+        } catch {
+          // ignore malformed SSE JSON chunk
+        }
+      };
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() ?? '';
+
+        for (const line of lines) {
+          if (line.startsWith('event:')) {
+            currentEvent = line.slice(6).trim();
+          } else if (line.startsWith('data:')) {
+            handleEvent(currentEvent, line.slice(5).trim());
+          } else if (line === '') {
+            currentEvent = 'message';
+          }
+        }
+      }
+
+      if (!streamError && answer.trim().length > 0) {
+        return {
+          buddyId,
+          route: { ...baseRoute, buddyId },
+          leadLine,
+          answer: answer.trim(),
+          links,
+          model,
+          source: 'rag-api',
+        };
+      }
+    }
+  } catch {
+    // AI_DISABLED(503) or local LLM offline -> gracefully fall back to mock-router below
+  }
+
+  const fallback = await askBuddyAgentMock(query, forcedBuddyId);
+  callbacks?.onMeta?.({
+    buddyId: fallback.buddyId,
+    leadLine: fallback.leadLine,
+    links: fallback.links,
+    source: 'mock-router',
+  });
+  callbacks?.onDelta?.(fallback.answer, fallback.answer);
+  return fallback;
+}
+
+/**
+ * Main AI Agent entry point (non-streaming convenience wrapper).
  */
 export async function askBuddyAgent(
+  rawQuery: string,
+  forcedBuddyId?: BuddyId,
+): Promise<BuddyAgentResponse> {
+  return streamBuddyAgent(rawQuery, { forcedBuddyId });
+}
+
+async function askBuddyAgentMock(
   rawQuery: string,
   forcedBuddyId?: BuddyId,
 ): Promise<BuddyAgentResponse> {

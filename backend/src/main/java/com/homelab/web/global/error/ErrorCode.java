@@ -14,6 +14,9 @@ public enum ErrorCode {
     CATEGORY_IN_USE(HttpStatus.CONFLICT, "CATEGORY_IN_USE", "게시글이 연결된 카테고리는 삭제할 수 없습니다."),
     MEDIA_IN_USE(HttpStatus.CONFLICT, "MEDIA_IN_USE", "대표 이미지로 사용 중인 파일입니다."),
     ACCOUNT_LOCKED(HttpStatus.LOCKED, "ACCOUNT_LOCKED", "로그인 시도 횟수를 초과했습니다. 잠시 후 다시 시도해 주세요."),
+    AI_DISABLED(HttpStatus.SERVICE_UNAVAILABLE, "AI_DISABLED", "로컬 AI 엔진이 아직 활성화되지 않았습니다."),
+    AI_BUSY(HttpStatus.TOO_MANY_REQUESTS, "AI_BUSY", "현재 다른 질문에 답변 중입니다. 잠시 후 다시 시도해 주세요."),
+    AI_UNAVAILABLE(HttpStatus.BAD_GATEWAY, "AI_UNAVAILABLE", "로컬 AI 추론 서버에 연결할 수 없습니다."),
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_SERVER_ERROR", "서버 내부 오류가 발생했습니다.");
 
     private final HttpStatus status;

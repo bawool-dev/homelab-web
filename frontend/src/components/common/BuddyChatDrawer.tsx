@@ -9,7 +9,11 @@ import {
   type BuddyId,
   type OpenBuddyChatDetail,
 } from '../../content/buddies';
-import { askBuddyAgent, type BuddyLinkSuggestion } from '../../services/buddyRouter';
+import {
+  streamBuddyAgent,
+  type BuddyHistoryTurn,
+  type BuddyLinkSuggestion,
+} from '../../services/buddyRouter';
 import { TinyBugTrioIcon } from './TinyBugTrioIcon';
 
 interface ChatMessage {
@@ -43,6 +47,15 @@ export function BuddyChatDrawer() {
     if (!text || thinking) return;
 
     const targetBuddy = overrideBuddy ?? activeBuddy;
+    const recentHistory: BuddyHistoryTurn[] = messages
+      .slice(-4)
+      .filter((m) => m.text.trim().length > 0)
+      .map((m) => ({
+        role: m.role === 'user' ? 'user' : 'assistant',
+        content: m.text.slice(0, 750),
+      }));
+
+    const botMsgId = `b-${Date.now()}`;
     setMessages((prev) => [
       ...prev,
       {
@@ -51,27 +64,57 @@ export function BuddyChatDrawer() {
         buddyId: targetBuddy,
         text,
       },
+      {
+        id: botMsgId,
+        role: 'buddy',
+        buddyId: targetBuddy,
+        text: '',
+      },
     ]);
     setInput('');
     setThinking(true);
 
-    const [reply] = await Promise.all([
-      askBuddyAgent(text, overrideBuddy),
-      new Promise((resolve) => window.setTimeout(resolve, 360)),
-    ]);
+    const reply = await streamBuddyAgent(text, {
+      forcedBuddyId: overrideBuddy,
+      history: recentHistory,
+      callbacks: {
+        onMeta: (meta) => {
+          setActiveBuddy(meta.buddyId);
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === botMsgId
+                ? {
+                    ...m,
+                    buddyId: meta.buddyId,
+                    leadLine: meta.leadLine,
+                    links: meta.links,
+                  }
+                : m,
+            ),
+          );
+        },
+        onDelta: (_delta, accumulated) => {
+          setMessages((prev) =>
+            prev.map((m) => (m.id === botMsgId ? { ...m, text: accumulated } : m)),
+          );
+        },
+      },
+    });
 
     setActiveBuddy(reply.buddyId);
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: `b-${Date.now()}`,
-        role: 'buddy',
-        buddyId: reply.buddyId,
-        leadLine: reply.leadLine,
-        text: reply.answer,
-        links: reply.links,
-      },
-    ]);
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === botMsgId
+          ? {
+              ...m,
+              buddyId: reply.buddyId,
+              leadLine: reply.leadLine,
+              text: reply.answer,
+              links: reply.links,
+            }
+          : m,
+      ),
+    );
     setThinking(false);
   };
 

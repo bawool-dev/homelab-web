@@ -55,3 +55,12 @@ app:
     initial-password: ${ADMIN_INITIAL_PASSWORD:}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  ai:
+    enabled: ${AI_ENABLED:false}
+    base-url: ${AI_BASE_URL:http://localhost:10100/inference/v1}
+    model: ${AI_MODEL:qwen3-30b-a3b}
+    api-key: ${AI_API_KEY:}
+    timeout-seconds: ${AI_TIMEOUT_SECONDS:120}
+    max-tokens: ${AI_MAX_TOKENS:512}
+    max-concurrent: ${AI_MAX_CONCURRENT:2}
+    temperature: ${AI_TEMPERATURE:0.7}

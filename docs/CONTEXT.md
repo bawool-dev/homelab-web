@@ -21,7 +21,8 @@
 - [완료] M4 실서버 배포 완료(집 Proxmox Ubuntu VM 배포, 초기 콘텐츠·관리자·백업 Cron 구성, Cloudflare 도메인 및 이중 공유기 포트포워딩 연결)
 - [완료] 공개 UI Cozy Desk AI Buddies 개편 및 모바일 반응형 최적화 (`c89e546`, `b1740bf`, `ee52eb7`)
 - [완료] 관리자 7화면 + 공통 모달/에디터 Cozy Desk AI Buddies 톤 통일 + 푸터 상시 `Admin` 숨김 및 홈 AI Buddies 시크릿 클릭(`pip → lumo → buggy`) Admin 입구 이스터에그 구현
-- [진행 예정] 로컬 LLM(`Magnitude` / `Ollama` OpenAI 호환 API · FIREBAT F2 + 64GB RAM) AI Buddies RAG·SSE 스트리밍 연동 및 실서버 운영 점검
+- [완료] 로컬 LLM(`Magnitude` / `Ollama` OpenAI 호환 API) AI Buddies 경량 MariaDB RAG · SSE 실시간 스트리밍 연동, `Semaphore` 동시성 제한, Nginx 스트리밍/Rate Limit 설정, 통합 테스트 및 설치 가이드([AI_LOCAL_LLM_GUIDE.md](AI_LOCAL_LLM_GUIDE.md)) 작성
+- [진행 예정] 집 미니 PC(FIREBAT F2 · 64GB RAM) Proxmox에 Magnitude + Gemma/Qwen 설치 후 `.env` 연결 및 실서버 운영 점검
 - [미착수] M6 2차 확장(메일 서비스, 다이어리·일정·TODO)
 
 ## 2.1 확정된 설계 결정사항

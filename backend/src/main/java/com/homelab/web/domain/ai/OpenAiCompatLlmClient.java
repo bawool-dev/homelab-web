@@ -1,0 +1,242 @@
+package com.homelab.web.domain.ai;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.homelab.web.domain.ai.dto.AiChatRequest.AiHistoryTurn;
+import com.homelab.web.global.error.BusinessException;
+import com.homelab.web.global.error.ErrorCode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+
+/**
+ * OpenAI 호환 API 클라이언트 (Magnitude :10100/inference/v1 및 Ollama :11434/v1 공용).
+ */
+@Component
+public class OpenAiCompatLlmClient {
+
+    private static final Logger log = LoggerFactory.getLogger(OpenAiCompatLlmClient.class);
+
+    private final AiProperties properties;
+    private final ObjectMapper objectMapper;
+    private final HttpClient httpClient;
+
+    public OpenAiCompatLlmClient(AiProperties properties, ObjectMapper objectMapper) {
+        this.properties = properties;
+        this.objectMapper = objectMapper;
+        this.httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(10))
+                .build();
+    }
+
+    public String chatComplete(String systemPrompt, List<AiHistoryTurn> history, String userMessage) {
+        HttpRequest request = buildChatRequest(systemPrompt, history, userMessage, false);
+        try {
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                log.warn("Local LLM non-2xx response: status={}", response.statusCode());
+                throw new BusinessException(ErrorCode.AI_UNAVAILABLE);
+            }
+            JsonNode root = objectMapper.readTree(response.body());
+            String content = root.path("choices").path(0).path("message").path("content").asText("");
+            String cleaned = stripThinkBlocks(content).trim();
+            if (!StringUtils.hasText(cleaned)) {
+                throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "AI 응답이 비어 있습니다.");
+            }
+            return cleaned;
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "AI 응답 생성이 중단되었습니다.");
+        } catch (IOException ex) {
+            log.warn("Local LLM request failed: {}", ex.getMessage());
+            throw new BusinessException(ErrorCode.AI_UNAVAILABLE);
+        }
+    }
+
+    public void chatStream(
+            String systemPrompt,
+            List<AiHistoryTurn> history,
+            String userMessage,
+            Consumer<String> onDelta
+    ) {
+        HttpRequest request = buildChatRequest(systemPrompt, history, userMessage, true);
+        try {
+            HttpResponse<InputStream> response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                log.warn("Local LLM stream non-2xx response: status={}", response.statusCode());
+                throw new BusinessException(ErrorCode.AI_UNAVAILABLE);
+            }
+
+            ThinkTagStreamFilter filter = new ThinkTagStreamFilter();
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (!line.startsWith("data:")) {
+                        continue;
+                    }
+                    String payload = line.substring(5).trim();
+                    if (payload.isEmpty() || "[DONE]".equals(payload)) {
+                        if ("[DONE]".equals(payload)) {
+                            break;
+                        }
+                        continue;
+                    }
+                    JsonNode node = objectMapper.readTree(payload);
+                    String chunk = node.path("choices").path(0).path("delta").path("content").asText("");
+                    if (!chunk.isEmpty()) {
+                        String safeChunk = filter.process(chunk);
+                        if (!safeChunk.isEmpty()) {
+                            onDelta.accept(safeChunk);
+                        }
+                    }
+                }
+            }
+            String remaining = filter.flush();
+            if (!remaining.isEmpty()) {
+                onDelta.accept(remaining);
+            }
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "AI 스트리밍이 중단되었습니다.");
+        } catch (IOException ex) {
+            log.warn("Local LLM stream failed: {}", ex.getMessage());
+            throw new BusinessException(ErrorCode.AI_UNAVAILABLE);
+        }
+    }
+
+    private HttpRequest buildChatRequest(
+            String systemPrompt,
+            List<AiHistoryTurn> history,
+            String userMessage,
+            boolean stream
+    ) {
+        String base = properties.getBaseUrl().trim();
+        while (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        URI endpoint = URI.create(base + "/chat/completions");
+
+        List<Map<String, String>> messages = new ArrayList<>();
+        messages.add(Map.of("role", "system", "content", systemPrompt));
+        if (history != null) {
+            for (AiHistoryTurn turn : history) {
+                messages.add(Map.of("role", turn.role(), "content", turn.content()));
+            }
+        }
+        messages.add(Map.of("role", "user", "content", userMessage));
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", properties.getModel());
+        body.put("messages", messages);
+        body.put("max_tokens", properties.getMaxTokens());
+        body.put("temperature", properties.getTemperature());
+        body.put("stream", stream);
+
+        try {
+            String json = objectMapper.writeValueAsString(body);
+            HttpRequest.Builder builder = HttpRequest.newBuilder(endpoint)
+                    .timeout(Duration.ofSeconds(properties.getTimeoutSeconds()))
+                    .header("Content-Type", "application/json")
+                    .header("Accept", stream ? "text/event-stream" : "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
+            if (StringUtils.hasText(properties.getApiKey())) {
+                builder.header("Authorization", "Bearer " + properties.getApiKey().trim());
+            }
+            return builder.build();
+        } catch (IOException ex) {
+            throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "AI 요청 직렬화에 실패했습니다.");
+        }
+    }
+
+    static String stripThinkBlocks(String text) {
+        if (text == null) {
+            return "";
+        }
+        return text.replaceAll("(?s)<think>.*?</think>", "").trim();
+    }
+
+    /**
+     * Qwen3 등의 모델이 스트리밍 초반에 <think>...</think> 내부 추론을 보낼 경우 화면에 노출되지 않도록 필터링합니다.
+     */
+    static final class ThinkTagStreamFilter {
+        private static final String OPEN_TAG = "<think>";
+        private static final String CLOSE_TAG = "</think>";
+
+        private final StringBuilder buffer = new StringBuilder();
+        private boolean insideThink = false;
+
+        String process(String chunk) {
+            buffer.append(chunk);
+            StringBuilder out = new StringBuilder();
+
+            while (!buffer.isEmpty()) {
+                if (insideThink) {
+                    int closeIdx = buffer.indexOf(CLOSE_TAG);
+                    if (closeIdx >= 0) {
+                        buffer.delete(0, closeIdx + CLOSE_TAG.length());
+                        insideThink = false;
+                        // Strip leading whitespace right after </think>
+                        while (!buffer.isEmpty() && Character.isWhitespace(buffer.charAt(0))) {
+                            buffer.deleteCharAt(0);
+                        }
+                    } else {
+                        int keep = Math.min(buffer.length(), CLOSE_TAG.length() - 1);
+                        if (buffer.length() > keep) {
+                            buffer.delete(0, buffer.length() - keep);
+                        }
+                        break;
+                    }
+                } else {
+                    int openIdx = buffer.indexOf(OPEN_TAG);
+                    if (openIdx >= 0) {
+                        if (openIdx > 0) {
+                            out.append(buffer, 0, openIdx);
+                        }
+                        buffer.delete(0, openIdx + OPEN_TAG.length());
+                        insideThink = true;
+                    } else {
+                        int safeLen = buffer.length() - (OPEN_TAG.length() - 1);
+                        if (safeLen > 0) {
+                            out.append(buffer, 0, safeLen);
+                            buffer.delete(0, safeLen);
+                        }
+                        break;
+                    }
+                }
+            }
+            return out.toString();
+        }
+
+        String flush() {
+            if (insideThink || buffer.isEmpty()) {
+                buffer.setLength(0);
+                return "";
+            }
+            String rem = buffer.toString();
+            buffer.setLength(0);
+            return rem;
+        }
+    }
+}
