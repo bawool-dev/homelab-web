@@ -12,6 +12,7 @@ import com.homelab.web.global.error.ErrorCode;
 import com.homelab.web.global.error.ErrorResponse;
 import com.homelab.web.global.response.PageResponse;
 import com.homelab.web.global.validation.ValidationPatterns;
+import com.homelab.web.global.web.ViewDeduplicator;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -30,17 +31,20 @@ public class PostService {
     private final PostRepository postRepository;
     private final CategoryService categoryService;
     private final MediaService mediaService;
+    private final ViewDeduplicator viewDeduplicator;
     private final Clock clock;
 
     public PostService(
             PostRepository postRepository,
             CategoryService categoryService,
             MediaService mediaService,
+            ViewDeduplicator viewDeduplicator,
             Clock clock
     ) {
         this.postRepository = postRepository;
         this.categoryService = categoryService;
         this.mediaService = mediaService;
+        this.viewDeduplicator = viewDeduplicator;
         this.clock = clock;
     }
 
@@ -55,10 +59,13 @@ public class PostService {
         return PageResponse.from(found.map(PostSummaryResponse::from));
     }
 
-    @Transactional(readOnly = true)
-    public PostDetailResponse getPublicBySlug(String slug) {
+    @Transactional
+    public PostDetailResponse getPublicBySlug(String slug, String clientIp) {
         Post target = postRepository.findBySlugAndStatus(slug, PostStatus.PUBLISHED)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "게시글을 찾을 수 없습니다."));
+        if (viewDeduplicator.shouldCount("post:" + target.getId(), clientIp)) {
+            postRepository.incrementViewCount(target.getId());
+        }
         Post older = firstOrNull(postRepository.findPreviousPublished(target.getPublishedAt(), target.getId(), SINGLE_ITEM));
         Post newer = firstOrNull(postRepository.findNextPublished(target.getPublishedAt(), target.getId(), SINGLE_ITEM));
         return PostDetailResponse.from(target, older, newer);

@@ -14,12 +14,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -34,17 +38,26 @@ public class AiBuddyService {
     private final AiProperties properties;
     private final HomelabRagContextBuilder ragContextBuilder;
     private final OpenAiCompatLlmClient llmClient;
+    private final AiDailyQuotaLimiter quotaLimiter;
+    private final AiQueryLogRepository queryLogRepository;
+    private final Clock clock;
     private final Semaphore concurrencyGuard;
     private final ExecutorService streamExecutor;
 
     public AiBuddyService(
             AiProperties properties,
             HomelabRagContextBuilder ragContextBuilder,
-            OpenAiCompatLlmClient llmClient
+            OpenAiCompatLlmClient llmClient,
+            AiDailyQuotaLimiter quotaLimiter,
+            AiQueryLogRepository queryLogRepository,
+            Clock clock
     ) {
         this.properties = properties;
         this.ragContextBuilder = ragContextBuilder;
         this.llmClient = llmClient;
+        this.quotaLimiter = quotaLimiter;
+        this.queryLogRepository = queryLogRepository;
+        this.clock = clock;
         this.concurrencyGuard = new Semaphore(properties.getMaxConcurrent(), true);
         this.streamExecutor = Executors.newVirtualThreadPerTaskExecutor();
     }
@@ -58,22 +71,37 @@ public class AiBuddyService {
         );
     }
 
-    public AiChatResponse chat(AiChatRequest request) {
+    public AiChatResponse chat(AiChatRequest request, String clientIp, boolean isAdmin) {
         ensureEnabled();
+        String requestedBuddy = request.buddyId() != null ? request.buddyId() : "buggy";
+        try {
+            quotaLimiter.checkAndConsume(clientIp, isAdmin);
+        } catch (BusinessException ex) {
+            recordLog(requestedBuddy, request.message(), "RATE_LIMITED", 0, isAdmin);
+            throw ex;
+        }
+
         if (!concurrencyGuard.tryAcquire()) {
+            recordLog(requestedBuddy, request.message(), "BUSY", 0, isAdmin);
             throw new BusinessException(ErrorCode.AI_BUSY);
         }
+
+        long startedNs = System.nanoTime();
+        String resolvedBuddy = requestedBuddy;
         try {
             RagPromptBundle bundle = ragContextBuilder.build(request.message(), request.buddyId());
+            resolvedBuddy = bundle.buddyId();
             String rawAnswer = llmClient.chatComplete(bundle.systemPrompt(), request.history(), request.message());
 
-            String resolvedBuddy = bundle.buddyId();
             String answer = rawAnswer;
             if (bundle.autoRouteByLlm()) {
                 ParsedBuddyPrefix parsed = extractBuddyPrefix(rawAnswer, bundle.buddyId());
                 resolvedBuddy = parsed.buddyId();
                 answer = parsed.cleanText();
             }
+
+            int latencyMs = elapsedMs(startedNs);
+            recordLog(resolvedBuddy, request.message(), "SUCCESS", latencyMs, isAdmin);
 
             return new AiChatResponse(
                     resolvedBuddy,
@@ -83,14 +111,26 @@ public class AiBuddyService {
                     properties.getModel(),
                     "rag-api"
             );
+        } catch (RuntimeException ex) {
+            recordLog(resolvedBuddy, request.message(), "ERROR", elapsedMs(startedNs), isAdmin);
+            throw ex;
         } finally {
             concurrencyGuard.release();
         }
     }
 
-    public SseEmitter streamChat(AiChatRequest request) {
+    public SseEmitter streamChat(AiChatRequest request, String clientIp, boolean isAdmin) {
         ensureEnabled();
+        String initialBuddy = request.buddyId() != null ? request.buddyId() : "buggy";
+        try {
+            quotaLimiter.checkAndConsume(clientIp, isAdmin);
+        } catch (BusinessException ex) {
+            recordLog(initialBuddy, request.message(), "RATE_LIMITED", 0, isAdmin);
+            throw ex;
+        }
+
         if (!concurrencyGuard.tryAcquire()) {
+            recordLog(initialBuddy, request.message(), "BUSY", 0, isAdmin);
             throw new BusinessException(ErrorCode.AI_BUSY);
         }
 
@@ -99,9 +139,11 @@ public class AiBuddyService {
             bundle = ragContextBuilder.build(request.message(), request.buddyId());
         } catch (RuntimeException ex) {
             concurrencyGuard.release();
+            recordLog(initialBuddy, request.message(), "ERROR", 0, isAdmin);
             throw ex;
         }
 
+        long startedNs = System.nanoTime();
         long emitterTimeoutMs = (properties.getTimeoutSeconds() + 10L) * 1000L;
         SseEmitter emitter = new SseEmitter(emitterTimeoutMs);
         AtomicBoolean released = new AtomicBoolean(false);
@@ -116,6 +158,7 @@ public class AiBuddyService {
         emitter.onError(err -> releaseOnce.run());
 
         streamExecutor.submit(() -> {
+            AtomicReference<String> finalBuddy = new AtomicReference<>(bundle.buddyId());
             try {
                 if (!bundle.autoRouteByLlm()) {
                     sendMeta(emitter, bundle.buddyId(), bundle);
@@ -126,7 +169,6 @@ public class AiBuddyService {
                             delta -> sendDelta(emitter, delta)
                     );
                 } else {
-                    // 1-pass LLM auto-routing: inspect leading [BUDDY:xxx] tag before sending meta
                     StringBuilder prefixBuffer = new StringBuilder();
                     AtomicBoolean metaSent = new AtomicBoolean(false);
 
@@ -151,6 +193,7 @@ public class AiBuddyService {
                                 if (matcher.find()) {
                                     String chosen = matcher.group(1).toLowerCase(Locale.ROOT);
                                     String rest = buffered.substring(matcher.end());
+                                    finalBuddy.set(chosen);
                                     sendMeta(emitter, chosen, bundle);
                                     metaSent.set(true);
                                     if (!rest.isEmpty()) {
@@ -170,12 +213,15 @@ public class AiBuddyService {
 
                     if (!metaSent.get()) {
                         ParsedBuddyPrefix parsed = extractBuddyPrefix(prefixBuffer.toString(), bundle.buddyId());
+                        finalBuddy.set(parsed.buddyId());
                         sendMeta(emitter, parsed.buddyId(), bundle);
                         if (!parsed.cleanText().isEmpty()) {
                             sendDelta(emitter, parsed.cleanText());
                         }
                     }
                 }
+
+                recordLog(finalBuddy.get(), request.message(), "SUCCESS", elapsedMs(startedNs), isAdmin);
 
                 emitter.send(SseEmitter.event()
                         .name("done")
@@ -185,9 +231,11 @@ public class AiBuddyService {
                 log.debug("SSE client disconnected during AI stream");
                 emitter.complete();
             } catch (BusinessException ex) {
+                recordLog(finalBuddy.get(), request.message(), "ERROR", elapsedMs(startedNs), isAdmin);
                 sendErrorAndComplete(emitter, ex.getErrorCode().getCode(), ex.getMessage());
             } catch (Exception ex) {
                 log.warn("Unexpected AI stream error: {}", ex.getMessage());
+                recordLog(finalBuddy.get(), request.message(), "ERROR", elapsedMs(startedNs), isAdmin);
                 sendErrorAndComplete(emitter, ErrorCode.AI_UNAVAILABLE.getCode(), ErrorCode.AI_UNAVAILABLE.getDefaultMessage());
             } finally {
                 releaseOnce.run();
@@ -195,6 +243,37 @@ public class AiBuddyService {
         });
 
         return emitter;
+    }
+
+    private void recordLog(String buddyId, String question, String status, int latencyMs, boolean isAdmin) {
+        try {
+            String safeQuestion = question == null ? "" : question.trim();
+            if (safeQuestion.length() > 500) {
+                safeQuestion = safeQuestion.substring(0, 500);
+            }
+            String safeBuddy = (buddyId == null || buddyId.isBlank()) ? "buggy" : buddyId;
+            String safeModel = (properties.getModel() == null || properties.getModel().isBlank())
+                    ? "unknown"
+                    : properties.getModel();
+            LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
+
+            queryLogRepository.save(new AiQueryLog(
+                    safeBuddy,
+                    safeModel,
+                    safeQuestion,
+                    status,
+                    latencyMs,
+                    isAdmin,
+                    now
+            ));
+        } catch (Exception ex) {
+            log.warn("Failed to save AI query log: {}", ex.getMessage());
+        }
+    }
+
+    private int elapsedMs(long startedNs) {
+        long ms = (System.nanoTime() - startedNs) / 1_000_000L;
+        return (int) Math.min(Integer.MAX_VALUE, Math.max(0L, ms));
     }
 
     private void sendMeta(SseEmitter emitter, String buddyId, RagPromptBundle bundle) {

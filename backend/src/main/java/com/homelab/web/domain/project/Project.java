@@ -76,6 +76,9 @@ public class Project extends BaseTimeEntity {
     @Column(name = "sort_order", nullable = false)
     private int sortOrder = 100;
 
+    @Column(name = "view_count", nullable = false)
+    private long viewCount = 0L;
+
     protected Project() {
     }
 
@@ -209,5 +212,9 @@ public class Project extends BaseTimeEntity {
 
     public int getSortOrder() {
         return sortOrder;
+    }
+
+    public long getViewCount() {
+        return viewCount;
     }
 }

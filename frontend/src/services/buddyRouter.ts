@@ -216,11 +216,25 @@ export async function streamBuddyAgent(
     });
 
     if (res.status === 429) {
+      let limitMessage =
+        '지금 다른 질문에 답변하는 중이에요. 몇 초 뒤에 다시 물어봐 주시면 바로 도와드릴게요!';
+      let limitLead = '잠깐만 기다려 주세요!';
+      try {
+        const errJson = (await res.json()) as { code?: string; message?: string };
+        if (errJson.message) {
+          limitMessage = errJson.message;
+        }
+        if (errJson.code === 'AI_RATE_LIMITED') {
+          limitLead = '오늘 질문 한도에 도달했어요!';
+        }
+      } catch {
+        // fallback to default message
+      }
       const busyReply: BuddyAgentResponse = {
         buddyId: baseRoute.buddyId,
         route: baseRoute,
-        leadLine: '잠깐만 기다려 주세요!',
-        answer: '지금 다른 질문에 답변하는 중이에요. 몇 초 뒤에 다시 물어봐 주시면 바로 도와드릴게요!',
+        leadLine: limitLead,
+        answer: limitMessage,
         source: 'rag-api',
       };
       callbacks?.onMeta?.({

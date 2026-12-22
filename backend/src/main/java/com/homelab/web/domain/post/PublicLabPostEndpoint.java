@@ -4,6 +4,8 @@ import com.homelab.web.domain.post.dto.PostDetailResponse;
 import com.homelab.web.domain.post.dto.PostSummaryResponse;
 import com.homelab.web.global.response.ApiResponse;
 import com.homelab.web.global.response.PageResponse;
+import com.homelab.web.global.web.ClientIpResolver;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -27,7 +29,10 @@ public class PublicLabPostEndpoint {
     }
 
     @GetMapping("/{slug}")
-    public ApiResponse<PostDetailResponse> fetchPublishedDetail(@PathVariable String slug) {
-        return ApiResponse.of(postService.getPublicBySlug(slug));
+    public ApiResponse<PostDetailResponse> fetchPublishedDetail(
+            @PathVariable String slug,
+            HttpServletRequest httpRequest
+    ) {
+        return ApiResponse.of(postService.getPublicBySlug(slug, ClientIpResolver.resolve(httpRequest)));
     }
 }

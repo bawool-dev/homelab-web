@@ -9,6 +9,7 @@ import com.homelab.web.global.error.BusinessException;
 import com.homelab.web.global.error.ErrorCode;
 import com.homelab.web.global.error.ErrorResponse;
 import com.homelab.web.global.response.PageResponse;
+import com.homelab.web.global.web.ViewDeduplicator;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -24,10 +25,16 @@ public class ProjectService {
 
     private final ProjectRepository projectRepository;
     private final MediaService mediaService;
+    private final ViewDeduplicator viewDeduplicator;
 
-    public ProjectService(ProjectRepository projectRepository, MediaService mediaService) {
+    public ProjectService(
+            ProjectRepository projectRepository,
+            MediaService mediaService,
+            ViewDeduplicator viewDeduplicator
+    ) {
         this.projectRepository = projectRepository;
         this.mediaService = mediaService;
+        this.viewDeduplicator = viewDeduplicator;
     }
 
     @Transactional(readOnly = true)
@@ -37,10 +44,13 @@ public class ProjectService {
         return PageResponse.from(found.map(ProjectSummaryResponse::from));
     }
 
-    @Transactional(readOnly = true)
-    public ProjectDetailResponse getPublicBySlug(String slug) {
+    @Transactional
+    public ProjectDetailResponse getPublicBySlug(String slug, String clientIp) {
         Project item = projectRepository.findBySlugAndVisibleTrue(slug)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "프로젝트를 찾을 수 없습니다."));
+        if (viewDeduplicator.shouldCount("project:" + item.getId(), clientIp)) {
+            projectRepository.incrementViewCount(item.getId());
+        }
         return ProjectDetailResponse.from(item);
     }
 

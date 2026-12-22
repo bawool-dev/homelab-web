@@ -4,6 +4,8 @@ import com.homelab.web.domain.project.dto.ProjectDetailResponse;
 import com.homelab.web.domain.project.dto.ProjectSummaryResponse;
 import com.homelab.web.global.response.ApiResponse;
 import com.homelab.web.global.response.PageResponse;
+import com.homelab.web.global.web.ClientIpResolver;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -26,7 +28,10 @@ public class PublicProjectEndpoint {
     }
 
     @GetMapping("/{slug}")
-    public ApiResponse<ProjectDetailResponse> fetchVisibleDetail(@PathVariable String slug) {
-        return ApiResponse.of(projectService.getPublicBySlug(slug));
+    public ApiResponse<ProjectDetailResponse> fetchVisibleDetail(
+            @PathVariable String slug,
+            HttpServletRequest httpRequest
+    ) {
+        return ApiResponse.of(projectService.getPublicBySlug(slug, ClientIpResolver.resolve(httpRequest)));
     }
 }

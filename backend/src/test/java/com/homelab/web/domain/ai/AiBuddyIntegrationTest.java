@@ -2,6 +2,7 @@ package com.homelab.web.domain.ai;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.homelab.web.support.TestAuthHelper;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -12,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -47,6 +49,12 @@ class AiBuddyIntegrationTest {
 
     @Autowired
     private AiProperties aiProperties;
+
+    @Autowired
+    private AiDailyQuotaLimiter quotaLimiter;
+
+    @Autowired
+    private AiQueryLogRepository queryLogRepository;
 
     @BeforeAll
     static void startMockLlmServer() throws IOException {
@@ -133,6 +141,10 @@ class AiBuddyIntegrationTest {
         aiProperties.setEnabled(false);
         aiProperties.setBaseUrl(mockBaseUrl);
         aiProperties.setModel("qwen3-30b-a3b");
+        aiProperties.setDailyLimitPerIp(20);
+        aiProperties.setDailyLimitGlobal(300);
+        quotaLimiter.reset();
+        queryLogRepository.deleteAll();
         lastCapturedRequestBody.set("");
     }
 
@@ -259,6 +271,59 @@ class AiBuddyIntegrationTest {
             }
         }
         assertThat(streamedText.toString()).isEqualTo("조금 지쳤을 땐 잠깐 쉬어가도 괜찮아요 ✨");
+    }
+
+    @Test
+    @DisplayName("IP별 일일 한도 초과 시 429 차단, 관리자 로그인 세션은 제한 해제 및 대시보드 모델별·질의 통계 집계")
+    void quotaEnforcementAdminBypassAndDashboardAnalytics() throws Exception {
+        aiProperties.setEnabled(true);
+        aiProperties.setDailyLimitPerIp(2);
+        aiProperties.setDailyLimitGlobal(10);
+
+        // 1) 비로그인 방문자 IP로 2회 성공 (qwen 모델)
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(post("/api/v1/ai/chat")
+                            .header("X-Real-IP", "203.0.113.10")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"message":"Proxmox 홈랩 구조 알려줘","buddyId":"buggy"}
+                                    """))
+                    .andExpect(status().isOk());
+        }
+
+        // 2) 동일 IP 3번째 요청은 429 AI_RATE_LIMITED 차단
+        mockMvc.perform(post("/api/v1/ai/chat")
+                        .header("X-Real-IP", "203.0.113.10")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"message":"세 번째 질문","buddyId":"buggy"}
+                                """))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("AI_RATE_LIMITED"));
+
+        // 3) 모델 변경(gemma) 후 관리자 로그인 세션은 동일 IP라도 제한 없이 통과
+        aiProperties.setModel("gemma3-4b");
+        MockHttpSession adminSession = TestAuthHelper.loginAsAdmin(mockMvc).session();
+        mockMvc.perform(post("/api/v1/ai/chat")
+                        .session(adminSession)
+                        .header("X-Real-IP", "203.0.113.10")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"message":"관리자 모델 테스트","buddyId":"lumo"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.model").value("gemma3-4b"));
+
+        // 4) 관리자 대시보드에 AI 한도·버디·모델별 비교·최근 질문 로그가 함께 반환됨
+        mockMvc.perform(get("/api/v1/admin/dashboard").session(adminSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.aiAnalytics.todayVisitorCalls").value(2))
+                .andExpect(jsonPath("$.data.aiAnalytics.dailyLimitPerIp").value(2))
+                .andExpect(jsonPath("$.data.aiAnalytics.dailyLimitGlobal").value(10))
+                .andExpect(jsonPath("$.data.aiAnalytics.rateLimitedCount").value(1))
+                .andExpect(jsonPath("$.data.aiAnalytics.modelStats.length()").value(2))
+                .andExpect(jsonPath("$.data.aiAnalytics.recentQueries.length()").value(4))
+                .andExpect(jsonPath("$.data.visitorStats.totalPostViews").isNumber());
     }
 
     @Test

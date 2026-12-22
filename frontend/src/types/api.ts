@@ -150,6 +150,38 @@ export interface MediaItem {
   createdAt: string;
 }
 
+export interface PopularContentItem {
+  id: number;
+  title: string;
+  slug: string;
+  categoryOrType: string;
+  viewCount: number;
+}
+
+export interface BuddyStatItem {
+  buddyId: string;
+  count: number;
+}
+
+export interface ModelStatItem {
+  modelName: string;
+  totalCalls: number;
+  successCalls: number;
+  errorCalls: number;
+  avgLatencyMs: number;
+}
+
+export interface RecentAiQueryItem {
+  id: number;
+  buddyId: string;
+  modelName: string;
+  question: string;
+  status: string;
+  latencyMs: number;
+  adminRequest: boolean;
+  createdAt: string;
+}
+
 export interface DashboardData {
   counts: {
     publishedPosts: number;
@@ -164,4 +196,25 @@ export interface DashboardData {
     status: string;
     updatedAt: string;
   }>;
+  visitorStats: {
+    totalPostViews: number;
+    totalProjectViews: number;
+    topPosts: PopularContentItem[];
+    topProjects: PopularContentItem[];
+  };
+  aiAnalytics: {
+    enabled: boolean;
+    currentModel: string;
+    todayVisitorCalls: number;
+    dailyLimitGlobal: number;
+    dailyLimitPerIp: number;
+    todayUniqueIps: number;
+    totalQueries: number;
+    todayTotalQueries: number;
+    rateLimitedCount: number;
+    errorCount: number;
+    buddyStats: BuddyStatItem[];
+    modelStats: ModelStatItem[];
+    recentQueries: RecentAiQueryItem[];
+  };
 }

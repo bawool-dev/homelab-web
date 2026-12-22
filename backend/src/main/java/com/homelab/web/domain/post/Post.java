@@ -52,6 +52,9 @@ public class Post extends BaseTimeEntity {
     @Column(name = "published_at")
     private LocalDateTime publishedAt;
 
+    @Column(name = "view_count", nullable = false)
+    private long viewCount = 0L;
+
     protected Post() {
     }
 
@@ -134,5 +137,9 @@ public class Post extends BaseTimeEntity {
 
     public LocalDateTime getPublishedAt() {
         return publishedAt;
+    }
+
+    public long getViewCount() {
+        return viewCount;
     }
 }

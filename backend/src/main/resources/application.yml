@@ -64,3 +64,5 @@ app:
     max-tokens: ${AI_MAX_TOKENS:512}
     max-concurrent: ${AI_MAX_CONCURRENT:2}
     temperature: ${AI_TEMPERATURE:0.35}
+    daily-limit-per-ip: ${AI_DAILY_LIMIT_PER_IP:20}
+    daily-limit-global: ${AI_DAILY_LIMIT_GLOBAL:300}

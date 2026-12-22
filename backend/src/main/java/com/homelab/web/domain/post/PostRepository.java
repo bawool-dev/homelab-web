@@ -104,4 +104,14 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     int clearThumbnailByMediaId(@Param("mediaId") Long mediaId);
 
     List<Post> findTop5ByOrderByUpdatedAtDescIdDesc();
+
+    @Modifying(clearAutomatically = false, flushAutomatically = true)
+    @Query("UPDATE Post p SET p.viewCount = p.viewCount + 1 WHERE p.id = :id")
+    int incrementViewCount(@Param("id") Long id);
+
+    @Query("SELECT COALESCE(SUM(p.viewCount), 0) FROM Post p WHERE p.status = com.homelab.web.domain.post.PostStatus.PUBLISHED")
+    long sumPublishedViewCount();
+
+    @EntityGraph(attributePaths = {"category"})
+    List<Post> findTop5ByStatusOrderByViewCountDescIdDesc(PostStatus status);
 }

@@ -15,6 +15,8 @@ public class AiProperties {
     private int maxTokens = 512;
     private int maxConcurrent = 2;
     private double temperature = 0.35;
+    private int dailyLimitPerIp = 20;
+    private int dailyLimitGlobal = 300;
 
     public boolean isEnabled() {
         return enabled;
@@ -78,5 +80,21 @@ public class AiProperties {
 
     public void setTemperature(double temperature) {
         this.temperature = Math.max(0.0, Math.min(1.5, temperature));
+    }
+
+    public int getDailyLimitPerIp() {
+        return dailyLimitPerIp;
+    }
+
+    public void setDailyLimitPerIp(int dailyLimitPerIp) {
+        this.dailyLimitPerIp = Math.max(1, dailyLimitPerIp);
+    }
+
+    public int getDailyLimitGlobal() {
+        return dailyLimitGlobal;
+    }
+
+    public void setDailyLimitGlobal(int dailyLimitGlobal) {
+        this.dailyLimitGlobal = Math.max(1, dailyLimitGlobal);
     }
 }
