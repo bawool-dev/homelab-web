@@ -48,6 +48,7 @@ management:
       show-details: never
 
 app:
+  site-url: ${SITE_URL:}
   upload:
     dir: ${UPLOAD_DIR:./uploads}
   admin:
