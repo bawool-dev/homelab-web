@@ -59,6 +59,10 @@ public class Todo extends BaseTimeEntity {
         applyDoneState(!this.done, now);
     }
 
+    public void setDone(boolean done, LocalDateTime now) {
+        applyDoneState(done, now);
+    }
+
     private void applyDoneState(boolean nextDone, LocalDateTime now) {
         if (nextDone && !this.done) {
             this.done = true;

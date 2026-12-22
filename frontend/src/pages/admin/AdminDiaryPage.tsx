@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   ChevronLeft,
@@ -18,6 +18,7 @@ import { PageMeta } from '../../components/common/PageMeta';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { LoadingView } from '../../components/common/StateViews';
 import { MarkdownViewer } from '../../components/markdown/MarkdownViewer';
+import { getLocalMonth, getLocalToday, shiftMonth } from '../../utils/dateUtils';
 
 const MOOD_OPTIONS: Array<{ value: DiaryMood; label: string; emoji: string; badgeClass: string }> = [
   { value: 'GREAT', label: '최고', emoji: '✨', badgeClass: 'bg-[#FBF4E2] text-[#8E6914] border-[#EAD59B]' },
@@ -34,24 +35,6 @@ interface DiaryDraft {
   mood: DiaryMood | null;
 }
 
-function getLocalToday(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function getLocalMonth(): string {
-  return getLocalToday().slice(0, 7);
-}
-
-function shiftMonth(ym: string, delta: number): string {
-  const [yStr, mStr] = ym.split('-');
-  const dt = new Date(Number(yStr), Number(mStr) - 1 + delta, 1);
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
-}
-
 function findMoodMeta(mood: DiaryMood | null) {
   return MOOD_OPTIONS.find((item) => item.value === mood) ?? null;
 }
@@ -63,6 +46,7 @@ export function AdminDiaryPage() {
   const [diaries, setDiaries] = useState<DiaryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ErrorResponse | null>(null);
+  const fetchSeqRef = useRef(0);
 
   const [selectedDiary, setSelectedDiary] = useState<DiaryItem | null>(null);
   const selectedId = selectedDiary?.id ?? null;
@@ -78,10 +62,12 @@ export function AdminDiaryPage() {
 
   const [deleteTarget, setDeleteTarget] = useState<DiaryItem | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<ErrorResponse | null>(null);
 
   const draftKey = selectedId ? `bwlab_draft_diary_${selectedId}` : 'bwlab_draft_diary_new';
 
   const fetchDiaries = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -89,11 +75,15 @@ export function AdminDiaryPage() {
         month: appliedSearch ? undefined : month,
         q: appliedSearch || undefined,
       });
+      if (seq !== fetchSeqRef.current) return;
       setDiaries(data);
     } catch (err) {
+      if (seq !== fetchSeqRef.current) return;
       setError(extractApiError(err));
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [month, appliedSearch]);
 
@@ -229,17 +219,19 @@ export function AdminDiaryPage() {
   const handleDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
+    setDeleteError(null);
     try {
       await adminApi.deleteDiary(deleteTarget.id);
       clearDraft(`bwlab_draft_diary_${deleteTarget.id}`);
       const wasSelected = selectedId === deleteTarget.id;
       setDeleteTarget(null);
       if (wasSelected) {
-        applyEditorState(null, true);
+        // 기존 새 글 임시 저장본이 있다면 덮어쓰지 않고 복원 (#1)
+        applyEditorState(null, false);
       }
       await fetchDiaries();
     } catch (err) {
-      setError(extractApiError(err));
+      setDeleteError(extractApiError(err));
     } finally {
       setDeleting(false);
     }
@@ -411,7 +403,10 @@ export function AdminDiaryPage() {
                 {selectedDiary && (
                   <button
                     type="button"
-                    onClick={() => setDeleteTarget(selectedDiary)}
+                    onClick={() => {
+                      setDeleteError(null);
+                      setDeleteTarget(selectedDiary);
+                    }}
                     className="inline-flex items-center gap-1 rounded-full border border-[#F3C8BC] bg-[#FCEEE9] px-3 py-1.5 text-xs font-semibold text-[#B84734] hover:bg-[#F8DDD4]"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -569,8 +564,17 @@ export function AdminDiaryPage() {
         danger
         busy={deleting}
         onConfirm={() => void handleDelete()}
-        onCancel={() => setDeleteTarget(null)}
-      />
+        onCancel={() => {
+          setDeleteError(null);
+          setDeleteTarget(null);
+        }}
+      >
+        {deleteError && (
+          <div className="rounded-2xl border border-[#F3C8BC] bg-[#FCEEE9] p-3 text-xs font-semibold text-[#B84734]">
+            {deleteError.message}
+          </div>
+        )}
+      </ConfirmModal>
     </div>
   );
 }

@@ -49,6 +49,16 @@ export function AdminLayout() {
   }
 
   const handleLogout = async () => {
+    try {
+      for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
+        const key = sessionStorage.key(i);
+        if (key && key.startsWith('bwlab_draft_')) {
+          sessionStorage.removeItem(key);
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
     await logout();
     navigate('/admin/login', { replace: true });
   };

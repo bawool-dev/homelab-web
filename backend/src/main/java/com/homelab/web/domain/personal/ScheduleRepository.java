@@ -12,7 +12,9 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long> {
     @Query("""
             SELECT s FROM Schedule s
             WHERE (:rangeEnd IS NULL OR s.startAt <= :rangeEnd)
-              AND (:rangeStart IS NULL OR s.endAt >= :rangeStart)
+              AND (:rangeStart IS NULL
+                   OR s.endAt > :rangeStart
+                   OR (s.endAt = :rangeStart AND s.startAt = :rangeStart))
             ORDER BY s.startAt ASC, s.id ASC
             """)
     List<Schedule> findOverlapping(

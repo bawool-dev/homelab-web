@@ -14,6 +14,7 @@ import type { ErrorResponse, TodoItem, TodoPriority } from '../../types/api';
 import { PageMeta } from '../../components/common/PageMeta';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { LoadingView } from '../../components/common/StateViews';
+import { getLocalToday } from '../../utils/dateUtils';
 
 type TodoFilter = 'ALL' | 'OPEN' | 'DONE';
 
@@ -22,14 +23,6 @@ const PRIORITY_META: Record<TodoPriority, { label: string; badgeClass: string }>
   MEDIUM: { label: '보통', badgeClass: 'bg-[#FBF4E2] text-[#8E6914] border-[#EAD59B]' },
   LOW: { label: '낮음', badgeClass: 'bg-[#EEF4EF] text-[#3F6B46] border-[#C5DBC8]' },
 };
-
-function getLocalToday(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
 
 function getDueBadge(dueDate: string | null, done: boolean, today: string): { label: string; className: string } | null {
   if (!dueDate) return null;
@@ -68,13 +61,14 @@ export function AdminTodoPage() {
   const [editPriority, setEditPriority] = useState<TodoPriority>('MEDIUM');
   const [editDone, setEditDone] = useState(false);
   const [updating, setUpdating] = useState(false);
+  const [editError, setEditError] = useState<ErrorResponse | null>(null);
 
   const [togglingId, setTogglingId] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TodoItem | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<ErrorResponse | null>(null);
 
   const fetchTodos = useCallback(async () => {
-    setLoading(true);
     setError(null);
     try {
       const data = await adminApi.getTodos();
@@ -126,11 +120,11 @@ export function AdminTodoPage() {
     }
   };
 
-  const handleToggle = async (id: number) => {
-    setTogglingId(id);
+  const handleToggle = async (item: TodoItem) => {
+    setTogglingId(item.id);
     setError(null);
     try {
-      await adminApi.toggleTodo(id);
+      await adminApi.toggleTodo(item.id, !item.done);
       await fetchTodos();
     } catch (err) {
       setError(extractApiError(err));
@@ -145,13 +139,14 @@ export function AdminTodoPage() {
     setEditDueDate(item.dueDate || '');
     setEditPriority(item.priority);
     setEditDone(item.done);
+    setEditError(null);
   };
 
   const handleUpdate = async (e: FormEvent) => {
     e.preventDefault();
     if (!editTarget || !editTitle.trim()) return;
     setUpdating(true);
-    setError(null);
+    setEditError(null);
     try {
       await adminApi.updateTodo(editTarget.id, {
         title: editTitle.trim(),
@@ -162,7 +157,7 @@ export function AdminTodoPage() {
       setEditTarget(null);
       await fetchTodos();
     } catch (err) {
-      setError(extractApiError(err));
+      setEditError(extractApiError(err));
     } finally {
       setUpdating(false);
     }
@@ -171,12 +166,13 @@ export function AdminTodoPage() {
   const handleDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
+    setDeleteError(null);
     try {
       await adminApi.deleteTodo(deleteTarget.id);
       setDeleteTarget(null);
       await fetchTodos();
     } catch (err) {
-      setError(extractApiError(err));
+      setDeleteError(extractApiError(err));
     } finally {
       setDeleting(false);
     }
@@ -318,7 +314,7 @@ export function AdminTodoPage() {
                   <button
                     type="button"
                     disabled={togglingId === item.id}
-                    onClick={() => void handleToggle(item.id)}
+                    onClick={() => void handleToggle(item)}
                     aria-label={item.done ? '미완료로 변경' : '완료 표시'}
                     className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border transition-colors ${
                       item.done
@@ -371,7 +367,10 @@ export function AdminTodoPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setDeleteTarget(item)}
+                    onClick={() => {
+                      setDeleteError(null);
+                      setDeleteTarget(item);
+                    }}
                     className="inline-flex items-center gap-1 rounded-full border border-[#F3C8BC] bg-[#FCEEE9] px-3 py-1.5 text-xs font-semibold text-[#B84734] hover:bg-[#F8DDD4]"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -402,6 +401,19 @@ export function AdminTodoPage() {
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {editError && (
+              <div className="rounded-2xl border border-[#F3C8BC] bg-[#FCEEE9] p-3 text-xs text-[#B84734]">
+                <p className="font-bold">{editError.message}</p>
+                {editError.errors.length > 0 && (
+                  <ul className="mt-1 list-disc pl-4">
+                    {editError.errors.map((fe, idx) => (
+                      <li key={idx}>{fe.reason}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-semibold text-[#4A4038]">제목 *</label>
@@ -478,8 +490,17 @@ export function AdminTodoPage() {
         danger
         busy={deleting}
         onConfirm={() => void handleDelete()}
-        onCancel={() => setDeleteTarget(null)}
-      />
+        onCancel={() => {
+          setDeleteError(null);
+          setDeleteTarget(null);
+        }}
+      >
+        {deleteError && (
+          <div className="rounded-2xl border border-[#F3C8BC] bg-[#FCEEE9] p-3 text-xs font-semibold text-[#B84734]">
+            {deleteError.message}
+          </div>
+        )}
+      </ConfirmModal>
     </div>
   );
 }

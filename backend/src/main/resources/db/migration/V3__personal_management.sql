@@ -12,8 +12,7 @@ CREATE TABLE diary (
     created_at DATETIME     NOT NULL,
     updated_at DATETIME     NOT NULL,
     PRIMARY KEY (id),
-    UNIQUE KEY uk_diary_entry_date (entry_date),
-    KEY idx_diary_entry_date (entry_date DESC)
+    UNIQUE KEY uk_diary_entry_date (entry_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE schedule (

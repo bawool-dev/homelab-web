@@ -207,11 +207,32 @@ class PersonalManagementIntegrationTest {
                                 """))
                 .andExpect(status().isCreated());
 
-        // 12월 범위 조회 -> 1건만 반환
+        // 자정에 정확히 끝나는 일정 (12/31 22:00 ~ 1/1 00:00) -> 12월에는 포함, 1월에는 미포함 (#3)
+        mockMvc.perform(post("/api/v1/admin/schedules")
+                        .session(auth.session())
+                        .cookie(auth.xsrfCookie())
+                        .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "연말 자정 종료 일정",
+                                  "startAt": "2026-12-31T22:00:00",
+                                  "endAt": "2027-01-01T00:00:00",
+                                  "allDay": false
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        // 12월 범위 조회 -> 2건(12/22, 12/31~1/1 00:00), 1월 범위 조회 -> 1건(1/5만 포함)
         mockMvc.perform(get("/api/v1/admin/schedules?from=2026-12-01&to=2026-12-31").session(auth.session()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data.length()").value(2))
                 .andExpect(jsonPath("$.data[0].id").value(decId));
+
+        mockMvc.perform(get("/api/v1/admin/schedules?from=2027-01-01&to=2027-01-31").session(auth.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].title").value("새해 백업 리허설"));
 
         // 조회 기간 역전 -> 400
         mockMvc.perform(get("/api/v1/admin/schedules?from=2026-12-31&to=2026-12-01").session(auth.session()))
@@ -291,8 +312,16 @@ class PersonalManagementIntegrationTest {
                 .andExpect(jsonPath("$.data[1].title").value("둘째 마감"))
                 .andExpect(jsonPath("$.data[2].title").value("언젠가 할 일"));
 
-        // 완료 토글 -> done=true, doneAt 기록, 목록 맨 아래로 이동
-        mockMvc.perform(patch("/api/v1/admin/todos/" + urgentId + "/toggle")
+        // 완료 지정(?done=true) -> done=true, doneAt 기록; 이미 완료된 항목에 ?done=true 재요청해도 그대로 유지 (#5)
+        mockMvc.perform(patch("/api/v1/admin/todos/" + urgentId + "/toggle?done=true")
+                        .session(auth.session())
+                        .cookie(auth.xsrfCookie())
+                        .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.done").value(true))
+                .andExpect(jsonPath("$.data.doneAt").isNotEmpty());
+
+        mockMvc.perform(patch("/api/v1/admin/todos/" + urgentId + "/toggle?done=true")
                         .session(auth.session())
                         .cookie(auth.xsrfCookie())
                         .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue()))
@@ -305,8 +334,8 @@ class PersonalManagementIntegrationTest {
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].id").value(urgentId));
 
-        // 다시 토글 -> done=false, doneAt=null
-        mockMvc.perform(patch("/api/v1/admin/todos/" + urgentId + "/toggle")
+        // 미완료 지정(?done=false) -> done=false, doneAt=null
+        mockMvc.perform(patch("/api/v1/admin/todos/" + urgentId + "/toggle?done=false")
                         .session(auth.session())
                         .cookie(auth.xsrfCookie())
                         .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue()))

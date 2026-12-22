@@ -87,7 +87,7 @@ npm run dev             # Windows PowerShell: npm.cmd run dev
 ### 남은 작업 (앞으로 이어갈 순서)
 1. **M4 실서버 배포 (Proxmox Ubuntu Server VM):** [OPERATIONS.md](OPERATIONS.md) 절차에 따라 UFW 방화벽 → `.env` 작성 → `./infra/scripts/init-letsencrypt.sh` → Cron(백업/갱신) → Proxmox `vzdump` → 복구 리허설 1회 수행
 2. **M5 1차 MVP 오픈:** 실제 프로필·프로젝트·IT Lab 첫 글 등록 후 요구사항 정의서 §8 인수 조건 점검
-3. **M6 2차 확장 (선택):** 관리자 전용 개인 관리(`diary`, `schedule`, `todo` — Flyway `V2__personal_management.sql` 및 `/admin/diary`, `/admin/schedule`, `/admin/todos`)
+3. **M6 2차 확장 (완료):** 관리자 전용 개인 관리(`diary`, `schedule`, `todo` — Flyway `V3__personal_management.sql` 및 `/admin/diary`, `/admin/schedule`, `/admin/todos`)
 
 ---
 

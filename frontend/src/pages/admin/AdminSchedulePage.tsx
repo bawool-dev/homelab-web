@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
   ChevronLeft,
@@ -15,22 +15,9 @@ import type { ErrorResponse, ScheduleItem } from '../../types/api';
 import { PageMeta } from '../../components/common/PageMeta';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { LoadingView } from '../../components/common/StateViews';
+import { getLocalToday, shiftMonth } from '../../utils/dateUtils';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
-
-function getLocalToday(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function shiftMonth(ym: string, delta: number): string {
-  const [yStr, mStr] = ym.split('-');
-  const dt = new Date(Number(yStr), Number(mStr) - 1 + delta, 1);
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
-}
 
 function getMonthBounds(ym: string): { from: string; to: string; year: number; monthIndex: number; daysInMonth: number } {
   const [yStr, mStr] = ym.split('-');
@@ -67,7 +54,10 @@ function formatTimeRange(item: ScheduleItem): string {
 function scheduleCoversDate(item: ScheduleItem, dateStr: string): boolean {
   const startDate = item.startAt.slice(0, 10);
   const endDate = item.endAt.slice(0, 10);
-  return startDate <= dateStr && endDate >= dateStr;
+  if (startDate > dateStr) return false;
+  if (startDate === dateStr) return true;
+  // 자정(00:00:00)에 정확히 종료되는 일정은 다음 날 칸에 표시하지 않음 (#3)
+  return endDate > dateStr || (endDate === dateStr && item.endAt.slice(11, 19) > '00:00:00');
 }
 
 export function AdminSchedulePage() {
@@ -77,6 +67,7 @@ export function AdminSchedulePage() {
   const [schedules, setSchedules] = useState<ScheduleItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ErrorResponse | null>(null);
+  const fetchSeqRef = useRef(0);
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -93,19 +84,25 @@ export function AdminSchedulePage() {
 
   const [deleteTarget, setDeleteTarget] = useState<ScheduleItem | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<ErrorResponse | null>(null);
 
   const bounds = useMemo(() => getMonthBounds(month), [month]);
 
   const fetchSchedules = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
     setError(null);
     try {
       const data = await adminApi.getSchedules({ from: bounds.from, to: bounds.to });
+      if (seq !== fetchSeqRef.current) return;
       setSchedules(data);
     } catch (err) {
+      if (seq !== fetchSeqRef.current) return;
       setError(extractApiError(err));
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [bounds.from, bounds.to]);
 
@@ -191,15 +188,30 @@ export function AdminSchedulePage() {
     }
   };
 
+  const handleToggleAllDay = (checked: boolean) => {
+    if (checked) {
+      // 시간 지정에서 변경한 날짜를 종일 날짜 입력으로 그대로 이어받음 (#7)
+      if (startAtInput.length >= 10) setStartDateInput(startAtInput.slice(0, 10));
+      if (endAtInput.length >= 10) setEndDateInput(endAtInput.slice(0, 10));
+    } else {
+      const startTime = startAtInput.length >= 16 ? startAtInput.slice(11, 16) : '10:00';
+      const endTime = endAtInput.length >= 16 ? endAtInput.slice(11, 16) : '11:00';
+      if (startDateInput) setStartAtInput(`${startDateInput}T${startTime}`);
+      if (endDateInput) setEndAtInput(`${endDateInput}T${endTime}`);
+    }
+    setAllDay(checked);
+  };
+
   const handleDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
+    setDeleteError(null);
     try {
       await adminApi.deleteSchedule(deleteTarget.id);
       setDeleteTarget(null);
       await fetchSchedules();
     } catch (err) {
-      setError(extractApiError(err));
+      setDeleteError(extractApiError(err));
     } finally {
       setDeleting(false);
     }
@@ -422,7 +434,10 @@ export function AdminSchedulePage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setDeleteTarget(item)}
+                    onClick={() => {
+                      setDeleteError(null);
+                      setDeleteTarget(item);
+                    }}
                     className="inline-flex items-center gap-1 rounded-full border border-[#F3C8BC] bg-[#FCEEE9] px-3 py-1.5 text-xs font-semibold text-[#B84734] hover:bg-[#F8DDD4]"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -486,7 +501,7 @@ export function AdminSchedulePage() {
               <input
                 type="checkbox"
                 checked={allDay}
-                onChange={(e) => setAllDay(e.target.checked)}
+                onChange={(e) => handleToggleAllDay(e.target.checked)}
                 className="h-4 w-4 rounded border-[#D4C6B4] accent-[#2B2520]"
               />
               종일 일정
@@ -581,8 +596,17 @@ export function AdminSchedulePage() {
         danger
         busy={deleting}
         onConfirm={() => void handleDelete()}
-        onCancel={() => setDeleteTarget(null)}
-      />
+        onCancel={() => {
+          setDeleteError(null);
+          setDeleteTarget(null);
+        }}
+      >
+        {deleteError && (
+          <div className="rounded-2xl border border-[#F3C8BC] bg-[#FCEEE9] p-3 text-xs font-semibold text-[#B84734]">
+            {deleteError.message}
+          </div>
+        )}
+      </ConfirmModal>
     </div>
   );
 }

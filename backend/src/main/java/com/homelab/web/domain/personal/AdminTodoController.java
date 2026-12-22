@@ -48,8 +48,11 @@ public class AdminTodoController {
     }
 
     @PatchMapping("/{id}/toggle")
-    public ApiResponse<TodoResponse> toggle(@PathVariable Long id) {
-        return ApiResponse.of(todoService.toggle(id));
+    public ApiResponse<TodoResponse> toggle(
+            @PathVariable Long id,
+            @RequestParam(required = false) Boolean done
+    ) {
+        return ApiResponse.of(todoService.toggle(id, done));
     }
 
     @DeleteMapping("/{id}")

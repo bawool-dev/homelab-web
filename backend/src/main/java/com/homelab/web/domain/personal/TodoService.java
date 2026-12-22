@@ -60,10 +60,14 @@ public class TodoService {
     }
 
     @Transactional
-    public TodoResponse toggle(Long id) {
+    public TodoResponse toggle(Long id, Boolean desiredDone) {
         Todo todo = todoRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "할 일을 찾을 수 없습니다."));
-        todo.toggleDone(nowSeconds());
+        if (desiredDone != null) {
+            todo.setDone(desiredDone, nowSeconds());
+        } else {
+            todo.toggleDone(nowSeconds());
+        }
         todoRepository.flush();
         return TodoResponse.from(todo);
     }

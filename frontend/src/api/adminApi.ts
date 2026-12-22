@@ -249,8 +249,12 @@ export const adminApi = {
     return res.data.data;
   },
 
-  async toggleTodo(id: number): Promise<TodoItem> {
-    const res = await httpClient.patch<ApiResponse<TodoItem>>(`/admin/todos/${id}/toggle`);
+  async toggleTodo(id: number, done?: boolean): Promise<TodoItem> {
+    const res = await httpClient.patch<ApiResponse<TodoItem>>(
+      `/admin/todos/${id}/toggle`,
+      undefined,
+      { params: done !== undefined ? { done } : undefined },
+    );
     return res.data.data;
   },
 
