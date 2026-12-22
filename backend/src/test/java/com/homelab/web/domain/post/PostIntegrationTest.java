@@ -269,4 +269,27 @@ class PostIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
     }
+
+    @Test
+    @DisplayName("공개 게시글 상세 조회로 view_count가 올라가도 updated_at 수정일은 변하지 않는다 (#1)")
+    void viewingPostPreservesUpdatedAt() throws Exception {
+        Category cat = categories.getFirst();
+        LocalDateTime publishedAt = LocalDateTime.of(2026, 1, 15, 9, 0, 0);
+        Post saved = postRepository.save(new Post(
+                cat, null, "조회수 수정일 테스트", "view-preserves-updated-at",
+                "요약", "본문", PostStatus.PUBLISHED, publishedAt
+        ));
+
+        LocalDateTime fixedUpdatedAt = LocalDateTime.of(2026, 1, 15, 9, 0, 0);
+        jdbcTemplate.update("UPDATE post SET updated_at = ? WHERE id = ?", fixedUpdatedAt, saved.getId());
+
+        mockMvc.perform(get("/api/v1/posts/view-preserves-updated-at")
+                        .header("X-Real-IP", "203.0.113.51"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.slug").value("view-preserves-updated-at"));
+
+        Post reloaded = postRepository.findById(saved.getId()).orElseThrow();
+        assertThat(reloaded.getViewCount()).isEqualTo(1L);
+        assertThat(reloaded.getUpdatedAt()).isEqualTo(fixedUpdatedAt);
+    }
 }

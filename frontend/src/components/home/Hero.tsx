@@ -1035,6 +1035,7 @@ export function Hero({ headline }: HeroProps) {
               <input
                 ref={inputRef}
                 type="text"
+                maxLength={500}
                 value={question}
                 onFocus={handleInputFocus}
                 onBlur={handleInputBlur}

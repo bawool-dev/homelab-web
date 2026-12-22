@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Save, Send } from 'lucide-react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, RotateCcw, Save, Send } from 'lucide-react';
 import { adminApi } from '../../api/adminApi';
 import { extractApiError } from '../../api/client';
 import type { CategoryData, ErrorResponse, PostStatus } from '../../types/api';
@@ -9,14 +9,25 @@ import { LoadingView } from '../../components/common/StateViews';
 import { ThumbnailPicker } from '../../components/common/ThumbnailPicker';
 import { MarkdownEditor } from '../../components/markdown/MarkdownEditor';
 
+interface PostFormDraft {
+  title: string;
+  slug: string;
+  categoryId: string;
+  summary: string;
+  content: string;
+  thumbnailId: number | null;
+  thumbnailUrl: string | null;
+}
+
 function suggestSlug(title: string): string {
   const ascii = title
     .toLowerCase()
     .replace(/[^a-z0-9\s-]/g, '')
     .trim()
     .replace(/\s+/g, '-')
-    .replace(/-+/g, '-');
-  if (ascii.length >= 3) return ascii.slice(0, 80);
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  if (ascii.length >= 3) return ascii.slice(0, 80).replace(/-+$/g, '');
   const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   return `post-${stamp}-${Math.floor(100 + Math.random() * 900)}`;
 }
@@ -25,11 +36,13 @@ export function AdminPostFormPage() {
   const { id } = useParams();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
+  const draftKey = isEdit && id ? `bwlab_draft_post_${id}` : 'bwlab_draft_post_new';
 
   const [categories, setCategories] = useState<CategoryData[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [restoredDraft, setRestoredDraft] = useState(false);
   const [error, setError] = useState<ErrorResponse | null>(null);
 
   const [title, setTitle] = useState('');
@@ -41,31 +54,95 @@ export function AdminPostFormPage() {
   const [thumbnailId, setThumbnailId] = useState<number | null>(null);
   const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null);
 
-  useEffect(() => {
-    const init = async () => {
-      try {
-        const cats = await adminApi.getCategories();
-        setCategories(cats);
-        if (isEdit && id) {
-          const post = await adminApi.getPost(Number(id));
-          setTitle(post.title);
-          setSlug(post.slug);
-          setCategoryId(String(post.category.id));
-          setSummary(post.summary || '');
-          setContent(post.content);
-          setThumbnailId(post.thumbnailId);
-          setThumbnailUrl(post.thumbnailUrl);
-        } else if (cats.length > 0) {
-          setCategoryId(String(cats[0].id));
-        }
-      } catch (err) {
-        setError(extractApiError(err));
-      } finally {
-        setLoading(false);
+  const loadInitial = async (ignoreDraft = false) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const cats = await adminApi.getCategories();
+      setCategories(cats);
+      let serverValues: PostFormDraft = {
+        title: '',
+        slug: '',
+        categoryId: cats.length > 0 ? String(cats[0].id) : '',
+        summary: '',
+        content: '',
+        thumbnailId: null,
+        thumbnailUrl: null,
+      };
+      if (isEdit && id) {
+        const post = await adminApi.getPost(Number(id));
+        serverValues = {
+          title: post.title,
+          slug: post.slug,
+          categoryId: String(post.category.id),
+          summary: post.summary || '',
+          content: post.content,
+          thumbnailId: post.thumbnailId,
+          thumbnailUrl: post.thumbnailUrl,
+        };
       }
-    };
-    void init();
-  }, [id, isEdit]);
+
+      if (!ignoreDraft) {
+        try {
+          const rawDraft = sessionStorage.getItem(draftKey);
+          if (rawDraft) {
+            const parsed = JSON.parse(rawDraft) as Partial<PostFormDraft>;
+            setTitle(parsed.title ?? serverValues.title);
+            setSlug(parsed.slug ?? serverValues.slug);
+            setSlugTouched(Boolean(parsed.slug) || isEdit);
+            setCategoryId(parsed.categoryId ?? serverValues.categoryId);
+            setSummary(parsed.summary ?? serverValues.summary);
+            setContent(parsed.content ?? serverValues.content);
+            setThumbnailId(parsed.thumbnailId ?? serverValues.thumbnailId);
+            setThumbnailUrl(parsed.thumbnailUrl ?? serverValues.thumbnailUrl);
+            setDirty(true);
+            setRestoredDraft(true);
+            return;
+          }
+        } catch {
+          // ignore malformed draft
+        }
+      }
+
+      setTitle(serverValues.title);
+      setSlug(serverValues.slug);
+      setSlugTouched(isEdit);
+      setCategoryId(serverValues.categoryId);
+      setSummary(serverValues.summary);
+      setContent(serverValues.content);
+      setThumbnailId(serverValues.thumbnailId);
+      setThumbnailUrl(serverValues.thumbnailUrl);
+      setDirty(false);
+      setRestoredDraft(false);
+    } catch (err) {
+      setError(extractApiError(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadInitial(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, isEdit, draftKey]);
+
+  useEffect(() => {
+    if (loading || !dirty) return;
+    try {
+      const draft: PostFormDraft = {
+        title,
+        slug,
+        categoryId,
+        summary,
+        content,
+        thumbnailId,
+        thumbnailUrl,
+      };
+      sessionStorage.setItem(draftKey, JSON.stringify(draft));
+    } catch {
+      // sessionStorage quota / private mode
+    }
+  }, [loading, dirty, draftKey, title, slug, categoryId, summary, content, thumbnailId, thumbnailUrl]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -75,6 +152,31 @@ export function AdminPostFormPage() {
     window.addEventListener('beforeunload', handler);
     return () => window.removeEventListener('beforeunload', handler);
   }, [dirty]);
+
+  const clearDraft = () => {
+    try {
+      sessionStorage.removeItem(draftKey);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleDiscardDraft = () => {
+    clearDraft();
+    void loadInitial(true);
+  };
+
+  const handleBackToList = () => {
+    if (
+      dirty &&
+      !window.confirm(
+        '저장하지 않은 변경 내용이 있습니다. 목록으로 이동할까요?\n(임시 저장본은 브라우저 탭을 닫기 전까지 유지됩니다.)',
+      )
+    ) {
+      return;
+    }
+    navigate('/admin/posts');
+  };
 
   const handleTitleChange = (val: string) => {
     setTitle(val);
@@ -102,7 +204,9 @@ export function AdminPostFormPage() {
       } else {
         await adminApi.createPost(payload);
       }
+      clearDraft();
       setDirty(false);
+      setRestoredDraft(false);
       navigate('/admin/posts');
     } catch (err) {
       setError(extractApiError(err));
@@ -119,13 +223,14 @@ export function AdminPostFormPage() {
 
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div className="flex items-center gap-3">
-          <Link
-            to="/admin/posts"
+          <button
+            type="button"
+            onClick={handleBackToList}
             className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E2D6C5] bg-white text-[#62574D] transition-colors hover:bg-[#EFE7DA] hover:text-[#2B2520]"
             aria-label="목록으로"
           >
             <ArrowLeft className="h-4 w-4" />
-          </Link>
+          </button>
           <div>
             <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5B8A68]">
               IT Lab Editor
@@ -157,6 +262,20 @@ export function AdminPostFormPage() {
           </button>
         </div>
       </div>
+
+      {restoredDraft && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DFC78B] bg-[#FBF4E2] px-4 py-3 text-xs text-[#6B531B]">
+          <span>세션 만료 또는 이탈 전에 작성하던 임시 저장 내용을 복원했습니다.</span>
+          <button
+            type="button"
+            onClick={handleDiscardDraft}
+            className="inline-flex items-center gap-1 rounded-full border border-[#DFC78B] bg-white px-3 py-1 font-semibold text-[#6B531B] transition-colors hover:bg-[#F5E7C4]"
+          >
+            <RotateCcw className="h-3 w-3" />
+            임시 저장 지우기
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="rounded-2xl border border-[#F3C8BC] bg-[#FCEEE9] p-4 text-xs text-[#B84734]">

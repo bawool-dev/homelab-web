@@ -21,6 +21,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -213,5 +214,27 @@ class ProjectAndDashboardIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("공개 프로젝트 상세 조회로 view_count가 올라가도 updated_at 수정일은 변하지 않는다 (#1)")
+    void viewingProjectPreservesUpdatedAt() throws Exception {
+        Project saved = projectRepository.save(new Project(
+                null, "조회수 프로젝트", "view-proj-updated-at", ProjectType.INFRA, "요약", "본문",
+                List.of("Proxmox"), "단독", LocalDate.of(2026, 1, 1), null,
+                null, null, false, true, 0
+        ));
+
+        LocalDateTime fixedUpdatedAt = LocalDateTime.of(2026, 1, 15, 9, 0, 0);
+        jdbcTemplate.update("UPDATE project SET updated_at = ? WHERE id = ?", fixedUpdatedAt, saved.getId());
+
+        mockMvc.perform(get("/api/v1/projects/view-proj-updated-at")
+                        .header("X-Real-IP", "203.0.113.52"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.slug").value("view-proj-updated-at"));
+
+        Project reloaded = projectRepository.findById(saved.getId()).orElseThrow();
+        assertThat(reloaded.getViewCount()).isEqualTo(1L);
+        assertThat(reloaded.getUpdatedAt()).isEqualTo(fixedUpdatedAt);
     }
 }

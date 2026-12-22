@@ -25,6 +25,9 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -71,6 +74,9 @@ class AiBuddyIntegrationTest {
 
     @Autowired
     private AiQueryLogRepository queryLogRepository;
+
+    @Autowired
+    private Clock clock;
 
     @BeforeAll
     static void startMockLlmServer() throws IOException {
@@ -131,65 +137,50 @@ class AiBuddyIntegrationTest {
                 return;
             }
 
-            boolean isStream = reqBody.contains("\"stream\":true");
+            boolean isThinkOnly = reqBody.contains("__THINK_ONLY__");
             boolean isAutoRoute = reqBody.contains("[BUDDY:buggy]");
-            if (isStream) {
-                String sseBody = isAutoRoute
-                        ? String.join("\n",
-                                "data: {\"choices\":[{\"delta\":{\"content\":\"[BUD\"}}]}",
-                                "",
-                                "data: {\"choices\":[{\"delta\":{\"content\":\"DY:lumo]\\n\"}}]}",
-                                "",
-                                "data: {\"choices\":[{\"delta\":{\"content\":\"조금 지쳤을 땐 \"}}]}",
-                                "",
-                                "data: {\"choices\":[{\"delta\":{\"content\":\"잠깐 쉬어가도 괜찮아요 ✨\"}}]}",
-                                "",
-                                "data: [DONE]",
-                                ""
-                        )
-                        : String.join("\n",
-                                "data: {\"choices\":[{\"delta\":{\"content\":\"<thi\"}}]}",
-                                "",
-                                "data: {\"choices\":[{\"delta\":{\"content\":\"nk>internal reasoning</think> \"}}]}",
-                                "",
-                                "data: {\"choices\":[{\"delta\":{\"content\":\"Proxmox와 Docker로 \"}}]}",
-                                "",
-                                "data: {\"choices\":[{\"delta\":{\"content\":\"안전하게 격리 운영 중이에요!\"}}]}",
-                                "",
-                                "data: [DONE]",
-                                ""
-                        );
-                byte[] bytes = sseBody.getBytes(StandardCharsets.UTF_8);
-                exchange.getResponseHeaders().set("Content-Type", "text/event-stream; charset=utf-8");
-                exchange.sendResponseHeaders(200, bytes.length);
-                try (OutputStream os = exchange.getResponseBody()) {
-                    os.write(bytes);
-                }
+            String sseBody;
+            if (isThinkOnly) {
+                sseBody = String.join("\n",
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"<think>reasoning consumed all tokens\"}}]}",
+                        "",
+                        "data: {\"choices\":[{\"delta\":{\"content\":\" without final answer</think>\"}}]}",
+                        "",
+                        "data: [DONE]",
+                        ""
+                );
+            } else if (isAutoRoute) {
+                sseBody = String.join("\n",
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"[BUD\"}}]}",
+                        "",
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"DY:lumo]\\n\"}}]}",
+                        "",
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"조금 지쳤을 땐 \"}}]}",
+                        "",
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"잠깐 쉬어가도 괜찮아요 ✨\"}}]}",
+                        "",
+                        "data: [DONE]",
+                        ""
+                );
             } else {
-                String contentText = isAutoRoute
-                        ? "[BUDDY:lumo]\\n천천히 마음부터 가다듬어 보아요 ✨"
-                        : "<think>checking context</think>\\nBW.lab 홈랩은 Proxmox VE와 Docker Compose 기반으로 구성되어 있어요.";
-                String jsonBody = """
-                        {
-                          "id": "chatcmpl-test-1",
-                          "choices": [
-                            {
-                              "index": 0,
-                              "message": {
-                                "role": "assistant",
-                                "content": "%s"
-                              },
-                              "finish_reason": "stop"
-                            }
-                          ]
-                        }
-                        """.formatted(contentText);
-                byte[] bytes = jsonBody.getBytes(StandardCharsets.UTF_8);
-                exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
-                exchange.sendResponseHeaders(200, bytes.length);
-                try (OutputStream os = exchange.getResponseBody()) {
-                    os.write(bytes);
-                }
+                sseBody = String.join("\n",
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"<thi\"}}]}",
+                        "",
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"nk>internal reasoning</think> \"}}]}",
+                        "",
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"Proxmox와 Docker로 \"}}]}",
+                        "",
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"안전하게 격리 운영 중이에요!\"}}]}",
+                        "",
+                        "data: [DONE]",
+                        ""
+                );
+            }
+            byte[] bytes = sseBody.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "text/event-stream; charset=utf-8");
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
             }
         });
         mockLlmServer.start();
@@ -223,81 +214,55 @@ class AiBuddyIntegrationTest {
     }
 
     @Test
-    @DisplayName("AI 비활성화 상태에서는 status=false, chat 호출 시 503 AI_DISABLED 반환")
-    void disabledStateReturns503() throws Exception {
+    @DisplayName("AI 비활성화 상태에서는 status=false, stream 호출 시 503 AI_DISABLED 반환 및 미사용 /chat 경로 차단 (#9)")
+    void disabledStateReturns503AndLegacyChatEndpointDenied() throws Exception {
         mockMvc.perform(get("/api/v1/ai/status"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.enabled").value(false))
                 .andExpect(jsonPath("$.data.model").value("qwen3-30b-a3b"));
 
-        mockMvc.perform(post("/api/v1/ai/chat")
+        mockMvc.perform(post("/api/v1/ai/chat/stream")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"message":"홈랩 서버 구조 알려줘"}
                                 """))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("AI_DISABLED"));
-    }
 
-    @Test
-    @DisplayName("OpenAI 호환 단건 채팅 호출 시 RAG 컨텍스트 주입 및 <think> 태그 제거")
-    void syncChatInjectsRagAndStripsThinkTags() throws Exception {
-        aiProperties.setEnabled(true);
-
+        // 미사용 단건 /api/v1/ai/chat 경로는 외부에서 접근 불가 (#9)
         mockMvc.perform(post("/api/v1/ai/chat")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"message":"Proxmox 홈랩 구조 원리 알려줘","buddyId":"buggy"}
+                                {"message":"홈랩 서버 구조 알려줘"}
                                 """))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.buddyId").value("buggy"))
-                .andExpect(jsonPath("$.data.source").value("rag-api"))
-                .andExpect(jsonPath("$.data.model").value("qwen3-30b-a3b"))
-                .andExpect(jsonPath("$.data.answer").value("BW.lab 홈랩은 Proxmox VE와 Docker Compose 기반으로 구성되어 있어요."))
-                .andExpect(jsonPath("$.data.links").isArray());
-
-        JsonNode sent = objectMapper.readTree(lastCapturedRequestBody.get());
-        assertThat(sent.path("model").asText()).isEqualTo("qwen3-30b-a3b");
-        assertThat(sent.path("messages").get(0).path("content").asText()).contains("BW.lab 공개 데이터 컨텍스트");
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
-    @DisplayName("SSE 스트리밍 호출 시 분할된 <think> 태그를 필터링하고 meta/delta/done 이벤트 전송")
-    void streamChatEmitsFilteredSseEvents() throws Exception {
+    @DisplayName("SSE 스트리밍 호출 시 RAG 컨텍스트 주입, 분할된 <think> 태그 필터링 및 meta/delta/done 이벤트 전송")
+    void streamChatInjectsRagAndEmitsFilteredSseEvents() throws Exception {
         aiProperties.setEnabled(true);
 
-        MvcResult asyncResult = mockMvc.perform(post("/api/v1/ai/chat/stream")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"message":"오늘 할 일 3줄 요약해 줘"}
-                                """))
-                .andExpect(request().asyncStarted())
-                .andReturn();
+        String body = performCompletedStream(
+                """
+                        {"message":"오늘 할 일 3줄 요약해 줘"}
+                        """,
+                "203.0.113.1",
+                null
+        );
 
-        MvcResult completed = mockMvc.perform(asyncDispatch(asyncResult))
-                .andExpect(status().isOk())
-                .andReturn();
-
-        String body = completed.getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(body).contains("event:meta");
         assertThat(body).contains("\"buddyId\":\"pip\"");
         assertThat(body).contains("event:delta");
         assertThat(body).doesNotContain("<think>");
         assertThat(body).doesNotContain("internal reasoning");
         assertThat(body).contains("event:done");
+        assertThat(extractStreamedDeltas(body)).isEqualTo("Proxmox와 Docker로 안전하게 격리 운영 중이에요!");
 
-        StringBuilder streamedText = new StringBuilder();
-        String[] lines = body.split("\\r?\\n");
-        String currentEvent = "";
-        for (String line : lines) {
-            if (line.startsWith("event:")) {
-                currentEvent = line.substring(6).trim();
-            } else if (line.startsWith("data:") && "delta".equals(currentEvent)) {
-                JsonNode node = objectMapper.readTree(line.substring(5).trim());
-                streamedText.append(node.path("text").asText(""));
-            }
-        }
-        assertThat(streamedText.toString()).isEqualTo("Proxmox와 Docker로 안전하게 격리 운영 중이에요!");
+        JsonNode sent = objectMapper.readTree(lastCapturedRequestBody.get());
+        assertThat(sent.path("model").asText()).isEqualTo("qwen3-30b-a3b");
+        assertThat(sent.path("stream").asBoolean()).isTrue();
+        assertThat(sent.path("messages").get(0).path("content").asText()).contains("BW.lab 공개 데이터 컨텍스트");
     }
 
     @Test
@@ -305,46 +270,18 @@ class AiBuddyIntegrationTest {
     void zeroScoreTypoAutoRoutedByLlmInSinglePass() throws Exception {
         aiProperties.setEnabled(true);
 
-        // 1) Sync chat auto-route
-        mockMvc.perform(post("/api/v1/ai/chat")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"message":"요즘 멍하니 창밖만 바라보게 되네"}
-                                """))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.buddyId").value("lumo"))
-                .andExpect(jsonPath("$.data.answer").value("천천히 마음부터 가다듬어 보아요 ✨"));
+        String body = performCompletedStream(
+                """
+                        {"message":"요즘 멍하니 창밖만 바라보게 되네"}
+                        """,
+                "203.0.113.2",
+                null
+        );
 
-        // 2) SSE stream auto-route with split [BUD / DY:lumo] tag
-        MvcResult asyncResult = mockMvc.perform(post("/api/v1/ai/chat/stream")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"message":"요즘 멍하니 창밖만 바라보게 되네"}
-                                """))
-                .andExpect(request().asyncStarted())
-                .andReturn();
-
-        MvcResult completed = mockMvc.perform(asyncDispatch(asyncResult))
-                .andExpect(status().isOk())
-                .andReturn();
-
-        String body = completed.getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(body).contains("event:meta");
         assertThat(body).contains("\"buddyId\":\"lumo\"");
         assertThat(body).doesNotContain("[BUDDY:");
-
-        StringBuilder streamedText = new StringBuilder();
-        String[] lines = body.split("\\r?\\n");
-        String currentEvent = "";
-        for (String line : lines) {
-            if (line.startsWith("event:")) {
-                currentEvent = line.substring(6).trim();
-            } else if (line.startsWith("data:") && "delta".equals(currentEvent)) {
-                JsonNode node = objectMapper.readTree(line.substring(5).trim());
-                streamedText.append(node.path("text").asText(""));
-            }
-        }
-        assertThat(streamedText.toString()).isEqualTo("조금 지쳤을 땐 잠깐 쉬어가도 괜찮아요 ✨");
+        assertThat(extractStreamedDeltas(body)).isEqualTo("조금 지쳤을 땐 잠깐 쉬어가도 괜찮아요 ✨");
     }
 
     @Test
@@ -356,17 +293,18 @@ class AiBuddyIntegrationTest {
 
         // 1) 비로그인 방문자 IP로 2회 성공 (qwen 모델)
         for (int i = 0; i < 2; i++) {
-            mockMvc.perform(post("/api/v1/ai/chat")
-                            .header("X-Real-IP", "203.0.113.10")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content("""
-                                    {"message":"Proxmox 홈랩 구조 알려줘","buddyId":"buggy"}
-                                    """))
-                    .andExpect(status().isOk());
+            String body = performCompletedStream(
+                    """
+                            {"message":"Proxmox 홈랩 구조 알려줘","buddyId":"buggy"}
+                            """,
+                    "203.0.113.10",
+                    null
+            );
+            assertThat(body).contains("event:done");
         }
 
         // 2) 동일 IP 3번째 요청은 429 AI_RATE_LIMITED 차단
-        mockMvc.perform(post("/api/v1/ai/chat")
+        mockMvc.perform(post("/api/v1/ai/chat/stream")
                         .header("X-Real-IP", "203.0.113.10")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -378,15 +316,15 @@ class AiBuddyIntegrationTest {
         // 3) 모델 변경(gemma) 후 관리자 로그인 세션은 동일 IP라도 제한 없이 통과
         aiProperties.setModel("gemma3-4b");
         MockHttpSession adminSession = TestAuthHelper.loginAsAdmin(mockMvc).session();
-        mockMvc.perform(post("/api/v1/ai/chat")
-                        .session(adminSession)
-                        .header("X-Real-IP", "203.0.113.10")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"message":"관리자 모델 테스트","buddyId":"lumo"}
-                                """))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.model").value("gemma3-4b"));
+        String adminBody = performCompletedStream(
+                """
+                        {"message":"관리자 모델 테스트","buddyId":"lumo"}
+                        """,
+                "203.0.113.10",
+                adminSession
+        );
+        assertThat(adminBody).contains("\"model\":\"gemma3-4b\"");
+        assertThat(adminBody).contains("event:done");
 
         // 4) 관리자 대시보드에 AI 한도·버디·모델별 비교·최근 질문 로그가 함께 반환됨
         mockMvc.perform(get("/api/v1/admin/dashboard").session(adminSession))
@@ -420,12 +358,15 @@ class AiBuddyIntegrationTest {
                 final String ip = "198.51.100." + (10 + i);
                 inflight[i] = callers.submit(() -> {
                     try {
-                        mockMvc.perform(post("/api/v1/ai/chat")
+                        MvcResult asyncResult = mockMvc.perform(post("/api/v1/ai/chat/stream")
                                         .header("X-Real-IP", ip)
                                         .contentType(MediaType.APPLICATION_JSON)
                                         .content("""
                                                 {"message":"__HOLD_SLOT__ 홈랩 구조 알려줘","buddyId":"buggy"}
                                                 """))
+                                .andExpect(request().asyncStarted())
+                                .andReturn();
+                        mockMvc.perform(asyncDispatch(asyncResult))
                                 .andExpect(status().isOk());
                     } catch (Exception e) {
                         throw new RuntimeException(e);
@@ -437,7 +378,7 @@ class AiBuddyIntegrationTest {
             assertThat(aiBuddyService.getStatus().availableSlots()).isZero();
 
             // 슬롯이 모두 점유된 상태에서 새 방문자 요청은 429 AI_BUSY이며 한도를 소진하지 않음
-            mockMvc.perform(post("/api/v1/ai/chat")
+            mockMvc.perform(post("/api/v1/ai/chat/stream")
                             .header("X-Real-IP", "198.51.100.77")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
@@ -455,13 +396,14 @@ class AiBuddyIntegrationTest {
             assertThat(aiBuddyService.getStatus().availableSlots()).isEqualTo(maxConcurrent);
 
             // 아까 AI_BUSY를 받았던 방문자(일일 한도 1회)는 슬롯이 비면 정상적으로 1회 응답을 받을 수 있어야 함
-            mockMvc.perform(post("/api/v1/ai/chat")
-                            .header("X-Real-IP", "198.51.100.77")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content("""
-                                    {"message":"Proxmox 구조 다시 질문","buddyId":"buggy"}
-                                    """))
-                    .andExpect(status().isOk());
+            String body = performCompletedStream(
+                    """
+                            {"message":"Proxmox 구조 다시 질문","buddyId":"buggy"}
+                            """,
+                    "198.51.100.77",
+                    null
+            );
+            assertThat(body).contains("event:done");
             assertThat(quotaLimiter.snapshot().todayVisitorCalls()).isEqualTo(maxConcurrent + 1);
         } finally {
             release.countDown();
@@ -493,7 +435,6 @@ class AiBuddyIntegrationTest {
             assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
             assertThat(aiBuddyService.getStatus().availableSlots()).isEqualTo(maxConcurrent - 1);
 
-            // 서블릿 컨테이너의 Async timeout 콜백 시뮬레이션 (onTimeout + onError 중복 발생해도 permit 초과 반환 없어야 함)
             MockAsyncContext asyncContext = (MockAsyncContext) asyncResult.getRequest().getAsyncContext();
             assertThat(asyncContext).isNotNull();
             for (AsyncListener listener : asyncContext.getListeners()) {
@@ -503,7 +444,6 @@ class AiBuddyIntegrationTest {
                 listener.onError(new AsyncEvent(asyncContext, new IOException("client closed")));
             }
 
-            // 작업 스레드가 업스트림 InputStream close/인터럽트를 받아 종료하고 permit을 정확히 1회 반환할 때까지 대기
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
             while (System.nanoTime() < deadline
                     && aiBuddyService.getStatus().availableSlots() != maxConcurrent) {
@@ -518,48 +458,62 @@ class AiBuddyIntegrationTest {
     }
 
     @Test
-    @DisplayName("첫 토큰/응답 전 업스트림 LLM 장애(5xx)가 나면 방문자 일일 한도가 환불된다")
-    void upstreamErrorBeforeFirstTokenRefundsDailyQuota() throws Exception {
+    @DisplayName("첫 토큰 전 업스트림 장애(5xx) 또는 <think>만으로 빈 응답 시 ERROR 기록 및 방문자 한도가 환불된다 (#5)")
+    void upstreamErrorOrEmptyThinkOnlyResponseRefundsDailyQuota() throws Exception {
         aiProperties.setEnabled(true);
         aiProperties.setDailyLimitPerIp(1);
         aiProperties.setDailyLimitGlobal(10);
 
-        // 1) 단건 채팅 업스트림 500 실패 -> 502 AI_UNAVAILABLE 및 한도 환불
-        mockMvc.perform(post("/api/v1/ai/chat")
-                        .header("X-Real-IP", "198.51.100.99")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"message":"__FAIL_500__ 서버 재시작 중","buddyId":"buggy"}
-                                """))
-                .andExpect(status().isBadGateway())
-                .andExpect(jsonPath("$.code").value("AI_UNAVAILABLE"));
+        // 1) 업스트림 500 실패 -> event:error 및 한도 환불
+        String fail500Body = performCompletedStream(
+                """
+                        {"message":"__FAIL_500__ 스트림 장애","buddyId":"buggy"}
+                        """,
+                "198.51.100.99",
+                null
+        );
+        assertThat(fail500Body).contains("event:error");
         assertThat(quotaLimiter.snapshot().todayVisitorCalls()).isZero();
 
-        // 2) 스트리밍 채팅 첫 토큰 전 업스트림 500 실패 -> event:error 및 한도 환불
-        MvcResult asyncResult = mockMvc.perform(post("/api/v1/ai/chat/stream")
-                        .header("X-Real-IP", "198.51.100.99")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"message":"__FAIL_500__ 스트림 장애","buddyId":"buggy"}
-                                """))
-                .andExpect(request().asyncStarted())
-                .andReturn();
-
-        MvcResult completed = mockMvc.perform(asyncDispatch(asyncResult))
-                .andExpect(status().isOk())
-                .andReturn();
-        assertThat(completed.getResponse().getContentAsString(StandardCharsets.UTF_8)).contains("event:error");
+        // 2) <think>만 보내고 실제 답변 0글자 -> SUCCESS가 아닌 ERROR(AI_UNAVAILABLE) 및 한도 환불 (#5)
+        String emptyThinkBody = performCompletedStream(
+                """
+                        {"message":"__THINK_ONLY__ 추론만 하다 끝남","buddyId":"buggy"}
+                        """,
+                "198.51.100.99",
+                null
+        );
+        assertThat(emptyThinkBody).contains("event:error");
+        assertThat(emptyThinkBody).contains("AI_UNAVAILABLE");
+        assertThat(emptyThinkBody).doesNotContain("event:done");
         assertThat(quotaLimiter.snapshot().todayVisitorCalls()).isZero();
+        assertThat(queryLogRepository.countByStatus("SUCCESS")).isZero();
+        assertThat(queryLogRepository.countByStatus("ERROR")).isEqualTo(2);
 
-        // 3) 한도가 환불되었으므로(일일 한도 1회) 복구 후 정상 질문은 200 OK 통과
-        mockMvc.perform(post("/api/v1/ai/chat")
-                        .header("X-Real-IP", "198.51.100.99")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"message":"Proxmox 구조 다시 질문","buddyId":"buggy"}
-                                """))
-                .andExpect(status().isOk());
+        // 3) 한도가 환불되었으므로 복구 후 정상 질문 1회 성공
+        String okBody = performCompletedStream(
+                """
+                        {"message":"Proxmox 구조 다시 질문","buddyId":"buggy"}
+                        """,
+                "198.51.100.99",
+                null
+        );
+        assertThat(okBody).contains("event:done");
         assertThat(quotaLimiter.snapshot().todayVisitorCalls()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("90일 보관 기간을 지난 AI 질문 로그만 일일 정리 작업에서 삭제된다 (#11)")
+    void purgeExpiredQueryLogsDeletesOnlyOlderThanRetention() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        queryLogRepository.save(new AiQueryLog("buggy", "qwen3-30b-a3b", "오래된 질문", "SUCCESS", 100, false, now.minusDays(100)));
+        queryLogRepository.save(new AiQueryLog("lumo", "qwen3-30b-a3b", "최근 질문", "SUCCESS", 120, false, now.minusDays(10)));
+
+        aiBuddyService.purgeExpiredQueryLogs();
+
+        List<AiQueryLog> remaining = queryLogRepository.findAll();
+        assertThat(remaining).hasSize(1);
+        assertThat(remaining.getFirst().getQuestion()).isEqualTo("최근 질문");
     }
 
     @Test
@@ -567,12 +521,44 @@ class AiBuddyIntegrationTest {
     void invalidMessageRejected() throws Exception {
         aiProperties.setEnabled(true);
 
-        mockMvc.perform(post("/api/v1/ai/chat")
+        mockMvc.perform(post("/api/v1/ai/chat/stream")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"message":"   "}
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    private String performCompletedStream(String jsonBody, String clientIp, MockHttpSession session) throws Exception {
+        var req = post("/api/v1/ai/chat/stream")
+                .header("X-Real-IP", clientIp)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(jsonBody);
+        if (session != null) {
+            req.session(session);
+        }
+        MvcResult asyncResult = mockMvc.perform(req)
+                .andExpect(request().asyncStarted())
+                .andReturn();
+        MvcResult completed = mockMvc.perform(asyncDispatch(asyncResult))
+                .andExpect(status().isOk())
+                .andReturn();
+        return completed.getResponse().getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    private String extractStreamedDeltas(String sseBody) throws Exception {
+        StringBuilder streamedText = new StringBuilder();
+        String[] lines = sseBody.split("\\r?\\n");
+        String currentEvent = "";
+        for (String line : lines) {
+            if (line.startsWith("event:")) {
+                currentEvent = line.substring(6).trim();
+            } else if (line.startsWith("data:") && "delta".equals(currentEvent)) {
+                JsonNode node = objectMapper.readTree(line.substring(5).trim());
+                streamedText.append(node.path("text").asText(""));
+            }
+        }
+        return streamedText.toString();
     }
 }

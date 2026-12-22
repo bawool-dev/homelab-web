@@ -1,0 +1,15 @@
+# 집 서버 Ubuntu VM에 적용:
+#   sudo cp infra/logrotate/homelab-nginx /etc/logrotate.d/homelab-nginx
+#   (경로를 실제 배포 디렉터리로 수정 후 테스트: sudo logrotate -d /etc/logrotate.d/homelab-nginx)
+/home/ubuntu/homelab-web/data/logs/nginx/*.log {
+    daily
+    rotate 14
+    missingok
+    notifempty
+    compress
+    delaycompress
+    sharedscripts
+    postrotate
+        docker exec homelab-nginx nginx -s reopen >/dev/null 2>&1 || true
+    endscript
+}

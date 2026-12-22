@@ -200,6 +200,14 @@ export async function streamBuddyAgent(
       }
     : routeBuddy(query);
 
+  let partialReply: {
+    buddyId: BuddyId;
+    leadLine: string;
+    links: BuddyLinkSuggestion[];
+    model?: string;
+    answer: string;
+  } | null = null;
+
   try {
     const res = await fetch('/api/v1/ai/chat/stream', {
       method: 'POST',
@@ -214,6 +222,37 @@ export async function streamBuddyAgent(
       }),
       signal: options?.signal,
     });
+
+    if (res.status === 400) {
+      let validationMessage = '질문은 1자 이상 500자 이하로 입력해 주세요.';
+      try {
+        const errJson = (await res.json()) as {
+          message?: string;
+          errors?: Array<{ message?: string }>;
+        };
+        if (errJson.errors && errJson.errors.length > 0 && errJson.errors[0].message) {
+          validationMessage = errJson.errors[0].message;
+        } else if (errJson.message) {
+          validationMessage = errJson.message;
+        }
+      } catch {
+        // fallback to default message
+      }
+      const validationReply: BuddyAgentResponse = {
+        buddyId: baseRoute.buddyId,
+        route: baseRoute,
+        leadLine: '질문 길이를 확인해 주세요!',
+        answer: validationMessage,
+        source: 'rag-api',
+      };
+      callbacks?.onMeta?.({
+        buddyId: validationReply.buddyId,
+        leadLine: validationReply.leadLine,
+        source: 'rag-api',
+      });
+      callbacks?.onDelta?.(validationReply.answer, validationReply.answer);
+      return validationReply;
+    }
 
     if (res.status === 429) {
       let limitMessage =
@@ -308,6 +347,9 @@ export async function streamBuddyAgent(
             currentEvent = 'message';
           }
         }
+        if (answer.trim().length > 0) {
+          partialReply = { buddyId, leadLine, links, model, answer };
+        }
       }
 
       if (!streamError && answer.trim().length > 0) {
@@ -321,9 +363,36 @@ export async function streamBuddyAgent(
           source: 'rag-api',
         };
       }
+
+      if (streamError && answer.trim().length > 0) {
+        const interruptedAnswer = `${answer.trim()}\n\n(답변 생성이 잠시 중단되었어요. 다시 질문해 주시면 이어서 도와드릴게요!)`;
+        callbacks?.onDelta?.('', interruptedAnswer);
+        return {
+          buddyId,
+          route: { ...baseRoute, buddyId },
+          leadLine,
+          answer: interruptedAnswer,
+          links,
+          model,
+          source: 'rag-api',
+        };
+      }
     }
   } catch {
-    // AI_DISABLED(503) or local LLM offline -> gracefully fall back to mock-router below
+    if (partialReply && partialReply.answer.trim().length > 0) {
+      const interruptedAnswer = `${partialReply.answer.trim()}\n\n(답변 생성이 잠시 중단되었어요. 다시 질문해 주시면 이어서 도와드릴게요!)`;
+      callbacks?.onDelta?.('', interruptedAnswer);
+      return {
+        buddyId: partialReply.buddyId,
+        route: { ...baseRoute, buddyId: partialReply.buddyId },
+        leadLine: partialReply.leadLine,
+        answer: interruptedAnswer,
+        links: partialReply.links,
+        model: partialReply.model,
+        source: 'rag-api',
+      };
+    }
+    // AI_DISABLED(503) or local LLM offline before any tokens -> gracefully fall back to mock-router below
   }
 
   const fallback = await askBuddyAgentMock(query, forcedBuddyId);
@@ -335,16 +404,6 @@ export async function streamBuddyAgent(
   });
   callbacks?.onDelta?.(fallback.answer, fallback.answer);
   return fallback;
-}
-
-/**
- * Main AI Agent entry point (non-streaming convenience wrapper).
- */
-export async function askBuddyAgent(
-  rawQuery: string,
-  forcedBuddyId?: BuddyId,
-): Promise<BuddyAgentResponse> {
-  return streamBuddyAgent(rawQuery, { forcedBuddyId });
 }
 
 async function askBuddyAgentMock(

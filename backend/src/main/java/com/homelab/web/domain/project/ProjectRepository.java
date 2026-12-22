@@ -57,7 +57,7 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     List<Project> findTop5ByOrderByUpdatedAtDescIdDesc();
 
     @Modifying(clearAutomatically = false, flushAutomatically = true)
-    @Query("UPDATE Project p SET p.viewCount = p.viewCount + 1 WHERE p.id = :id")
+    @Query("UPDATE Project p SET p.viewCount = p.viewCount + 1, p.updatedAt = p.updatedAt WHERE p.id = :id")
     int incrementViewCount(@Param("id") Long id);
 
     @Query("SELECT COALESCE(SUM(p.viewCount), 0) FROM Project p WHERE p.visible = true")

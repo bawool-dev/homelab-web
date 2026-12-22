@@ -10,17 +10,30 @@ if [[ ! -f .env ]]; then
   exit 1
 fi
 
-echo "[1/4] 최신 코드 반영 확인 (git status)"
+# DOMAIN_NAME 등 헬스체크용 변수 로드
+set -a
+# shellcheck disable=SC1091
+source .env
+set +a
+
+echo "[1/5] 최신 코드 반영 확인 (git status)"
 git status --short
 
-echo "[2/4] 컨테이너 이미지 빌드 (backend + frontend)"
+echo "[2/5] 컨테이너 이미지 빌드 (backend + frontend)"
 docker compose build --pull
 
-echo "[3/4] 컨테이너 기동 및 갱신"
+echo "[3/5] 컨테이너 기동 및 갱신"
 docker compose up -d --remove-orphans
 
-echo "[4/4] 헬스체크 및 서비스 상태 확인"
+echo "[4/5] Nginx 강제 재기동 (마운트 설정 반영 및 app 컨테이너 IP 캐시 갱신)"
+docker compose up -d --no-deps --force-recreate nginx
+
+echo "[5/5] 헬스체크 및 서비스 상태 확인 (app + Nginx 프록시 경유)"
 docker compose ps
 docker compose exec -T app curl -fsS http://localhost:8080/actuator/health
 echo ""
+if [[ -n "${DOMAIN_NAME:-}" ]]; then
+  curl -fsSk -H "Host: ${DOMAIN_NAME}" https://127.0.0.1/api/v1/ai/status >/dev/null
+  echo "[OK] Nginx -> app 프록시 경유 헬스체크 통과 (Host: ${DOMAIN_NAME})"
+fi
 echo "[OK] 배포 완료"

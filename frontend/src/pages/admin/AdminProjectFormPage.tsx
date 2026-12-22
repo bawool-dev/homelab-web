@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Save } from 'lucide-react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, RotateCcw, Save } from 'lucide-react';
 import { adminApi } from '../../api/adminApi';
 import { extractApiError } from '../../api/client';
 import type { ErrorResponse, ProjectType } from '../../types/api';
@@ -9,14 +9,35 @@ import { LoadingView } from '../../components/common/StateViews';
 import { ThumbnailPicker } from '../../components/common/ThumbnailPicker';
 import { MarkdownEditor } from '../../components/markdown/MarkdownEditor';
 
+interface ProjectFormDraft {
+  title: string;
+  slug: string;
+  type: ProjectType;
+  summary: string;
+  content: string;
+  techStackInput: string;
+  role: string;
+  startDate: string;
+  endDate: string;
+  githubUrl: string;
+  demoUrl: string;
+  thumbnailId: number | null;
+  thumbnailUrl: string | null;
+  featured: boolean;
+  visible: boolean;
+  sortOrder: string;
+}
+
 export function AdminProjectFormPage() {
   const { id } = useParams();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
+  const draftKey = isEdit && id ? `bwlab_draft_project_${id}` : 'bwlab_draft_project_new';
 
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [restoredDraft, setRestoredDraft] = useState(false);
   const [error, setError] = useState<ErrorResponse | null>(null);
 
   const [title, setTitle] = useState('');
@@ -36,31 +57,145 @@ export function AdminProjectFormPage() {
   const [visible, setVisible] = useState(false);
   const [sortOrder, setSortOrder] = useState('100');
 
+  const applyDraftValues = (v: ProjectFormDraft) => {
+    setTitle(v.title);
+    setSlug(v.slug);
+    setType(v.type);
+    setSummary(v.summary);
+    setContent(v.content);
+    setTechStackInput(v.techStackInput);
+    setRole(v.role);
+    setStartDate(v.startDate);
+    setEndDate(v.endDate);
+    setGithubUrl(v.githubUrl);
+    setDemoUrl(v.demoUrl);
+    setThumbnailId(v.thumbnailId);
+    setThumbnailUrl(v.thumbnailUrl);
+    setFeatured(v.featured);
+    setVisible(v.visible);
+    setSortOrder(v.sortOrder);
+  };
+
+  const loadInitial = async (ignoreDraft = false) => {
+    setLoading(true);
+    setError(null);
+    try {
+      let serverValues: ProjectFormDraft = {
+        title: '',
+        slug: '',
+        type: 'DEV',
+        summary: '',
+        content: '',
+        techStackInput: '',
+        role: '',
+        startDate: '',
+        endDate: '',
+        githubUrl: '',
+        demoUrl: '',
+        thumbnailId: null,
+        thumbnailUrl: null,
+        featured: false,
+        visible: false,
+        sortOrder: '100',
+      };
+      if (isEdit && id) {
+        const proj = await adminApi.getProject(Number(id));
+        serverValues = {
+          title: proj.title,
+          slug: proj.slug,
+          type: proj.type,
+          summary: proj.summary,
+          content: proj.content,
+          techStackInput: proj.techStack.join(', '),
+          role: proj.role || '',
+          startDate: proj.startDate || '',
+          endDate: proj.endDate || '',
+          githubUrl: proj.githubUrl || '',
+          demoUrl: proj.demoUrl || '',
+          thumbnailId: proj.thumbnailId,
+          thumbnailUrl: proj.thumbnailUrl,
+          featured: proj.featured,
+          visible: proj.visible,
+          sortOrder: String(proj.sortOrder),
+        };
+      }
+
+      if (!ignoreDraft) {
+        try {
+          const rawDraft = sessionStorage.getItem(draftKey);
+          if (rawDraft) {
+            const parsed = JSON.parse(rawDraft) as Partial<ProjectFormDraft>;
+            applyDraftValues({ ...serverValues, ...parsed });
+            setDirty(true);
+            setRestoredDraft(true);
+            return;
+          }
+        } catch {
+          // ignore malformed draft
+        }
+      }
+
+      applyDraftValues(serverValues);
+      setDirty(false);
+      setRestoredDraft(false);
+    } catch (err) {
+      setError(extractApiError(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    if (!isEdit || !id) return;
-    adminApi
-      .getProject(Number(id))
-      .then((proj) => {
-        setTitle(proj.title);
-        setSlug(proj.slug);
-        setType(proj.type);
-        setSummary(proj.summary);
-        setContent(proj.content);
-        setTechStackInput(proj.techStack.join(', '));
-        setRole(proj.role || '');
-        setStartDate(proj.startDate || '');
-        setEndDate(proj.endDate || '');
-        setGithubUrl(proj.githubUrl || '');
-        setDemoUrl(proj.demoUrl || '');
-        setThumbnailId(proj.thumbnailId);
-        setThumbnailUrl(proj.thumbnailUrl);
-        setFeatured(proj.featured);
-        setVisible(proj.visible);
-        setSortOrder(String(proj.sortOrder));
-      })
-      .catch((err) => setError(extractApiError(err)))
-      .finally(() => setLoading(false));
-  }, [id, isEdit]);
+    void loadInitial(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, isEdit, draftKey]);
+
+  useEffect(() => {
+    if (loading || !dirty) return;
+    try {
+      const draft: ProjectFormDraft = {
+        title,
+        slug,
+        type,
+        summary,
+        content,
+        techStackInput,
+        role,
+        startDate,
+        endDate,
+        githubUrl,
+        demoUrl,
+        thumbnailId,
+        thumbnailUrl,
+        featured,
+        visible,
+        sortOrder,
+      };
+      sessionStorage.setItem(draftKey, JSON.stringify(draft));
+    } catch {
+      // sessionStorage quota / private mode
+    }
+  }, [
+    loading,
+    dirty,
+    draftKey,
+    title,
+    slug,
+    type,
+    summary,
+    content,
+    techStackInput,
+    role,
+    startDate,
+    endDate,
+    githubUrl,
+    demoUrl,
+    thumbnailId,
+    thumbnailUrl,
+    featured,
+    visible,
+    sortOrder,
+  ]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -71,6 +206,31 @@ export function AdminProjectFormPage() {
     return () => window.removeEventListener('beforeunload', handler);
   }, [dirty]);
 
+  const clearDraft = () => {
+    try {
+      sessionStorage.removeItem(draftKey);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleDiscardDraft = () => {
+    clearDraft();
+    void loadInitial(true);
+  };
+
+  const handleBackToList = () => {
+    if (
+      dirty &&
+      !window.confirm(
+        '저장하지 않은 변경 내용이 있습니다. 목록으로 이동할까요?\n(임시 저장본은 브라우저 탭을 닫기 전까지 유지됩니다.)',
+      )
+    ) {
+      return;
+    }
+    navigate('/admin/projects');
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -80,6 +240,7 @@ export function AdminProjectFormPage() {
       .map((s) => s.trim())
       .filter(Boolean);
 
+    const parsedSortOrder = sortOrder.trim() === '' ? 100 : Number(sortOrder);
     try {
       const payload = {
         title: title.trim(),
@@ -96,14 +257,16 @@ export function AdminProjectFormPage() {
         thumbnailId,
         featured,
         visible,
-        sortOrder: Math.max(0, Number(sortOrder) || 100),
+        sortOrder: Number.isFinite(parsedSortOrder) ? Math.max(0, parsedSortOrder) : 100,
       };
       if (isEdit && id) {
         await adminApi.updateProject(Number(id), payload);
       } else {
         await adminApi.createProject(payload);
       }
+      clearDraft();
       setDirty(false);
+      setRestoredDraft(false);
       navigate('/admin/projects');
     } catch (err) {
       setError(extractApiError(err));
@@ -123,13 +286,14 @@ export function AdminProjectFormPage() {
 
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div className="flex items-center gap-3">
-          <Link
-            to="/admin/projects"
+          <button
+            type="button"
+            onClick={handleBackToList}
             className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E2D6C5] bg-white text-[#62574D] transition-colors hover:bg-[#EFE7DA] hover:text-[#2B2520]"
             aria-label="목록으로"
           >
             <ArrowLeft className="h-4 w-4" />
-          </Link>
+          </button>
           <div>
             <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#E06D53]">
               Project Editor
@@ -149,6 +313,20 @@ export function AdminProjectFormPage() {
           {saving ? '저장 중...' : '저장하기'}
         </button>
       </div>
+
+      {restoredDraft && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DFC78B] bg-[#FBF4E2] px-4 py-3 text-xs text-[#6B531B]">
+          <span>세션 만료 또는 이탈 전에 작성하던 임시 저장 내용을 복원했습니다.</span>
+          <button
+            type="button"
+            onClick={handleDiscardDraft}
+            className="inline-flex items-center gap-1 rounded-full border border-[#DFC78B] bg-white px-3 py-1 font-semibold text-[#6B531B] transition-colors hover:bg-[#F5E7C4]"
+          >
+            <RotateCcw className="h-3 w-3" />
+            임시 저장 지우기
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="rounded-2xl border border-[#F3C8BC] bg-[#FCEEE9] p-4 text-xs text-[#B84734]">

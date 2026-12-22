@@ -106,7 +106,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     List<Post> findTop5ByOrderByUpdatedAtDescIdDesc();
 
     @Modifying(clearAutomatically = false, flushAutomatically = true)
-    @Query("UPDATE Post p SET p.viewCount = p.viewCount + 1 WHERE p.id = :id")
+    @Query("UPDATE Post p SET p.viewCount = p.viewCount + 1, p.updatedAt = p.updatedAt WHERE p.id = :id")
     int incrementViewCount(@Param("id") Long id);
 
     @Query("SELECT COALESCE(SUM(p.viewCount), 0) FROM Post p WHERE p.status = com.homelab.web.domain.post.PostStatus.PUBLISHED")

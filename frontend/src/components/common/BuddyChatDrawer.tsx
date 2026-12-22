@@ -402,6 +402,7 @@ export function BuddyChatDrawer() {
             >
               <input
                 type="text"
+                maxLength={500}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="질문하면 자동으로 담당 버디가 답해줘요..."

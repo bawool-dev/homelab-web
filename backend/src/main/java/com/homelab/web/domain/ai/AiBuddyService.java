@@ -2,7 +2,6 @@ package com.homelab.web.domain.ai;
 
 import com.homelab.web.domain.ai.HomelabRagContextBuilder.RagPromptBundle;
 import com.homelab.web.domain.ai.dto.AiChatRequest;
-import com.homelab.web.domain.ai.dto.AiChatResponse;
 import com.homelab.web.domain.ai.dto.AiStatusResponse;
 import com.homelab.web.global.error.BusinessException;
 import com.homelab.web.global.error.ErrorCode;
@@ -10,6 +9,7 @@ import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -23,7 +23,10 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
@@ -36,6 +39,8 @@ public class AiBuddyService {
     private static final Pattern BUDDY_TAG_PATTERN =
             Pattern.compile("^\\s*\\[BUDDY:(buggy|lumo|pip)]\\s*", Pattern.CASE_INSENSITIVE);
     private static final int MAX_PREFIX_BUFFER = 24;
+    private static final long HEARTBEAT_INTERVAL_SECONDS = 5L;
+    private static final int QUERY_LOG_RETENTION_DAYS = 90;
 
     private final AiProperties properties;
     private final HomelabRagContextBuilder ragContextBuilder;
@@ -45,6 +50,7 @@ public class AiBuddyService {
     private final Clock clock;
     private final Semaphore concurrencyGuard;
     private final ExecutorService streamExecutor;
+    private final ScheduledExecutorService heartbeatScheduler;
 
     public AiBuddyService(
             AiProperties properties,
@@ -62,6 +68,11 @@ public class AiBuddyService {
         this.clock = clock;
         this.concurrencyGuard = new Semaphore(properties.getMaxConcurrent(), true);
         this.streamExecutor = Executors.newVirtualThreadPerTaskExecutor();
+        this.heartbeatScheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "ai-sse-heartbeat");
+            t.setDaemon(true);
+            return t;
+        });
     }
 
     public AiStatusResponse getStatus() {
@@ -73,69 +84,11 @@ public class AiBuddyService {
         );
     }
 
-    public AiChatResponse chat(AiChatRequest request, String clientIp, boolean isAdmin) {
-        ensureEnabled();
-        String requestedBuddy = request.buddyId() != null ? request.buddyId() : "buggy";
-
-        // #4: 동시성 슬롯을 먼저 확보해야 AI_BUSY 시 방문자 일일 한도가 부당하게 차감되지 않습니다.
-        if (!concurrencyGuard.tryAcquire()) {
-            recordLog(requestedBuddy, request.message(), "BUSY", 0, isAdmin);
-            throw new BusinessException(ErrorCode.AI_BUSY);
-        }
-
-        long startedNs = System.nanoTime();
-        String resolvedBuddy = requestedBuddy;
-        LocalDate consumedDate = null;
-        try {
-            try {
-                consumedDate = quotaLimiter.checkAndConsume(clientIp, isAdmin);
-            } catch (BusinessException ex) {
-                recordLog(requestedBuddy, request.message(), "RATE_LIMITED", 0, isAdmin);
-                throw ex;
-            }
-
-            RagPromptBundle bundle = ragContextBuilder.build(request.message(), request.buddyId());
-            resolvedBuddy = bundle.buddyId();
-            String rawAnswer = llmClient.chatComplete(bundle.systemPrompt(), request.history(), request.message());
-
-            String answer = rawAnswer;
-            if (bundle.autoRouteByLlm()) {
-                ParsedBuddyPrefix parsed = extractBuddyPrefix(rawAnswer, bundle.buddyId());
-                resolvedBuddy = parsed.buddyId();
-                answer = parsed.cleanText();
-            }
-
-            int latencyMs = elapsedMs(startedNs);
-            recordLog(resolvedBuddy, request.message(), "SUCCESS", latencyMs, isAdmin);
-
-            return new AiChatResponse(
-                    resolvedBuddy,
-                    ragContextBuilder.leadLine(resolvedBuddy),
-                    answer,
-                    bundle.links(),
-                    properties.getModel(),
-                    "rag-api"
-            );
-        } catch (BusinessException ex) {
-            if (ex.getErrorCode() != ErrorCode.AI_RATE_LIMITED) {
-                quotaLimiter.refund(clientIp, isAdmin, consumedDate);
-                recordLog(resolvedBuddy, request.message(), "ERROR", elapsedMs(startedNs), isAdmin);
-            }
-            throw ex;
-        } catch (RuntimeException ex) {
-            quotaLimiter.refund(clientIp, isAdmin, consumedDate);
-            recordLog(resolvedBuddy, request.message(), "ERROR", elapsedMs(startedNs), isAdmin);
-            throw ex;
-        } finally {
-            concurrencyGuard.release();
-        }
-    }
-
     public SseEmitter streamChat(AiChatRequest request, String clientIp, boolean isAdmin) {
         ensureEnabled();
         String initialBuddy = request.buddyId() != null ? request.buddyId() : "buggy";
 
-        // #4: 동시성 슬롯 먼저 확보 -> 한도 초과 시 release 후 예외
+        // 동시성 슬롯 먼저 확보 -> 한도 초과 시 release 후 예외 (AI_BUSY 시 한도 미차감)
         if (!concurrencyGuard.tryAcquire()) {
             recordLog(initialBuddy, request.message(), "BUSY", 0, isAdmin);
             throw new BusinessException(ErrorCode.AI_BUSY);
@@ -167,11 +120,14 @@ public class AiBuddyService {
         long startedNs = System.nanoTime();
         long emitterTimeoutMs = (properties.getTimeoutSeconds() + 10L) * 1000L;
         SseEmitter emitter = new SseEmitter(emitterTimeoutMs);
+        Object emitterLock = new Object();
         AtomicReference<Runnable> upstreamCancel = new AtomicReference<>();
+        AtomicReference<ScheduledFuture<?>> heartbeatRef = new AtomicReference<>();
         AtomicBoolean cancelled = new AtomicBoolean(false);
+        AtomicBoolean finished = new AtomicBoolean(false);
         AtomicBoolean firstDeltaSent = new AtomicBoolean(false);
 
-        // #3: permit은 작업 스레드 finally에서만 반환합니다. 타임아웃/클라이언트 종료 시에는
+        // permit은 작업 스레드 finally에서만 반환합니다. 타임아웃/클라이언트 종료 시에는
         // 진행 중인 LLM HTTP 스트림과 작업 스레드를 실제로 취소해 동시 추론 누적을 방지합니다.
         final Future<?> workerTask;
         try {
@@ -182,13 +138,13 @@ public class AiBuddyService {
                         return;
                     }
                     if (!bundle.autoRouteByLlm()) {
-                        sendMeta(emitter, bundle.buddyId(), bundle);
+                        sendMeta(emitter, emitterLock, bundle.buddyId(), bundle);
                         llmClient.chatStream(
                                 bundle.systemPrompt(),
                                 request.history(),
                                 request.message(),
                                 delta -> {
-                                    sendDelta(emitter, delta);
+                                    sendDelta(emitter, emitterLock, delta);
                                     firstDeltaSent.set(true);
                                 },
                                 upstreamCancel
@@ -203,7 +159,7 @@ public class AiBuddyService {
                                 request.message(),
                                 delta -> {
                                     if (metaSent.get()) {
-                                        sendDelta(emitter, delta);
+                                        sendDelta(emitter, emitterLock, delta);
                                         firstDeltaSent.set(true);
                                         return;
                                     }
@@ -220,18 +176,18 @@ public class AiBuddyService {
                                         String chosen = matcher.group(1).toLowerCase(Locale.ROOT);
                                         String rest = buffered.substring(matcher.end());
                                         finalBuddy.set(chosen);
-                                        sendMeta(emitter, chosen, bundle);
+                                        sendMeta(emitter, emitterLock, chosen, bundle);
                                         metaSent.set(true);
                                         if (!rest.isEmpty()) {
-                                            sendDelta(emitter, rest);
+                                            sendDelta(emitter, emitterLock, rest);
                                             firstDeltaSent.set(true);
                                         }
                                         prefixBuffer.setLength(0);
                                     } else if (!maybeTag || buffered.length() >= MAX_PREFIX_BUFFER) {
-                                        sendMeta(emitter, bundle.buddyId(), bundle);
+                                        sendMeta(emitter, emitterLock, bundle.buddyId(), bundle);
                                         metaSent.set(true);
                                         if (!buffered.isEmpty()) {
-                                            sendDelta(emitter, buffered);
+                                            sendDelta(emitter, emitterLock, buffered);
                                             firstDeltaSent.set(true);
                                         }
                                         prefixBuffer.setLength(0);
@@ -243,24 +199,34 @@ public class AiBuddyService {
                         if (!metaSent.get()) {
                             ParsedBuddyPrefix parsed = extractBuddyPrefix(prefixBuffer.toString(), bundle.buddyId());
                             finalBuddy.set(parsed.buddyId());
-                            sendMeta(emitter, parsed.buddyId(), bundle);
+                            sendMeta(emitter, emitterLock, parsed.buddyId(), bundle);
                             if (!parsed.cleanText().isEmpty()) {
-                                sendDelta(emitter, parsed.cleanText());
+                                sendDelta(emitter, emitterLock, parsed.cleanText());
                                 firstDeltaSent.set(true);
                             }
                         }
                     }
 
+                    // <think> 추론으로 토큰이 모두 소진되어 실제 답변이 0글자인 경우 실패 처리 및 한도 환불
+                    if (!firstDeltaSent.get()) {
+                        throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "AI 응답을 생성하지 못했습니다.");
+                    }
+
                     recordLog(finalBuddy.get(), request.message(), "SUCCESS", elapsedMs(startedNs), isAdmin);
 
-                    emitter.send(SseEmitter.event()
-                            .name("done")
-                            .data(Map.of("done", true), MediaType.APPLICATION_JSON));
-                    emitter.complete();
+                    synchronized (emitterLock) {
+                        finished.set(true);
+                        emitter.send(SseEmitter.event()
+                                .name("done")
+                                .data(Map.of("done", true), MediaType.APPLICATION_JSON));
+                        emitter.complete();
+                    }
                 } catch (StreamClientDisconnectedException disconnected) {
                     log.debug("SSE client disconnected during AI stream");
-                    safeComplete(emitter);
+                    finished.set(true);
+                    safeComplete(emitter, emitterLock);
                 } catch (BusinessException ex) {
+                    finished.set(true);
                     if (!cancelled.get() && !firstDeltaSent.get()) {
                         quotaLimiter.refund(clientIp, isAdmin, consumedDate);
                     }
@@ -269,9 +235,10 @@ public class AiBuddyService {
                         recordLog(finalBuddy.get(), request.message(), "ERROR", elapsedMs(startedNs), isAdmin);
                     } else {
                         recordLog(finalBuddy.get(), request.message(), "ERROR", elapsedMs(startedNs), isAdmin);
-                        sendErrorAndComplete(emitter, ex.getErrorCode().getCode(), ex.getMessage());
+                        sendErrorAndComplete(emitter, emitterLock, ex.getErrorCode().getCode(), ex.getMessage());
                     }
                 } catch (Exception ex) {
+                    finished.set(true);
                     if (!cancelled.get() && !firstDeltaSent.get()) {
                         quotaLimiter.refund(clientIp, isAdmin, consumedDate);
                     }
@@ -281,9 +248,14 @@ public class AiBuddyService {
                     } else {
                         log.warn("Unexpected AI stream error: {}", ex.getMessage());
                         recordLog(finalBuddy.get(), request.message(), "ERROR", elapsedMs(startedNs), isAdmin);
-                        sendErrorAndComplete(emitter, ErrorCode.AI_UNAVAILABLE.getCode(), ErrorCode.AI_UNAVAILABLE.getDefaultMessage());
+                        sendErrorAndComplete(emitter, emitterLock, ErrorCode.AI_UNAVAILABLE.getCode(), ErrorCode.AI_UNAVAILABLE.getDefaultMessage());
                     }
                 } finally {
+                    finished.set(true);
+                    ScheduledFuture<?> hb = heartbeatRef.getAndSet(null);
+                    if (hb != null) {
+                        hb.cancel(false);
+                    }
                     concurrencyGuard.release();
                 }
             });
@@ -295,16 +267,60 @@ public class AiBuddyService {
 
         Runnable cancelStream = () -> {
             cancelled.set(true);
+            ScheduledFuture<?> hb = heartbeatRef.getAndSet(null);
+            if (hb != null) {
+                hb.cancel(false);
+            }
             Runnable abortHttp = upstreamCancel.getAndSet(null);
             if (abortHttp != null) {
                 abortHttp.run();
             }
             workerTask.cancel(true);
         };
+
+        // 추론 대기 중 브라우저가 탭을 닫은 경우 5초 안에 연결 종료를 감지해 슬롯을 조기 회수
+        ScheduledFuture<?> heartbeat = heartbeatScheduler.scheduleAtFixedRate(() -> {
+            if (cancelled.get() || finished.get()) {
+                ScheduledFuture<?> self = heartbeatRef.getAndSet(null);
+                if (self != null) {
+                    self.cancel(false);
+                }
+                return;
+            }
+            try {
+                synchronized (emitterLock) {
+                    if (cancelled.get() || finished.get()) {
+                        return;
+                    }
+                    emitter.send(SseEmitter.event().comment("keepalive"));
+                }
+            } catch (IOException | IllegalStateException ex) {
+                log.debug("SSE keepalive detected closed client connection");
+                cancelStream.run();
+            }
+        }, HEARTBEAT_INTERVAL_SECONDS, HEARTBEAT_INTERVAL_SECONDS, TimeUnit.SECONDS);
+        heartbeatRef.set(heartbeat);
+        if (finished.get() || cancelled.get()) {
+            heartbeat.cancel(false);
+            heartbeatRef.set(null);
+        }
+
         emitter.onTimeout(cancelStream);
         emitter.onError(err -> cancelStream.run());
 
         return emitter;
+    }
+
+    /**
+     * 매일 새벽 03:30 KST에 보관 기간(90일)을 지난 AI 질문 로그를 정리합니다.
+     */
+    @Scheduled(cron = "0 30 3 * * *", zone = "Asia/Seoul")
+    public void purgeExpiredQueryLogs() {
+        LocalDateTime cutoff = LocalDateTime.now(clock).minusDays(QUERY_LOG_RETENTION_DAYS);
+        int deleted = queryLogRepository.deleteOlderThan(cutoff);
+        if (deleted > 0) {
+            log.info("Purged {} expired AI query logs older than {}", deleted, cutoff);
+        }
     }
 
     private void recordLog(String buddyId, String question, String status, int latencyMs, boolean isAdmin) {
@@ -338,7 +354,7 @@ public class AiBuddyService {
         return (int) Math.min(Integer.MAX_VALUE, Math.max(0L, ms));
     }
 
-    private void sendMeta(SseEmitter emitter, String buddyId, RagPromptBundle bundle) {
+    private void sendMeta(SseEmitter emitter, Object emitterLock, String buddyId, RagPromptBundle bundle) {
         try {
             Map<String, Object> metaPayload = Map.of(
                     "buddyId", buddyId,
@@ -347,19 +363,23 @@ public class AiBuddyService {
                     "model", properties.getModel(),
                     "source", "rag-api"
             );
-            emitter.send(SseEmitter.event()
-                    .name("meta")
-                    .data(metaPayload, MediaType.APPLICATION_JSON));
+            synchronized (emitterLock) {
+                emitter.send(SseEmitter.event()
+                        .name("meta")
+                        .data(metaPayload, MediaType.APPLICATION_JSON));
+            }
         } catch (IOException | IllegalStateException ioEx) {
             throw new StreamClientDisconnectedException(ioEx);
         }
     }
 
-    private void sendDelta(SseEmitter emitter, String delta) {
+    private void sendDelta(SseEmitter emitter, Object emitterLock, String delta) {
         try {
-            emitter.send(SseEmitter.event()
-                    .name("delta")
-                    .data(Map.of("text", delta), MediaType.APPLICATION_JSON));
+            synchronized (emitterLock) {
+                emitter.send(SseEmitter.event()
+                        .name("delta")
+                        .data(Map.of("text", delta), MediaType.APPLICATION_JSON));
+            }
         } catch (IOException | IllegalStateException ioEx) {
             throw new StreamClientDisconnectedException(ioEx);
         }
@@ -384,20 +404,24 @@ public class AiBuddyService {
         }
     }
 
-    private void safeComplete(SseEmitter emitter) {
+    private void safeComplete(SseEmitter emitter, Object emitterLock) {
         try {
-            emitter.complete();
+            synchronized (emitterLock) {
+                emitter.complete();
+            }
         } catch (IllegalStateException ignored) {
             // 이미 타임아웃/완료된 emitter
         }
     }
 
-    private void sendErrorAndComplete(SseEmitter emitter, String code, String message) {
+    private void sendErrorAndComplete(SseEmitter emitter, Object emitterLock, String code, String message) {
         try {
-            emitter.send(SseEmitter.event()
-                    .name("error")
-                    .data(Map.of("code", code, "message", message), MediaType.APPLICATION_JSON));
-            emitter.complete();
+            synchronized (emitterLock) {
+                emitter.send(SseEmitter.event()
+                        .name("error")
+                        .data(Map.of("code", code, "message", message), MediaType.APPLICATION_JSON));
+                emitter.complete();
+            }
         } catch (IOException | IllegalStateException ignored) {
             // 이미 타임아웃/연결 종료된 emitter
         }
@@ -405,6 +429,7 @@ public class AiBuddyService {
 
     @PreDestroy
     void shutdown() {
+        heartbeatScheduler.shutdownNow();
         streamExecutor.shutdownNow();
     }
 

@@ -50,32 +50,6 @@ public class OpenAiCompatLlmClient {
                 .build();
     }
 
-    public String chatComplete(String systemPrompt, List<AiHistoryTurn> history, String userMessage) {
-        HttpRequest request = buildChatRequest(systemPrompt, history, userMessage, false);
-        try {
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                log.warn("Local LLM non-2xx response: status={}", response.statusCode());
-                throw new BusinessException(ErrorCode.AI_UNAVAILABLE);
-            }
-            JsonNode root = objectMapper.readTree(response.body());
-            String content = root.path("choices").path(0).path("message").path("content").asText("");
-            String cleaned = stripThinkBlocks(content).trim();
-            if (!StringUtils.hasText(cleaned)) {
-                throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "AI 응답이 비어 있습니다.");
-            }
-            return cleaned;
-        } catch (BusinessException ex) {
-            throw ex;
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-            throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "AI 응답 생성이 중단되었습니다.");
-        } catch (IOException ex) {
-            log.warn("Local LLM request failed: {}", ex.getMessage());
-            throw new BusinessException(ErrorCode.AI_UNAVAILABLE);
-        }
-    }
-
     public void chatStream(
             String systemPrompt,
             List<AiHistoryTurn> history,
@@ -83,7 +57,7 @@ public class OpenAiCompatLlmClient {
             Consumer<String> onDelta,
             AtomicReference<Runnable> cancelHandle
     ) {
-        HttpRequest request = buildChatRequest(systemPrompt, history, userMessage, true);
+        HttpRequest request = buildStreamRequest(systemPrompt, history, userMessage);
         if (Thread.currentThread().isInterrupted()) {
             throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "AI 스트리밍이 취소되었습니다.");
         }
@@ -178,11 +152,10 @@ public class OpenAiCompatLlmClient {
         }
     }
 
-    private HttpRequest buildChatRequest(
+    private HttpRequest buildStreamRequest(
             String systemPrompt,
             List<AiHistoryTurn> history,
-            String userMessage,
-            boolean stream
+            String userMessage
     ) {
         String base = properties.getBaseUrl().trim();
         while (base.endsWith("/")) {
@@ -204,14 +177,14 @@ public class OpenAiCompatLlmClient {
         body.put("messages", messages);
         body.put("max_tokens", properties.getMaxTokens());
         body.put("temperature", properties.getTemperature());
-        body.put("stream", stream);
+        body.put("stream", true);
 
         try {
             String json = objectMapper.writeValueAsString(body);
             HttpRequest.Builder builder = HttpRequest.newBuilder(endpoint)
                     .timeout(Duration.ofSeconds(properties.getTimeoutSeconds()))
                     .header("Content-Type", "application/json")
-                    .header("Accept", stream ? "text/event-stream" : "application/json")
+                    .header("Accept", "text/event-stream")
                     .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
             if (StringUtils.hasText(properties.getApiKey())) {
                 builder.header("Authorization", "Bearer " + properties.getApiKey().trim());
@@ -220,13 +193,6 @@ public class OpenAiCompatLlmClient {
         } catch (IOException ex) {
             throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "AI 요청 직렬화에 실패했습니다.");
         }
-    }
-
-    static String stripThinkBlocks(String text) {
-        if (text == null) {
-            return "";
-        }
-        return text.replaceAll("(?s)<think>.*?</think>", "").trim();
     }
 
     /**

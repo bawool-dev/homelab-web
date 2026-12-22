@@ -24,6 +24,7 @@
 - [완료] 로컬 LLM(`Magnitude` / `Ollama` OpenAI 호환 API) AI Buddies 경량 MariaDB RAG · SSE 실시간 스트리밍 연동, 1-pass 오타 자동 라우팅, 정확성 우선 프롬프트(`temperature=0.35`), 생각 중 말풍선/스켈레톤 UX 및 설치 가이드([AI_LOCAL_LLM_GUIDE.md](AI_LOCAL_LLM_GUIDE.md)) 작성
 - [완료] 3단 AI 호출 제한(관리자 무제한 · IP당 20/일 · 전체 300/일 · 프롬프트 인젝션 방어), Cloudflare Real-IP Nginx 복원, Flyway `V2__analytics.sql`(글/프로젝트 조회수 · `ai_query_log`) 및 관리자 대시보드(인기 글/프로젝트 Top 5 · AI 한도 · 버디 비중 · 모델별 비교 · 최근 질문) 구축 (백엔드 26/26 통과)
 - [완료] 보안·안정성 코드 리뷰 반영(로그인 IP 위조 방지 `ClientIpResolver` 통일, AI 스트림 타임아웃/중단 시 업스트림 HTTP 취소 및 워커 `finally` permit 반환, `AI_BUSY` 시 일일 한도 미차감, Nginx `/uploads/`·`/assets/` 보안 헤더 보강, `backup.sh` 임시파일 원자적 교체, 중복 `docs/sql/` 제거, 회귀 테스트 추가)
+- [완료] 2차 안정성·운영 코드 리뷰 11건 일괄 반영(조회 시 `updated_at` 보존, 관리자 글/프로젝트 `sessionStorage` 임시저장·복원, `deploy.sh` Nginx 강제 재기동 및 프록시 헬스체크, Spring Boot `3.4.13` 패치, `<think>` 전용 빈 AI 응답 `ERROR`·환불 처리, AI 스트림 중단 시 부분 답변 보존 + 500자 `maxLength`, 5초 SSE keepalive 슬롯 조기 회수, `index.html` `expires -1`, 미사용 `/api/v1/ai/chat` 단건 경로 제거, 프로젝트 `sortOrder=0` 버그 수정, `ai_query_log` 90일 자동 정리 및 Nginx `logrotate` 설정) — 백엔드 31/31 통과 · 프론트 빌드 통과
 - [진행 예정] 집 미니 PC(FIREBAT F2 · 64GB RAM) Proxmox에 Magnitude + Gemma/Qwen 설치 후 `.env` 연결 및 실서버 운영 점검
 - [미착수] M6 2차 확장(메일 서비스, 다이어리·일정·TODO)
 

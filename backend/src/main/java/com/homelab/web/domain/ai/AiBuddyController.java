@@ -1,7 +1,6 @@
 package com.homelab.web.domain.ai;
 
 import com.homelab.web.domain.ai.dto.AiChatRequest;
-import com.homelab.web.domain.ai.dto.AiChatResponse;
 import com.homelab.web.domain.ai.dto.AiStatusResponse;
 import com.homelab.web.global.response.ApiResponse;
 import com.homelab.web.global.web.ClientIpResolver;
@@ -30,19 +29,6 @@ public class AiBuddyController {
     @GetMapping("/status")
     public ApiResponse<AiStatusResponse> status() {
         return ApiResponse.of(aiBuddyService.getStatus());
-    }
-
-    @PostMapping("/chat")
-    public ApiResponse<AiChatResponse> chat(
-            @Valid @RequestBody AiChatRequest request,
-            HttpServletRequest httpRequest,
-            Authentication authentication
-    ) {
-        return ApiResponse.of(aiBuddyService.chat(
-                request,
-                ClientIpResolver.resolve(httpRequest),
-                isAdminAuthenticated(authentication)
-        ));
     }
 
     @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
