@@ -9,18 +9,18 @@
 ## 1. Ubuntu Server VM 초기 배포 절차
 
 ### 1.1 방화벽 및 포트 정책 (`NFR-020`)
-외부 인터넷에는 **Nginx 80/443만 공개**합니다. MariaDB(`3306`), Spring Boot(`8080`), Proxmox UI(`8006`), SSH(`22`)는 외부 인터넷에 노출하지 않고 내부망/VPN에서만 접근합니다.
+외부 인터넷에는 **Nginx 80/443만 공개**하되, Cloudflare Proxy 뒤에 운영할 때는 원본 집 IP로 직접 접속해 Cloudflare WAF·Access를 우회하지 못하도록 **Cloudflare 공식 IP 대역만 80/443을 허용**하거나 **Cloudflare Tunnel**을 사용하는 것을 권장합니다. MariaDB(`3306`), Spring Boot(`8080`), Proxmox UI(`8006`), SSH(`22`)는 내부망/VPN에서만 접근합니다.
 
 ```bash
 sudo ufw default deny incoming
 sudo ufw default allow outgoing
-sudo ufw allow 80/tcp
-sudo ufw allow 443/tcp
 # SSH는 내부망 대역(예: 192.168.10.0/24)만 허용
 sudo ufw allow from 192.168.10.0/24 to any port 22 proto tcp
 sudo ufw enable
 sudo ufw status verbose
 ```
+
+> **주의 (Docker + UFW 우회):** Docker가 `ports: ["80:80", "443:443"]`로 발행한 포트는 호스트 `iptables`의 `DOCKER`/`PREROUTING` 체인을 직접 타기 때문에 기본 `ufw` 규칙을 우회할 수 있습니다. Proxmox VM 방화벽(또는 공유기 ACL / `DOCKER-USER` 체인)에서 Cloudflare 공식 IP 대역(`infra/nginx/nginx.conf` 참고)만 허용하거나 Cloudflare Tunnel을 적용한 뒤, **반드시 외부망(모바일 데이터 등)에서 `https://<집_공인_IP>`로 직접 접속해 차단되는지 확인**하세요.
 
 ### 1.2 코드 클론 및 `.env` 설정 (`NFR-004`)
 ```bash
@@ -76,6 +76,20 @@ crontab -e
 sudo cp /opt/homelab-web/infra/logrotate/homelab-nginx /etc/logrotate.d/homelab-nginx
 sudo logrotate -d /etc/logrotate.d/homelab-nginx
 ```
+
+### 2.4 외부 감시(UptimeRobot · Healthchecks.io) 및 Cloudflare Access 관리자 보호
+1. **외부 가용성 감시 (UptimeRobot 등)**
+   - 집 서버가 꺼지면 내부 모니터링도 함께 중단되므로, 외부 서비스에서 `https://<DOMAIN>/`을 5분 간격으로 점검하고 장애 시 휴대폰/이메일 알림을 받습니다.
+2. **백업 성공 감시 (Healthchecks.io)**
+   - Healthchecks.io에서 일일 체크(예: Period 1 day, Grace 2 hours)를 생성해 `.env`의 `HEALTHCHECKS_PING_URL`에 등록합니다.
+   - `backup.sh`는 DB·업로드 백업, 보관 정리, 외부 NAS 복사까지 모두 끝난 뒤에만 핑을 보내며, 핑 전송이 실패해도 백업 본작업은 정상 성공으로 종료됩니다.
+3. **Cloudflare Access로 관리자 2중 보호 (외부 접속 허용 + 계정 잠금 공격 차단)**
+   - `/admin` 화면만 보호하면 공격자가 `/api/v1/auth/login`에 직접 POST를 보내 5회 실패 잠금을 유발할 수 있습니다.
+   - 반드시 아래 **3개 경로를 함께** Cloudflare Access Application 정책(본인 이메일 OTP 허용)으로 보호하세요:
+     - `/admin*`
+     - `/api/v1/admin/*`
+     - `/api/v1/auth/login`
+   - 위 1.1항의 원본 집 IP 직접 접속 차단과 함께 적용해야 Cloudflare 우회를 완전히 막을 수 있습니다.
 
 ---
 

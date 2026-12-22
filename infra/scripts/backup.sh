@@ -76,5 +76,14 @@ else
   echo "[WARN] 백업 상태 마커(${APP_LOG_DIR}/last-backup.txt) 기록 실패 — 권한(uid 1001)을 확인하세요. 백업 파일은 정상 생성되었습니다." >&2
 fi
 
+# 6) 외부 백업 감시(Healthchecks.io 등) 성공 핑 전송 (선택 · .env 미설정 시 건너뜀 · 실패해도 백업은 성공 종료)
+if [[ -n "${HEALTHCHECKS_PING_URL:-}" ]]; then
+  if curl -fsS -m 10 --retry 3 "${HEALTHCHECKS_PING_URL}" >/dev/null 2>&1; then
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] 6) Healthchecks 핑 전송 완료"
+  else
+    echo "[WARN] Healthchecks 핑 전송 실패 — 백업 본작업은 정상 완료되었습니다." >&2
+  fi
+fi
+
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] 백업 완료"
 ls -lh "$BACKUP_DIR"
