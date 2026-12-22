@@ -9,7 +9,7 @@
 ## 2. 현재 진행 상태 (2026-12-22 기준)
 - [완료] 요구사항 정의서 작성
 - [완료] M1-1 화면별 필요 항목 검토 및 4가지 설계 체크포인트 확정
-- [완료] M1-2 MariaDB 11.4 ERD 확정([ERD.md](ERD.md)) 및 Flyway 초기 SQL 작성([V1__init.sql](sql/V1__init.sql))
+- [완료] M1-2 MariaDB 11.4 ERD 확정([ERD.md](ERD.md)) 및 Flyway 마이그레이션 SQL 작성(`backend/src/main/resources/db/migration/`)
 - [완료] M1-3 화면설계([SCREEN_DESIGN.md](SCREEN_DESIGN.md)) 및 REST API 상세 명세([API_SPEC.md](API_SPEC.md)) — 노션 4개 문서 동기화 완료
 - [완료] M2-1 Spring Boot 3.4.5(Java 21, Gradle 8.14) 백엔드 초기 생성, Flyway `V1__init.sql` 적용, KST JPA Auditing, 공통 응답·예외·Security/CSRF 기반 구축 및 테스트 통과
 - [완료] M2-2 관리자 인증·인가(`/api/v1/auth/*`, 5회 실패 10분 잠금, 초기 관리자 환경변수 부트스트랩) 구현 및 통합 테스트 통과 (9/9)
@@ -23,6 +23,7 @@
 - [완료] 관리자 7화면 + 공통 모달/에디터 Cozy Desk AI Buddies 톤 통일 + 푸터 상시 `Admin` 숨김 및 홈 AI Buddies 시크릿 클릭(`pip → lumo → buggy`) Admin 입구 이스터에그 구현
 - [완료] 로컬 LLM(`Magnitude` / `Ollama` OpenAI 호환 API) AI Buddies 경량 MariaDB RAG · SSE 실시간 스트리밍 연동, 1-pass 오타 자동 라우팅, 정확성 우선 프롬프트(`temperature=0.35`), 생각 중 말풍선/스켈레톤 UX 및 설치 가이드([AI_LOCAL_LLM_GUIDE.md](AI_LOCAL_LLM_GUIDE.md)) 작성
 - [완료] 3단 AI 호출 제한(관리자 무제한 · IP당 20/일 · 전체 300/일 · 프롬프트 인젝션 방어), Cloudflare Real-IP Nginx 복원, Flyway `V2__analytics.sql`(글/프로젝트 조회수 · `ai_query_log`) 및 관리자 대시보드(인기 글/프로젝트 Top 5 · AI 한도 · 버디 비중 · 모델별 비교 · 최근 질문) 구축 (백엔드 26/26 통과)
+- [완료] 보안·안정성 코드 리뷰 반영(로그인 IP 위조 방지 `ClientIpResolver` 통일, AI 스트림 타임아웃/중단 시 업스트림 HTTP 취소 및 워커 `finally` permit 반환, `AI_BUSY` 시 일일 한도 미차감, Nginx `/uploads/`·`/assets/` 보안 헤더 보강, `backup.sh` 임시파일 원자적 교체, 중복 `docs/sql/` 제거, 회귀 테스트 추가)
 - [진행 예정] 집 미니 PC(FIREBAT F2 · 64GB RAM) Proxmox에 Magnitude + Gemma/Qwen 설치 후 `.env` 연결 및 실서버 운영 점검
 - [미착수] M6 2차 확장(메일 서비스, 다이어리·일정·TODO)
 

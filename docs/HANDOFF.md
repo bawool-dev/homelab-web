@@ -79,7 +79,7 @@ npm run dev             # Windows PowerShell: npm.cmd run dev
 ## 4. 현재 프로젝트 진행 현황 (2026-12-07 기준)
 
 ### 완료된 마일스톤
-- **[완료] M1 설계 문서:** [ERD.md](ERD.md), [V1__init.sql](sql/V1__init.sql), [SCREEN_DESIGN.md](SCREEN_DESIGN.md), [API_SPEC.md](API_SPEC.md)
+- **[완료] M1 설계 문서:** [ERD.md](ERD.md), Flyway SQL(`backend/src/main/resources/db/migration/`), [SCREEN_DESIGN.md](SCREEN_DESIGN.md), [API_SPEC.md](API_SPEC.md)
 - **[완료] M2 백엔드 MVP:** Spring Boot 3.4.5, Java 21, Flyway `V1__init.sql`, Spring Security 세션·CSRF·5회 실패 10분 잠금, 6개 도메인 API(`profile`, `category`, `media`, `post`, `project`, `home`/`dashboard`), 통합 테스트 20/20 통과
 - **[완료] M3 프론트엔드 MVP:** React 19 + Vite 8 + TypeScript + Tailwind CSS v4, 공개 6화면 + 관리자 7화면(카테고리 모달, Markdown 이미지 삽입, 이미지 2단계 삭제 모달)
 - **[완료] M4 배포·운영 코드:** `backend/Dockerfile`, `frontend/Dockerfile`, `docker-compose.yml`, Nginx HTTPS(TLS 1.2+)·Rate Limit·`/actuator` 차단, 백업·복구·배포 스크립트, [OPERATIONS.md](OPERATIONS.md)

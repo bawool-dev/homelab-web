@@ -101,19 +101,26 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
-    # FR-028, NFR-012: 업로드 이미지 정적 서빙 (캐시 + nosniff)
+    # FR-028, NFR-012: 업로드 이미지 정적 서빙 (캐시 + server 보안 헤더 명시 재적용)
     location ^~ /uploads/ {
         alias /var/www/uploads/;
         expires 30d;
         add_header Cache-Control "public, max-age=2592000";
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
         add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
         try_files $uri =404;
     }
 
-    # Vite 빌드 해시 에셋 장기 캐시 (NFR-012)
+    # Vite 빌드 해시 에셋 장기 캐시 (NFR-012 + server 보안 헤더 명시 재적용)
     location ^~ /assets/ {
         expires 1y;
         add_header Cache-Control "public, max-age=31536000, immutable";
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
         try_files $uri =404;
     }
 

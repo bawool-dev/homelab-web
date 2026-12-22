@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.homelab.web.support.TestAuthHelper;
 import com.sun.net.httpserver.HttpServer;
+import jakarta.servlet.AsyncEvent;
+import jakarta.servlet.AsyncListener;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockAsyncContext;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -22,6 +25,11 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,8 +46,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AiBuddyIntegrationTest {
 
     private static HttpServer mockLlmServer;
+    private static ExecutorService mockLlmExecutor;
     private static String mockBaseUrl;
     private static final AtomicReference<String> lastCapturedRequestBody = new AtomicReference<>("");
+    private static final AtomicReference<CountDownLatch> holdEnteredLatch = new AtomicReference<>();
+    private static final AtomicReference<CountDownLatch> holdReleaseLatch = new AtomicReference<>();
+    private static final AtomicReference<CountDownLatch> stallEnteredLatch = new AtomicReference<>();
+    private static final AtomicReference<CountDownLatch> stallReleaseLatch = new AtomicReference<>();
 
     @Autowired
     private MockMvc mockMvc;
@@ -51,6 +64,9 @@ class AiBuddyIntegrationTest {
     private AiProperties aiProperties;
 
     @Autowired
+    private AiBuddyService aiBuddyService;
+
+    @Autowired
     private AiDailyQuotaLimiter quotaLimiter;
 
     @Autowired
@@ -59,10 +75,51 @@ class AiBuddyIntegrationTest {
     @BeforeAll
     static void startMockLlmServer() throws IOException {
         mockLlmServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        mockLlmExecutor = Executors.newCachedThreadPool();
+        mockLlmServer.setExecutor(mockLlmExecutor);
         mockLlmServer.createContext("/inference/v1/chat/completions", exchange -> {
             byte[] reqBytes = exchange.getRequestBody().readAllBytes();
             String reqBody = new String(reqBytes, StandardCharsets.UTF_8);
             lastCapturedRequestBody.set(reqBody);
+
+            if (reqBody.contains("__HOLD_SLOT__")) {
+                CountDownLatch entered = holdEnteredLatch.get();
+                if (entered != null) {
+                    entered.countDown();
+                }
+                CountDownLatch release = holdReleaseLatch.get();
+                if (release != null) {
+                    try {
+                        release.await(10, TimeUnit.SECONDS);
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            }
+
+            if (reqBody.contains("__STALL_STREAM__")) {
+                exchange.getResponseHeaders().set("Content-Type", "text/event-stream; charset=utf-8");
+                exchange.sendResponseHeaders(200, 0);
+                try (OutputStream os = exchange.getResponseBody()) {
+                    byte[] firstChunk = ("data: {\"choices\":[{\"delta\":{\"content\":\"대기 중...\"}}]}\n\n")
+                            .getBytes(StandardCharsets.UTF_8);
+                    os.write(firstChunk);
+                    os.flush();
+                    CountDownLatch entered = stallEnteredLatch.get();
+                    if (entered != null) {
+                        entered.countDown();
+                    }
+                    CountDownLatch release = stallReleaseLatch.get();
+                    if (release != null) {
+                        release.await(10, TimeUnit.SECONDS);
+                    }
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                } catch (IOException ignored) {
+                    // 클라이언트가 스트림을 정상적으로 끊음
+                }
+                return;
+            }
 
             boolean isStream = reqBody.contains("\"stream\":true");
             boolean isAutoRoute = reqBody.contains("[BUDDY:buggy]");
@@ -134,6 +191,9 @@ class AiBuddyIntegrationTest {
         if (mockLlmServer != null) {
             mockLlmServer.stop(0);
         }
+        if (mockLlmExecutor != null) {
+            mockLlmExecutor.shutdownNow();
+        }
     }
 
     @BeforeEach
@@ -146,6 +206,10 @@ class AiBuddyIntegrationTest {
         quotaLimiter.reset();
         queryLogRepository.deleteAll();
         lastCapturedRequestBody.set("");
+        holdEnteredLatch.set(null);
+        holdReleaseLatch.set(null);
+        stallEnteredLatch.set(null);
+        stallReleaseLatch.set(null);
     }
 
     @Test
@@ -324,6 +388,121 @@ class AiBuddyIntegrationTest {
                 .andExpect(jsonPath("$.data.aiAnalytics.modelStats.length()").value(2))
                 .andExpect(jsonPath("$.data.aiAnalytics.recentQueries.length()").value(4))
                 .andExpect(jsonPath("$.data.visitorStats.totalPostViews").isNumber());
+    }
+
+    @Test
+    @DisplayName("동시 슬롯이 가득 찬 AI_BUSY 상황에서는 방문자의 하루 질문 한도가 차감되지 않는다 (#4)")
+    void busyRequestDoesNotConsumeDailyQuota() throws Exception {
+        aiProperties.setEnabled(true);
+        aiProperties.setDailyLimitPerIp(1);
+        aiProperties.setDailyLimitGlobal(10);
+
+        int maxConcurrent = aiBuddyService.getStatus().maxConcurrent();
+        CountDownLatch entered = new CountDownLatch(maxConcurrent);
+        CountDownLatch release = new CountDownLatch(1);
+        holdEnteredLatch.set(entered);
+        holdReleaseLatch.set(release);
+
+        ExecutorService callers = Executors.newFixedThreadPool(maxConcurrent);
+        try {
+            Future<?>[] inflight = new Future<?>[maxConcurrent];
+            for (int i = 0; i < maxConcurrent; i++) {
+                final String ip = "198.51.100." + (10 + i);
+                inflight[i] = callers.submit(() -> {
+                    try {
+                        mockMvc.perform(post("/api/v1/ai/chat")
+                                        .header("X-Real-IP", ip)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("""
+                                                {"message":"__HOLD_SLOT__ 홈랩 구조 알려줘","buddyId":"buggy"}
+                                                """))
+                                .andExpect(status().isOk());
+                    } catch (Exception e) {
+                        throw new RuntimeException(e);
+                    }
+                });
+            }
+
+            assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(aiBuddyService.getStatus().availableSlots()).isZero();
+
+            // 슬롯이 모두 점유된 상태에서 새 방문자 요청은 429 AI_BUSY이며 한도를 소진하지 않음
+            mockMvc.perform(post("/api/v1/ai/chat")
+                            .header("X-Real-IP", "198.51.100.77")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"message":"바쁜 순간 질문","buddyId":"buggy"}
+                                    """))
+                    .andExpect(status().isTooManyRequests())
+                    .andExpect(jsonPath("$.code").value("AI_BUSY"));
+
+            assertThat(quotaLimiter.snapshot().todayVisitorCalls()).isEqualTo(maxConcurrent);
+
+            release.countDown();
+            for (Future<?> f : inflight) {
+                f.get(5, TimeUnit.SECONDS);
+            }
+            assertThat(aiBuddyService.getStatus().availableSlots()).isEqualTo(maxConcurrent);
+
+            // 아까 AI_BUSY를 받았던 방문자(일일 한도 1회)는 슬롯이 비면 정상적으로 1회 응답을 받을 수 있어야 함
+            mockMvc.perform(post("/api/v1/ai/chat")
+                            .header("X-Real-IP", "198.51.100.77")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"message":"Proxmox 구조 다시 질문","buddyId":"buggy"}
+                                    """))
+                    .andExpect(status().isOk());
+            assertThat(quotaLimiter.snapshot().todayVisitorCalls()).isEqualTo(maxConcurrent + 1);
+        } finally {
+            release.countDown();
+            callers.shutdownNow();
+        }
+    }
+
+    @Test
+    @DisplayName("스트림이 중간에 멈춰 타임아웃되면 업스트림 HTTP 스트림을 끊고 작업 스레드 종료 후 permit 수가 정확히 복구된다 (#3)")
+    void stalledStreamTimeoutCancelsUpstreamAndRestoresExactPermits() throws Exception {
+        aiProperties.setEnabled(true);
+        int maxConcurrent = aiBuddyService.getStatus().maxConcurrent();
+
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        stallEnteredLatch.set(entered);
+        stallReleaseLatch.set(release);
+
+        try {
+            MvcResult asyncResult = mockMvc.perform(post("/api/v1/ai/chat/stream")
+                            .header("X-Real-IP", "198.51.100.88")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"message":"__STALL_STREAM__ 서버 상태 알려줘","buddyId":"buggy"}
+                                    """))
+                    .andExpect(request().asyncStarted())
+                    .andReturn();
+
+            assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(aiBuddyService.getStatus().availableSlots()).isEqualTo(maxConcurrent - 1);
+
+            // 서블릿 컨테이너의 Async timeout 콜백 시뮬레이션 (onTimeout + onError 중복 발생해도 permit 초과 반환 없어야 함)
+            MockAsyncContext asyncContext = (MockAsyncContext) asyncResult.getRequest().getAsyncContext();
+            assertThat(asyncContext).isNotNull();
+            for (AsyncListener listener : asyncContext.getListeners()) {
+                listener.onTimeout(new AsyncEvent(asyncContext));
+            }
+            for (AsyncListener listener : asyncContext.getListeners()) {
+                listener.onError(new AsyncEvent(asyncContext, new IOException("client closed")));
+            }
+
+            // 작업 스레드가 업스트림 InputStream close/인터럽트를 받아 종료하고 permit을 정확히 1회 반환할 때까지 대기
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (System.nanoTime() < deadline
+                    && aiBuddyService.getStatus().availableSlots() != maxConcurrent) {
+                Thread.sleep(25);
+            }
+            assertThat(aiBuddyService.getStatus().availableSlots()).isEqualTo(maxConcurrent);
+        } finally {
+            release.countDown();
+        }
     }
 
     @Test

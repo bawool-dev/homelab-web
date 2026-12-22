@@ -2,7 +2,7 @@
 
 - **대상 DBMS:** MariaDB 11.4 (`InnoDB`, `utf8mb4`, `utf8mb4_unicode_ci`)
 - **시간대 정책:** KST (`Asia/Seoul`) 기준 `DATETIME` 저장 및 애플리케이션(JPA Auditing) 일관 관리 (`NFR-011`)
-- **마이그레이션 관리:** Flyway (`docs/sql/V1__init.sql` → 백엔드 생성 시 `src/main/resources/db/migration/V1__init.sql`로 배치, 운영 환경 `ddl-auto: validate`, `NFR-010`)
+- **마이그레이션 관리:** Flyway (`backend/src/main/resources/db/migration/V1__init.sql`, `V2__analytics.sql` 단일 진실 공급원, 운영 환경 `ddl-auto: validate`, `NFR-010`)
 - **작성일:** 2026-12-07
 - **연관 기준 문서:** 노션 「홈랩 웹사이트 개발 | 요구사항 정의서」 (`FR-001 ~ FR-030`, `NFR-001 ~ NFR-020`)
 

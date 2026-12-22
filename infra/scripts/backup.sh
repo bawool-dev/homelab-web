@@ -21,7 +21,14 @@ UPLOAD_SRC="${HOST_UPLOAD_DIR:-./data/uploads}"
 DATE_TAG="$(date '+%Y-%m-%d')"
 
 DB_ARCHIVE="${BACKUP_DIR}/db-${DATE_TAG}.sql.gz"
+DB_TMP="${DB_ARCHIVE}.tmp"
 UPLOAD_ARCHIVE="${BACKUP_DIR}/uploads-${DATE_TAG}.tar.gz"
+UPLOAD_TMP="${UPLOAD_ARCHIVE}.tmp"
+
+cleanup_tmp() {
+  rm -f "${DB_TMP}" "${UPLOAD_TMP}"
+}
+trap cleanup_tmp EXIT
 
 mkdir -p "$BACKUP_DIR"
 
@@ -34,14 +41,16 @@ docker compose exec -T -e MYSQL_PWD="${DB_PASSWORD}" db \
     --routines \
     --triggers \
     --default-character-set=utf8mb4 \
-    "${DB_NAME:-homelab}" | gzip -9 > "${DB_ARCHIVE}"
+    "${DB_NAME:-homelab}" | gzip -9 > "${DB_TMP}"
 
-chmod 600 "${DB_ARCHIVE}"
+chmod 600 "${DB_TMP}"
+mv -f "${DB_TMP}" "${DB_ARCHIVE}"
 
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] 2) 업로드 이미지 백업 시작 -> ${UPLOAD_ARCHIVE}"
 mkdir -p "${UPLOAD_SRC}"
-tar -czf "${UPLOAD_ARCHIVE}" -C "${UPLOAD_SRC}" .
-chmod 600 "${UPLOAD_ARCHIVE}"
+tar -czf "${UPLOAD_TMP}" -C "${UPLOAD_SRC}" .
+chmod 600 "${UPLOAD_TMP}"
+mv -f "${UPLOAD_TMP}" "${UPLOAD_ARCHIVE}"
 
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] 3) ${RETENTION_DAYS}일 초과 백업 정리"
 find "$BACKUP_DIR" -maxdepth 1 -type f \( -name "db-*.sql.gz" -o -name "uploads-*.tar.gz" \) -mtime +"$((RETENTION_DAYS - 1))" -delete

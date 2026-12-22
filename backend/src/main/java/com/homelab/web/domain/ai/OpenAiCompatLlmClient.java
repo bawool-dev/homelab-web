@@ -24,6 +24,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
@@ -76,21 +80,58 @@ public class OpenAiCompatLlmClient {
             String systemPrompt,
             List<AiHistoryTurn> history,
             String userMessage,
-            Consumer<String> onDelta
+            Consumer<String> onDelta,
+            AtomicReference<Runnable> cancelHandle
     ) {
         HttpRequest request = buildChatRequest(systemPrompt, history, userMessage, true);
+        if (Thread.currentThread().isInterrupted()) {
+            throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "AI 스트리밍이 취소되었습니다.");
+        }
+        CompletableFuture<HttpResponse<InputStream>> future =
+                httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
+        AtomicReference<InputStream> activeStream = new AtomicReference<>();
+        AtomicBoolean aborted = new AtomicBoolean(false);
+
+        if (cancelHandle != null) {
+            cancelHandle.set(() -> {
+                aborted.set(true);
+                future.cancel(true);
+                InputStream is = activeStream.getAndSet(null);
+                if (is != null) {
+                    try {
+                        is.close();
+                    } catch (IOException ignored) {
+                    }
+                }
+            });
+        }
+
         try {
-            HttpResponse<InputStream> response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            HttpResponse<InputStream> response = future.get();
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                log.warn("Local LLM stream non-2xx response: status={}", response.statusCode());
+                try (InputStream ignored = response.body()) {
+                    log.warn("Local LLM stream non-2xx response: status={}", response.statusCode());
+                }
                 throw new BusinessException(ErrorCode.AI_UNAVAILABLE);
             }
 
+            InputStream bodyStream = response.body();
+            activeStream.set(bodyStream);
+            if (aborted.get() || Thread.currentThread().isInterrupted()) {
+                InputStream is = activeStream.getAndSet(null);
+                if (is != null) {
+                    try {
+                        is.close();
+                    } catch (IOException ignored) {
+                    }
+                }
+                throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "AI 스트리밍이 취소되었습니다.");
+            }
             ThinkTagStreamFilter filter = new ThinkTagStreamFilter();
             try (BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
+                    new InputStreamReader(bodyStream, StandardCharsets.UTF_8))) {
                 String line;
-                while ((line = reader.readLine()) != null) {
+                while (!aborted.get() && !Thread.currentThread().isInterrupted() && (line = reader.readLine()) != null) {
                     if (!line.startsWith("data:")) {
                         continue;
                     }
@@ -110,6 +151,11 @@ public class OpenAiCompatLlmClient {
                         }
                     }
                 }
+            } finally {
+                activeStream.set(null);
+            }
+            if (aborted.get() || Thread.currentThread().isInterrupted()) {
+                throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "AI 스트리밍이 중단되었습니다.");
             }
             String remaining = filter.flush();
             if (!remaining.isEmpty()) {
@@ -118,11 +164,17 @@ public class OpenAiCompatLlmClient {
         } catch (BusinessException ex) {
             throw ex;
         } catch (InterruptedException ex) {
+            future.cancel(true);
             Thread.currentThread().interrupt();
             throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "AI 스트리밍이 중단되었습니다.");
+        } catch (ExecutionException ex) {
+            log.warn("Local LLM stream request failed: {}", ex.getCause() != null ? ex.getCause().getMessage() : ex.getMessage());
+            throw new BusinessException(ErrorCode.AI_UNAVAILABLE);
         } catch (IOException ex) {
             log.warn("Local LLM stream failed: {}", ex.getMessage());
             throw new BusinessException(ErrorCode.AI_UNAVAILABLE);
+        } catch (java.util.concurrent.CancellationException ex) {
+            throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "AI 스트리밍이 취소되었습니다.");
         }
     }
 

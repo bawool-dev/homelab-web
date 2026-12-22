@@ -3,6 +3,7 @@ package com.homelab.web.domain.auth;
 import com.homelab.web.domain.auth.dto.AuthMeResponse;
 import com.homelab.web.domain.auth.dto.LoginRequest;
 import com.homelab.web.global.response.ApiResponse;
+import com.homelab.web.global.web.ClientIpResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -18,7 +19,6 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfToken;
-import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -61,7 +61,7 @@ public class AuthController {
         AdminUser admin = authService.authenticate(
                 requestBody.username().trim(),
                 requestBody.password(),
-                resolveClientIp(request)
+                ClientIpResolver.resolve(request)
         );
 
         Authentication authentication = UsernamePasswordAuthenticationToken.authenticated(
@@ -108,13 +108,5 @@ public class AuthController {
     public ResponseEntity<ApiResponse<AuthMeResponse>> me(Authentication authentication) {
         AdminUser admin = authService.getByUsername(authentication.getName());
         return ResponseEntity.ok(ApiResponse.of(AuthMeResponse.from(admin)));
-    }
-
-    private String resolveClientIp(HttpServletRequest request) {
-        String forwardedFor = request.getHeader("X-Forwarded-For");
-        if (StringUtils.hasText(forwardedFor)) {
-            return forwardedFor.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
     }
 }
