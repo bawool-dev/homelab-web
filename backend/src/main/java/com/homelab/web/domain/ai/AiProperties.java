@@ -14,7 +14,7 @@ public class AiProperties {
     private int timeoutSeconds = 120;
     private int maxTokens = 512;
     private int maxConcurrent = 2;
-    private double temperature = 0.7;
+    private double temperature = 0.35;
 
     public boolean isEnabled() {
         return enabled;

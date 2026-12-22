@@ -63,4 +63,4 @@ app:
     timeout-seconds: ${AI_TIMEOUT_SECONDS:120}
     max-tokens: ${AI_MAX_TOKENS:512}
     max-concurrent: ${AI_MAX_CONCURRENT:2}
-    temperature: ${AI_TEMPERATURE:0.7}
+    temperature: ${AI_TEMPERATURE:0.35}

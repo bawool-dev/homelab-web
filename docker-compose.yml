@@ -56,7 +56,7 @@ services:
       AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-120}
       AI_MAX_TOKENS: ${AI_MAX_TOKENS:-512}
       AI_MAX_CONCURRENT: ${AI_MAX_CONCURRENT:-2}
-      AI_TEMPERATURE: ${AI_TEMPERATURE:-0.7}
+      AI_TEMPERATURE: ${AI_TEMPERATURE:-0.35}
     volumes:
       - ${HOST_UPLOAD_DIR:-./data/uploads}:/app/uploads
       - ${HOST_APP_LOG_DIR:-./data/logs/app}:/app/logs
