@@ -164,13 +164,13 @@ export function PublicLayout() {
                   About
                 </Link>
                 {adminUnlocked && (
-                  <Link
-                    to="/admin/login"
+                  <a
+                    href="/admin/login"
                     className="inline-flex items-center gap-1 rounded-full border border-[#CEE0D0] bg-[#EEF4EF] px-2.5 py-0.5 text-[11px] font-semibold text-[#4F7253] transition-colors hover:bg-[#4F7253] hover:text-white"
                   >
                     <KeyRound className="h-3 w-3" />
                     <span>Studio Admin</span>
-                  </Link>
+                  </a>
                 )}
               </div>
             </div>

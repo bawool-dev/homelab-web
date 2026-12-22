@@ -715,14 +715,14 @@ export function Hero({ headline }: HeroProps) {
                     exit={{ opacity: 0, scale: 0.85 }}
                     transition={{ duration: 0.22 }}
                   >
-                    <Link
-                      to="/admin/login"
+                    <a
+                      href="/admin/login"
                       onClick={(e) => e.stopPropagation()}
                       className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#CEE0D0] bg-[#EEF4EF]/95 px-3 py-1.5 text-[11px] font-semibold text-[#4F7253] shadow-2xs transition-colors hover:border-[#4F7253] hover:bg-[#4F7253] hover:text-white sm:gap-1.5 sm:px-3.5"
                     >
                       <KeyRound className="h-3.5 w-3.5" />
                       <span>Studio Admin</span>
-                    </Link>
+                    </a>
                   </motion.div>
                 )}
               </AnimatePresence>
