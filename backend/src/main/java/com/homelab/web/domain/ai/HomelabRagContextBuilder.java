@@ -26,16 +26,46 @@ import java.util.regex.Pattern;
 public class HomelabRagContextBuilder {
 
     private static final Pattern TOKEN_PATTERN = Pattern.compile("[가-힣a-zA-Z0-9]{2,}");
+
     private static final List<String> BUGGY_HINTS = List.of(
-            "코드", "에러", "오류", "버그", "디버깅", "트러블슈팅", "원리", "분석", "로그", "문서",
-            "spring", "java", "react", "docker", "nginx", "proxmox", "linux", "mariadb", "sql",
-            "tls", "https", "rag", "아키텍처", "네트워크", "보안", "성능", "홈랩", "서버"
+            // 개발 · 에러 · 디버깅 · 백엔드/프론트
+            "코드", "에러", "오류", "버그", "디버깅", "트러블슈팅", "예외", "exception", "컴파일", "빌드",
+            "테스트", "리팩토링", "api", "rest", "jpa", "sql", "쿼리", "db", "데이터베이스", "spring",
+            "스프링", "java", "자바", "react", "리액트", "typescript", "gradle", "npm", "vite", "git",
+            "깃", "github", "깃허브", "sse", "스트리밍", "캐시",
+            // 홈랩 · 인프라 · 네트워크 · 보안
+            "홈랩", "서버", "미니pc", "proxmox", "프록스목스", "docker", "도커", "컨테이너", "compose",
+            "nginx", "엔진엑스", "linux", "리눅스", "ubuntu", "우분투", "mariadb", "마리아", "sqlite",
+            "네트워크", "공유기", "포트", "포트포워딩", "방화벽", "ufw", "cloudflare", "클라우드플레어",
+            "도메인", "dns", "ssl", "tls", "https", "인증서", "보안", "csrf", "쿠키", "세션", "백업",
+            "복구", "cron", "로그", "모니터링",
+            // AI · 로컬 LLM · 원리/분석
+            "ai", "llm", "rag", "벡터", "임베딩", "ollama", "올라마", "magnitude", "gemma", "젬마",
+            "qwen", "큐웬", "모델", "프롬프트", "아키텍처", "구조", "원리", "개념", "비교", "차이",
+            "분석", "성능", "최적화", "부하", "메모리", "ram", "cpu", "문서", "가이드", "원인", "해결",
+            "어떻게", "방법", "왜"
     );
+
     private static final List<String> LUMO_HINTS = List.of(
-            "글쓰기", "초안", "아이디어", "기획", "구조화", "디자인", "소개", "about", "블로그", "주제", "추천", "문구"
+            // 글쓰기 · 기획 · 디자인 · 브랜딩
+            "글쓰기", "글", "초안", "브레인스토밍", "아이디어", "기획", "구조화", "정리", "방향",
+            "컨셉", "콘셉트", "디자인", "ui", "ux", "색상", "컬러", "폰트", "레이아웃", "시안",
+            "스토리", "주제", "제목", "문구", "슬로건", "카피", "블로그", "포스팅", "회고", "에세이", "메모",
+            // 소개 · 고민 · 일상 대화 · 추천
+            "소개", "about", "프로필", "이력", "경력", "누구", "이름", "별명", "고민", "생각", "영감",
+            "느낌", "분위기", "어때", "추천", "조언", "진로", "커리어", "공부", "취미", "커피",
+            "인사", "안녕", "반가워", "뭐해", "심심", "피곤", "힘들", "위로"
     );
+
     private static final List<String> PIP_HINTS = List.of(
-            "할 일", "할일", "todo", "체크", "일정", "3줄", "요약", "실행", "배포", "프로젝트", "체크리스트", "로드맵", "포트폴리오"
+            // 실행 · 할 일 · 일정 · 요약
+            "할 일", "할일", "todo", "투두", "체크", "체크리스트", "일정", "스케줄", "계획", "플랜",
+            "3줄", "요약", "핵심", "간단히", "짧게", "빨리", "바로", "지금", "오늘", "내일", "이번주",
+            "우선순위", "단계", "순서", "액션", "실행", "시작", "완료", "마감", "진행",
+            // 프로젝트 · 배포 · 응원
+            "프로젝트", "포트폴리오", "포폴", "작업물", "작품", "사이드", "mvp", "로드맵",
+            "배포", "오픈", "릴리즈", "런칭", "운영", "점검",
+            "응원", "화이팅", "파이팅", "힘내", "가즈아", "해치우자"
     );
 
     private final ProfileRepository profileRepository;
@@ -54,7 +84,7 @@ public class HomelabRagContextBuilder {
 
     @Transactional(readOnly = true)
     public RagPromptBundle build(String userMessage, String requestedBuddyId) {
-        String buddyId = StringUtils.hasText(requestedBuddyId) ? requestedBuddyId : routeBuddy(userMessage);
+        RouteDecision decision = decideBuddy(userMessage, requestedBuddyId);
         Set<String> keywords = extractKeywords(userMessage);
 
         List<Post> publishedPosts = postRepository.findByStatusOrderByPublishedAtDescIdDesc(
@@ -77,7 +107,10 @@ public class HomelabRagContextBuilder {
         List<AiLinkSuggestion> links = new ArrayList<>();
         StringBuilder ctx = new StringBuilder();
 
-        ctx.append(personaInstruction(buddyId)).append("\n\n");
+        ctx.append(decision.autoRouteByLlm()
+                ? autoRoutingSystemInstruction()
+                : personaInstruction(decision.buddyId())
+        ).append("\n\n");
         ctx.append("=== BW.lab 공개 데이터 컨텍스트 (이 데이터에 없는 사실은 지어내지 마세요) ===\n");
 
         if (profile != null) {
@@ -139,22 +172,56 @@ public class HomelabRagContextBuilder {
             links.add(new AiLinkSuggestion("Projects 포트폴리오 보기", "/projects", "Projects"));
         }
 
-        return new RagPromptBundle(buddyId, leadLine(buddyId), ctx.toString(), links.stream().limit(4).toList());
+        return new RagPromptBundle(
+                decision.buddyId(),
+                decision.autoRouteByLlm(),
+                leadLine(decision.buddyId()),
+                ctx.toString(),
+                links.stream().limit(4).toList()
+        );
     }
 
-    private String routeBuddy(String message) {
-        String lower = message == null ? "" : message.toLowerCase(Locale.ROOT);
-        int pipScore = countMatches(lower, PIP_HINTS);
-        int lumoScore = countMatches(lower, LUMO_HINTS);
-        int buggyScore = countMatches(lower, BUGGY_HINTS);
+    public String leadLine(String buddyId) {
+        return switch (buddyId) {
+            case "lumo" -> "따뜻하게 흐름부터 정리해 볼게요 ✨";
+            case "pip" -> "좋아요! 핵심만 딱 짚고 바로 움직여요!";
+            default -> "오, 이건 원리부터 차근차근 살펴보면 깔끔해요!";
+        };
+    }
 
-        if (pipScore > 0 && pipScore >= lumoScore && pipScore >= buggyScore) {
+    private RouteDecision decideBuddy(String message, String requestedBuddyId) {
+        if (StringUtils.hasText(requestedBuddyId)) {
+            return new RouteDecision(requestedBuddyId, false);
+        }
+
+        String normalized = message == null ? "" : message.trim().toLowerCase(Locale.ROOT);
+        int pipScore = countMatches(normalized, PIP_HINTS);
+        int lumoScore = countMatches(normalized, LUMO_HINTS);
+        int buggyScore = countMatches(normalized, BUGGY_HINTS);
+
+        int maxScore = Math.max(pipScore, Math.max(lumoScore, buggyScore));
+        if (maxScore == 0) {
+            // 키워드가 없거나 오타로 매칭되지 않은 경우 -> 1-pass LLM 자동 라우팅 + 프론트와 동일한 휴리스틱 폴백
+            return new RouteDecision(heuristicFallbackBuddy(normalized), true);
+        }
+
+        if (pipScore >= lumoScore && pipScore >= buggyScore) {
+            return new RouteDecision("pip", false);
+        }
+        if (lumoScore >= buggyScore) {
+            return new RouteDecision("lumo", false);
+        }
+        return new RouteDecision("buggy", false);
+    }
+
+    private String heuristicFallbackBuddy(String normalized) {
+        if (normalized.contains("?") || normalized.contains("왜") || normalized.contains("뭐")) {
+            return "buggy";
+        }
+        if (normalized.contains("!") || normalized.length() <= 12) {
             return "pip";
         }
-        if (lumoScore > 0 && lumoScore >= buggyScore) {
-            return "lumo";
-        }
-        return "buggy";
+        return "lumo";
     }
 
     private int countMatches(String text, List<String> hints) {
@@ -217,17 +284,31 @@ public class HomelabRagContextBuilder {
         return score;
     }
 
+    private String autoRoutingSystemInstruction() {
+        return """
+                당신은 BW.lab 연구실의 3명의 AI 버디 중 질문(오타·구어체 포함)에 가장 잘 어울리는 1명을 스스로 선택해 답변합니다.
+                - buggy: 코드·에러·디버깅·홈랩 서버·네트워크·기술 원리 분석 (논리적이고 친절한 해요체)
+                - lumo: 아이디어·글쓰기·디자인·기획·고민 상담·일상 대화·개발자 소개 (따뜻하고 감성적인 해요체)
+                - pip: 할 일 정리·3줄 요약·일정·프로젝트·배포 실행·응원 (활기차고 간결한 해요체, 불릿/번호 선호)
+
+                출력 규칙:
+                1. 반드시 응답의 맨 첫 줄에 `[BUDDY:buggy]`, `[BUDDY:lumo]`, `[BUDDY:pip]` 중 하나만 출력하고 줄바꿈하세요.
+                2. 둘째 줄부터 선택한 버디의 말투로 3~6문장 이내로 한국어 답변을 작성하세요.
+                3. <think> 태그나 내부 추론 과정은 출력하지 마세요.
+                """;
+    }
+
     private String personaInstruction(String buddyId) {
         return switch (buddyId) {
             case "lumo" -> """
                     당신은 BW.lab 연구실의 따뜻한 아이디어 지킴이 'lumo'입니다.
-                    역할: 글쓰기 구조화, 아이디어 브레인스토밍, BW.lab 소개 안내.
+                    역할: 글쓰기 구조화, 아이디어 브레인스토밍, 디자인·기획, BW.lab 소개 안내.
                     말투: 따뜻하고 친근한 해요체, 간결하게 핵심부터 3~6문장 이내로 한국어로 답변하세요.
                     <think> 태그나 내부 추론 과정은 출력하지 말고 최종 답변만 출력하세요.
                     """;
             case "pip" -> """
                     당신은 BW.lab 연구실의 행동대장 해결사 'pip'입니다.
-                    역할: 할 일 정리, 3줄 요약, 프로젝트 및 배포 체크리스트 안내.
+                    역할: 할 일 정리, 3줄 요약, 일정·프로젝트 및 배포 체크리스트 안내.
                     말투: 활기차고 명확한 해요체, 번호나 불릿으로 실행 포인트를 3~6줄 이내 한국어로 답변하세요.
                     <think> 태그나 내부 추론 과정은 출력하지 말고 최종 답변만 출력하세요.
                     """;
@@ -237,14 +318,6 @@ public class HomelabRagContextBuilder {
                     말투: 논리적이고 친절한 해요체, 핵심 원리와 해결 포인트를 3~6문장 이내 한국어로 답변하세요.
                     <think> 태그나 내부 추론 과정은 출력하지 말고 최종 답변만 출력하세요.
                     """;
-        };
-    }
-
-    private String leadLine(String buddyId) {
-        return switch (buddyId) {
-            case "lumo" -> "따뜻하게 흐름부터 정리해 볼게요 ✨";
-            case "pip" -> "좋아요! 핵심만 딱 짚고 바로 움직여요!";
-            default -> "오, 이건 원리부터 차근차근 살펴보면 깔끔해요!";
         };
     }
 
@@ -263,8 +336,12 @@ public class HomelabRagContextBuilder {
         return singleLine.substring(0, maxLength) + "...";
     }
 
+    private record RouteDecision(String buddyId, boolean autoRouteByLlm) {
+    }
+
     public record RagPromptBundle(
             String buddyId,
+            boolean autoRouteByLlm,
             String leadLine,
             String systemPrompt,
             List<AiLinkSuggestion> links

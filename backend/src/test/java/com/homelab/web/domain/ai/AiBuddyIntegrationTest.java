@@ -57,19 +57,33 @@ class AiBuddyIntegrationTest {
             lastCapturedRequestBody.set(reqBody);
 
             boolean isStream = reqBody.contains("\"stream\":true");
+            boolean isAutoRoute = reqBody.contains("[BUDDY:buggy]");
             if (isStream) {
-                String sseBody = String.join("\n",
-                        "data: {\"choices\":[{\"delta\":{\"content\":\"<thi\"}}]}",
-                        "",
-                        "data: {\"choices\":[{\"delta\":{\"content\":\"nk>internal reasoning</think> \"}}]}",
-                        "",
-                        "data: {\"choices\":[{\"delta\":{\"content\":\"Proxmox와 Docker로 \"}}]}",
-                        "",
-                        "data: {\"choices\":[{\"delta\":{\"content\":\"안전하게 격리 운영 중이에요!\"}}]}",
-                        "",
-                        "data: [DONE]",
-                        ""
-                );
+                String sseBody = isAutoRoute
+                        ? String.join("\n",
+                                "data: {\"choices\":[{\"delta\":{\"content\":\"[BUD\"}}]}",
+                                "",
+                                "data: {\"choices\":[{\"delta\":{\"content\":\"DY:lumo]\\n\"}}]}",
+                                "",
+                                "data: {\"choices\":[{\"delta\":{\"content\":\"조금 지쳤을 땐 \"}}]}",
+                                "",
+                                "data: {\"choices\":[{\"delta\":{\"content\":\"잠깐 쉬어가도 괜찮아요 ✨\"}}]}",
+                                "",
+                                "data: [DONE]",
+                                ""
+                        )
+                        : String.join("\n",
+                                "data: {\"choices\":[{\"delta\":{\"content\":\"<thi\"}}]}",
+                                "",
+                                "data: {\"choices\":[{\"delta\":{\"content\":\"nk>internal reasoning</think> \"}}]}",
+                                "",
+                                "data: {\"choices\":[{\"delta\":{\"content\":\"Proxmox와 Docker로 \"}}]}",
+                                "",
+                                "data: {\"choices\":[{\"delta\":{\"content\":\"안전하게 격리 운영 중이에요!\"}}]}",
+                                "",
+                                "data: [DONE]",
+                                ""
+                        );
                 byte[] bytes = sseBody.getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "text/event-stream; charset=utf-8");
                 exchange.sendResponseHeaders(200, bytes.length);
@@ -77,6 +91,9 @@ class AiBuddyIntegrationTest {
                     os.write(bytes);
                 }
             } else {
+                String contentText = isAutoRoute
+                        ? "[BUDDY:lumo]\\n천천히 마음부터 가다듬어 보아요 ✨"
+                        : "<think>checking context</think>\\nBW.lab 홈랩은 Proxmox VE와 Docker Compose 기반으로 구성되어 있어요.";
                 String jsonBody = """
                         {
                           "id": "chatcmpl-test-1",
@@ -85,13 +102,13 @@ class AiBuddyIntegrationTest {
                               "index": 0,
                               "message": {
                                 "role": "assistant",
-                                "content": "<think>checking context</think>\\nBW.lab 홈랩은 Proxmox VE와 Docker Compose 기반으로 구성되어 있어요."
+                                "content": "%s"
                               },
                               "finish_reason": "stop"
                             }
                           ]
                         }
-                        """;
+                        """.formatted(contentText);
                 byte[] bytes = jsonBody.getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
                 exchange.sendResponseHeaders(200, bytes.length);
@@ -195,6 +212,53 @@ class AiBuddyIntegrationTest {
             }
         }
         assertThat(streamedText.toString()).isEqualTo("Proxmox와 Docker로 안전하게 격리 운영 중이에요!");
+    }
+
+    @Test
+    @DisplayName("오타·미매칭 질문(0점) 시 1-pass LLM이 [BUDDY:lumo]를 스스로 선택하고 태그 제거 후 스트리밍")
+    void zeroScoreTypoAutoRoutedByLlmInSinglePass() throws Exception {
+        aiProperties.setEnabled(true);
+
+        // 1) Sync chat auto-route
+        mockMvc.perform(post("/api/v1/ai/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"message":"요즘 멍하니 창밖만 바라보게 되네"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.buddyId").value("lumo"))
+                .andExpect(jsonPath("$.data.answer").value("천천히 마음부터 가다듬어 보아요 ✨"));
+
+        // 2) SSE stream auto-route with split [BUD / DY:lumo] tag
+        MvcResult asyncResult = mockMvc.perform(post("/api/v1/ai/chat/stream")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"message":"요즘 멍하니 창밖만 바라보게 되네"}
+                                """))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+
+        MvcResult completed = mockMvc.perform(asyncDispatch(asyncResult))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        String body = completed.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(body).contains("event:meta");
+        assertThat(body).contains("\"buddyId\":\"lumo\"");
+        assertThat(body).doesNotContain("[BUDDY:");
+
+        StringBuilder streamedText = new StringBuilder();
+        String[] lines = body.split("\\r?\\n");
+        String currentEvent = "";
+        for (String line : lines) {
+            if (line.startsWith("event:")) {
+                currentEvent = line.substring(6).trim();
+            } else if (line.startsWith("data:") && "delta".equals(currentEvent)) {
+                JsonNode node = objectMapper.readTree(line.substring(5).trim());
+                streamedText.append(node.path("text").asText(""));
+            }
+        }
+        assertThat(streamedText.toString()).isEqualTo("조금 지쳤을 땐 잠깐 쉬어가도 괜찮아요 ✨");
     }
 
     @Test

@@ -14,16 +14,22 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class AiBuddyService {
 
     private static final Logger log = LoggerFactory.getLogger(AiBuddyService.class);
+    private static final Pattern BUDDY_TAG_PATTERN =
+            Pattern.compile("^\\s*\\[BUDDY:(buggy|lumo|pip)]\\s*", Pattern.CASE_INSENSITIVE);
+    private static final int MAX_PREFIX_BUFFER = 24;
 
     private final AiProperties properties;
     private final HomelabRagContextBuilder ragContextBuilder;
@@ -59,10 +65,19 @@ public class AiBuddyService {
         }
         try {
             RagPromptBundle bundle = ragContextBuilder.build(request.message(), request.buddyId());
-            String answer = llmClient.chatComplete(bundle.systemPrompt(), request.history(), request.message());
+            String rawAnswer = llmClient.chatComplete(bundle.systemPrompt(), request.history(), request.message());
+
+            String resolvedBuddy = bundle.buddyId();
+            String answer = rawAnswer;
+            if (bundle.autoRouteByLlm()) {
+                ParsedBuddyPrefix parsed = extractBuddyPrefix(rawAnswer, bundle.buddyId());
+                resolvedBuddy = parsed.buddyId();
+                answer = parsed.cleanText();
+            }
+
             return new AiChatResponse(
-                    bundle.buddyId(),
-                    bundle.leadLine(),
+                    resolvedBuddy,
+                    ragContextBuilder.leadLine(resolvedBuddy),
                     answer,
                     bundle.links(),
                     properties.getModel(),
@@ -79,7 +94,6 @@ public class AiBuddyService {
             throw new BusinessException(ErrorCode.AI_BUSY);
         }
 
-        // Build RAG context synchronously on request thread (fast DB read) before entering async stream
         RagPromptBundle bundle;
         try {
             bundle = ragContextBuilder.build(request.message(), request.buddyId());
@@ -103,31 +117,65 @@ public class AiBuddyService {
 
         streamExecutor.submit(() -> {
             try {
-                Map<String, Object> metaPayload = Map.of(
-                        "buddyId", bundle.buddyId(),
-                        "leadLine", bundle.leadLine(),
-                        "links", bundle.links(),
-                        "model", properties.getModel(),
-                        "source", "rag-api"
-                );
-                emitter.send(SseEmitter.event()
-                        .name("meta")
-                        .data(metaPayload, MediaType.APPLICATION_JSON));
+                if (!bundle.autoRouteByLlm()) {
+                    sendMeta(emitter, bundle.buddyId(), bundle);
+                    llmClient.chatStream(
+                            bundle.systemPrompt(),
+                            request.history(),
+                            request.message(),
+                            delta -> sendDelta(emitter, delta)
+                    );
+                } else {
+                    // 1-pass LLM auto-routing: inspect leading [BUDDY:xxx] tag before sending meta
+                    StringBuilder prefixBuffer = new StringBuilder();
+                    AtomicBoolean metaSent = new AtomicBoolean(false);
 
-                llmClient.chatStream(
-                        bundle.systemPrompt(),
-                        request.history(),
-                        request.message(),
-                        delta -> {
-                            try {
-                                emitter.send(SseEmitter.event()
-                                        .name("delta")
-                                        .data(Map.of("text", delta), MediaType.APPLICATION_JSON));
-                            } catch (IOException ioEx) {
-                                throw new StreamClientDisconnectedException(ioEx);
+                    llmClient.chatStream(
+                            bundle.systemPrompt(),
+                            request.history(),
+                            request.message(),
+                            delta -> {
+                                if (metaSent.get()) {
+                                    sendDelta(emitter, delta);
+                                    return;
+                                }
+                                prefixBuffer.append(delta);
+                                String buffered = prefixBuffer.toString();
+                                String trimmedLeading = buffered.stripLeading();
+
+                                boolean maybeTag = trimmedLeading.isEmpty()
+                                        || ("[BUDDY:".startsWith(trimmedLeading.toUpperCase(Locale.ROOT)))
+                                        || trimmedLeading.toUpperCase(Locale.ROOT).startsWith("[BUDDY:");
+
+                                Matcher matcher = BUDDY_TAG_PATTERN.matcher(buffered);
+                                if (matcher.find()) {
+                                    String chosen = matcher.group(1).toLowerCase(Locale.ROOT);
+                                    String rest = buffered.substring(matcher.end());
+                                    sendMeta(emitter, chosen, bundle);
+                                    metaSent.set(true);
+                                    if (!rest.isEmpty()) {
+                                        sendDelta(emitter, rest);
+                                    }
+                                    prefixBuffer.setLength(0);
+                                } else if (!maybeTag || buffered.length() >= MAX_PREFIX_BUFFER) {
+                                    sendMeta(emitter, bundle.buddyId(), bundle);
+                                    metaSent.set(true);
+                                    if (!buffered.isEmpty()) {
+                                        sendDelta(emitter, buffered);
+                                    }
+                                    prefixBuffer.setLength(0);
+                                }
                             }
+                    );
+
+                    if (!metaSent.get()) {
+                        ParsedBuddyPrefix parsed = extractBuddyPrefix(prefixBuffer.toString(), bundle.buddyId());
+                        sendMeta(emitter, parsed.buddyId(), bundle);
+                        if (!parsed.cleanText().isEmpty()) {
+                            sendDelta(emitter, parsed.cleanText());
                         }
-                );
+                    }
+                }
 
                 emitter.send(SseEmitter.event()
                         .name("done")
@@ -147,6 +195,46 @@ public class AiBuddyService {
         });
 
         return emitter;
+    }
+
+    private void sendMeta(SseEmitter emitter, String buddyId, RagPromptBundle bundle) {
+        try {
+            Map<String, Object> metaPayload = Map.of(
+                    "buddyId", buddyId,
+                    "leadLine", ragContextBuilder.leadLine(buddyId),
+                    "links", bundle.links(),
+                    "model", properties.getModel(),
+                    "source", "rag-api"
+            );
+            emitter.send(SseEmitter.event()
+                    .name("meta")
+                    .data(metaPayload, MediaType.APPLICATION_JSON));
+        } catch (IOException ioEx) {
+            throw new StreamClientDisconnectedException(ioEx);
+        }
+    }
+
+    private void sendDelta(SseEmitter emitter, String delta) {
+        try {
+            emitter.send(SseEmitter.event()
+                    .name("delta")
+                    .data(Map.of("text", delta), MediaType.APPLICATION_JSON));
+        } catch (IOException ioEx) {
+            throw new StreamClientDisconnectedException(ioEx);
+        }
+    }
+
+    private ParsedBuddyPrefix extractBuddyPrefix(String text, String fallbackBuddyId) {
+        if (text == null) {
+            return new ParsedBuddyPrefix(fallbackBuddyId, "");
+        }
+        Matcher matcher = BUDDY_TAG_PATTERN.matcher(text);
+        if (matcher.find()) {
+            String chosen = matcher.group(1).toLowerCase(Locale.ROOT);
+            String clean = text.substring(matcher.end()).trim();
+            return new ParsedBuddyPrefix(chosen, clean);
+        }
+        return new ParsedBuddyPrefix(fallbackBuddyId, text.trim());
     }
 
     private void ensureEnabled() {
@@ -169,6 +257,9 @@ public class AiBuddyService {
     @PreDestroy
     void shutdown() {
         streamExecutor.shutdownNow();
+    }
+
+    private record ParsedBuddyPrefix(String buddyId, String cleanText) {
     }
 
     private static final class StreamClientDisconnectedException extends RuntimeException {
