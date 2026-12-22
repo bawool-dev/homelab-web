@@ -29,6 +29,7 @@
     </springProfile>
 
     <springProfile name="test">
+        <logger name="com.homelab.web.domain.ai" level="DEBUG"/>
         <root level="INFO">
             <appender-ref ref="CONSOLE"/>
         </root>
