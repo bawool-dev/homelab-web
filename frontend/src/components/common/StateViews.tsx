@@ -75,7 +75,7 @@ export function NotFoundPage() {
       <PageMeta title="페이지를 찾을 수 없습니다 (404)" />
 
       <div className="rounded-3xl border border-[#E8DFD3] bg-white px-6 py-10 text-center shadow-[0_18px_40px_-24px_rgba(64,48,34,0.18)] sm:px-10">
-        <div className="relative mx-auto inline-flex items-center justify-center">
+        <div className="relative mx-auto flex w-fit items-center justify-center">
           <span
             aria-hidden="true"
             className="absolute inset-0 -m-2 rounded-full bg-[#EEF4EF] blur-xl"

@@ -269,6 +269,15 @@ describe('buddyRouter 20-question chatbot regression suite', () => {
     expect(res.answer).not.toContain('Nginx Keepalive 커넥션 튜닝 기록');
   });
 
+  it('Q18-2. 글 상세 컨텍스트가 켜져 있어도 "어떤 개발자인지 핵심만 알려줘"는 글 요약이 아니라 개발자 소개를 반환한다', async () => {
+    const res = await streamBuddyAgent('어떤 개발자인지 핵심만 알려줘', {
+      context: { type: 'POST', slug: 'nginx-keepalive-tuning', title: 'Nginx Keepalive 커넥션 튜닝 기록' },
+    });
+    expect(res.answer).toContain('BW');
+    expect(res.answer).toContain('백엔드와 홈랩 인프라');
+    expect(res.answer).not.toContain('Nginx Keepalive 커넥션 튜닝 기록');
+  });
+
   it('Q19. 프로젝트 상세에서 요약 요청 시 프로젝트 요약·역할·스택을 반환한다', async () => {
     const res = await streamBuddyAgent('이 프로젝트 핵심만 요약해 줘', {
       context: { type: 'PROJECT', slug: 'bw-homelab-web', title: 'BW.lab 개인 홈랩 웹 플랫폼' },

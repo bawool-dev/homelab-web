@@ -239,6 +239,7 @@ class AiBuddyIntegrationTest {
                 .andExpect(jsonPath("$.data.model").value("qwen3-30b-a3b"));
 
         mockMvc.perform(post("/api/v1/ai/chat/stream")
+                        .header("Accept", "text/event-stream, application/json")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"message":"홈랩 서버 구조 알려줘"}
@@ -320,8 +321,9 @@ class AiBuddyIntegrationTest {
             assertThat(body).contains("event:done");
         }
 
-        // 2) 동일 IP 3번째 요청은 429 AI_RATE_LIMITED 차단
+        // 2) 동일 IP 3번째 요청은 429 AI_RATE_LIMITED 차단 (브라우저 Accept 헤더 그대로 검증)
         mockMvc.perform(post("/api/v1/ai/chat/stream")
+                        .header("Accept", "text/event-stream, application/json")
                         .header("X-Real-IP", "203.0.113.10")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -540,6 +542,7 @@ class AiBuddyIntegrationTest {
         aiProperties.setEnabled(true);
 
         mockMvc.perform(post("/api/v1/ai/chat/stream")
+                        .header("Accept", "text/event-stream, application/json")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"message":"   "}
@@ -784,6 +787,7 @@ class AiBuddyIntegrationTest {
 
     private String performCompletedStream(String jsonBody, String clientIp, MockHttpSession session) throws Exception {
         var req = post("/api/v1/ai/chat/stream")
+                .header("Accept", "text/event-stream, application/json")
                 .header("X-Real-IP", clientIp)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(jsonBody);

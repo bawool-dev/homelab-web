@@ -1,7 +1,12 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { Home, RotateCcw } from 'lucide-react';
 import { BUDDIES } from '../../content/buddies';
-import { isChunkLoadError, tryRecoverFromChunkError } from '../../utils/chunkRecovery';
+import {
+  canReloadForChunkError,
+  isChunkLoadError,
+  isChunkReloadInProgress,
+  tryRecoverFromChunkError,
+} from '../../utils/chunkRecovery';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -21,16 +26,20 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   };
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    const isChunkError = isChunkLoadError(error);
     return {
       hasError: true,
-      isChunkError: isChunkLoadError(error),
-      reloading: false,
+      isChunkError,
+      reloading: isChunkError && (isChunkReloadInProgress() || canReloadForChunkError()),
     };
   }
 
   componentDidCatch(error: Error, _info: ErrorInfo) {
-    if (isChunkLoadError(error) && tryRecoverFromChunkError()) {
-      this.setState({ reloading: true });
+    if (isChunkLoadError(error)) {
+      const triggered = tryRecoverFromChunkError();
+      if (triggered !== this.state.reloading) {
+        this.setState({ reloading: triggered });
+      }
     }
   }
 

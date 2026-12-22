@@ -217,7 +217,7 @@ export async function streamBuddyAgent(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Accept: 'text/event-stream',
+        Accept: 'text/event-stream, application/json',
       },
       body: JSON.stringify({
         message: query,
@@ -441,24 +441,33 @@ export async function submitBuddyFeedback(
 }
 
 let cachedAiEnabled: { value: boolean; fetchedAt: number } | null = null;
+let aiStatusInFlight: Promise<boolean> | null = null;
 const AI_STATUS_CACHE_TTL_MS = 60_000;
 
 export async function getAiEnabledStatus(): Promise<boolean> {
   if (cachedAiEnabled && Date.now() - cachedAiEnabled.fetchedAt < AI_STATUS_CACHE_TTL_MS) {
     return cachedAiEnabled.value;
   }
-  try {
-    const res = await fetch('/api/v1/ai/status');
-    if (res.ok) {
-      const json = (await res.json()) as { data?: { enabled?: boolean } };
-      const enabled = Boolean(json.data?.enabled);
-      cachedAiEnabled = { value: enabled, fetchedAt: Date.now() };
-      return enabled;
-    }
-  } catch {
-    // ignore offline
+  if (aiStatusInFlight) {
+    return aiStatusInFlight;
   }
-  return false;
+  aiStatusInFlight = (async () => {
+    try {
+      const res = await fetch('/api/v1/ai/status');
+      if (res.ok) {
+        const json = (await res.json()) as { data?: { enabled?: boolean } };
+        const enabled = Boolean(json.data?.enabled);
+        cachedAiEnabled = { value: enabled, fetchedAt: Date.now() };
+        return enabled;
+      }
+    } catch {
+      // ignore offline
+    } finally {
+      aiStatusInFlight = null;
+    }
+    return false;
+  })();
+  return aiStatusInFlight;
 }
 
 interface CuratedFaqEntry {
@@ -579,42 +588,7 @@ async function askBuddyAgentMock(
   const seed = query.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
   const leadLine = pickOne(ROUTE_RULES[buddyId].leadLines, seed);
 
-  // 0) 현재 보고 있는 글/프로젝트 요약 요청일 때만 해당 문서 요약 반환 (일반 질문은 아래 Q&A로 전달)
-  if (context && isDocumentSummaryRequest(q)) {
-    try {
-      if (context.type === 'POST') {
-        const post = await publicApi.getPostBySlug(context.slug);
-        const excerpt = post.summary || post.content.replace(/[#*`>\-\n]+/g, ' ').trim().slice(0, 220);
-        const outline = extractMarkdownOutline(post.content);
-        return {
-          buddyId: forcedBuddyId ?? 'buggy',
-          route: { ...route, buddyId: forcedBuddyId ?? 'buggy' },
-          leadLine: pickOne(ROUTE_RULES[forcedBuddyId ?? 'buggy'].leadLines, seed),
-          answer: `「${post.title}」 핵심 요약이에요.\n${excerpt}${outline}`,
-          links: [{ label: post.title, to: `/lab/${post.slug}`, meta: `현재 글 · ${post.category.name}` }],
-          source: 'mock-router',
-        };
-      }
-      if (context.type === 'PROJECT') {
-        const proj = await publicApi.getProjectBySlug(context.slug);
-        const stackLine = proj.techStack.length > 0 ? `\n주요 스택: ${proj.techStack.slice(0, 6).join(', ')}` : '';
-        const roleLine = proj.role ? `\n담당 역할: ${proj.role}` : '';
-        const outline = extractMarkdownOutline(proj.content);
-        return {
-          buddyId: forcedBuddyId ?? 'pip',
-          route: { ...route, buddyId: forcedBuddyId ?? 'pip' },
-          leadLine: pickOne(ROUTE_RULES[forcedBuddyId ?? 'pip'].leadLines, seed),
-          answer: `「${proj.title}」 핵심 요약이에요.\n${proj.summary}${roleLine}${stackLine}${outline}`,
-          links: [{ label: proj.title, to: `/projects/${proj.slug}`, meta: `현재 프로젝트 · ${proj.type}` }],
-          source: 'mock-router',
-        };
-      }
-    } catch {
-      // fall through to standard mock router
-    }
-  }
-
-  // 1) 개발자 소개 / 기술 스택 / 연락처 질문 -> 실제 DB Profile 기반 응답
+  // 1) 개발자 소개 / 기술 스택 / 연락처 질문 -> 현재 글을 보는 중에도 우선 응답
   if (
     q.includes('어떤 개발자') ||
     q.includes('자기소개') ||
@@ -653,6 +627,41 @@ async function askBuddyAgentMock(
       };
     } catch {
       // fall through to curated FAQ
+    }
+  }
+
+  // 2) 현재 보고 있는 글/프로젝트 요약 요청일 때만 해당 문서 요약 반환 (일반 질문은 아래 Q&A로 전달)
+  if (context && isDocumentSummaryRequest(q)) {
+    try {
+      if (context.type === 'POST') {
+        const post = await publicApi.getPostBySlug(context.slug);
+        const excerpt = post.summary || post.content.replace(/[#*`>\-\n]+/g, ' ').trim().slice(0, 220);
+        const outline = extractMarkdownOutline(post.content);
+        return {
+          buddyId: forcedBuddyId ?? 'buggy',
+          route: { ...route, buddyId: forcedBuddyId ?? 'buggy' },
+          leadLine: pickOne(ROUTE_RULES[forcedBuddyId ?? 'buggy'].leadLines, seed),
+          answer: `「${post.title}」 핵심 요약이에요.\n${excerpt}${outline}`,
+          links: [{ label: post.title, to: `/lab/${post.slug}`, meta: `현재 글 · ${post.category.name}` }],
+          source: 'mock-router',
+        };
+      }
+      if (context.type === 'PROJECT') {
+        const proj = await publicApi.getProjectBySlug(context.slug);
+        const stackLine = proj.techStack.length > 0 ? `\n주요 스택: ${proj.techStack.slice(0, 6).join(', ')}` : '';
+        const roleLine = proj.role ? `\n담당 역할: ${proj.role}` : '';
+        const outline = extractMarkdownOutline(proj.content);
+        return {
+          buddyId: forcedBuddyId ?? 'pip',
+          route: { ...route, buddyId: forcedBuddyId ?? 'pip' },
+          leadLine: pickOne(ROUTE_RULES[forcedBuddyId ?? 'pip'].leadLines, seed),
+          answer: `「${proj.title}」 핵심 요약이에요.\n${proj.summary}${roleLine}${stackLine}${outline}`,
+          links: [{ label: proj.title, to: `/projects/${proj.slug}`, meta: `현재 프로젝트 · ${proj.type}` }],
+          source: 'mock-router',
+        };
+      }
+    } catch {
+      // fall through to standard mock router
     }
   }
 
