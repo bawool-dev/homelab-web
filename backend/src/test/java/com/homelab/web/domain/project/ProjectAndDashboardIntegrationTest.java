@@ -85,13 +85,16 @@ class ProjectAndDashboardIntegrationTest {
                 null, null, true, true, 10
         ));
 
-        // 1) Home 대표 프로젝트: 최대 3개, 기대 순서: feat-10-new -> feat-10-old -> feat-20
+        // 1) Home 대표 프로젝트 + 실시간 서버 상태(내부 IP/세부 버전 비노출)
         mockMvc.perform(get("/api/v1/home"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.featuredProjects.length()").value(3))
                 .andExpect(jsonPath("$.data.featuredProjects[0].slug").value("feat-10-new"))
                 .andExpect(jsonPath("$.data.featuredProjects[1].slug").value("feat-10-old"))
-                .andExpect(jsonPath("$.data.featuredProjects[2].slug").value("feat-20"));
+                .andExpect(jsonPath("$.data.featuredProjects[2].slug").value("feat-20"))
+                .andExpect(jsonPath("$.data.serverStatus.uptimeSeconds").isNumber())
+                .andExpect(jsonPath("$.data.serverStatus.deployedAt").isNotEmpty())
+                .andExpect(jsonPath("$.data.serverStatus.aiStatus").value("STANDBY"));
 
         // 2) 비공개 프로젝트 상세 직접 접근 -> 404
         mockMvc.perform(get("/api/v1/projects/hidden-featured"))

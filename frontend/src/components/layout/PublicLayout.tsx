@@ -144,7 +144,7 @@ export function PublicLayout() {
             <div className="max-w-md space-y-3">
               <div className="inline-flex items-center gap-2 rounded-full border border-[#E2D6C5] bg-white px-3 py-1 font-mono text-[10.5px] text-[#6E6257] sm:text-[11px]">
                 <span className="h-2 w-2 shrink-0 rounded-full bg-[#7A9E7E]" />
-                <span>Proxmox VE · Ubuntu 24.04 · TLS 1.3</span>
+                <span>Self-Hosted Homelab · Docker · TLS 1.3</span>
               </div>
               <h2 className="font-display text-2xl font-extrabold tracking-tight text-[#2B2520]">
                 BW<span className="text-[#5B8A68]">.</span>lab

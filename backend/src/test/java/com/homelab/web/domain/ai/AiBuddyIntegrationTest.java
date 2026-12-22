@@ -7,6 +7,7 @@ import com.sun.net.httpserver.HttpServer;
 import jakarta.servlet.AsyncEvent;
 import jakarta.servlet.AsyncListener;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -197,6 +198,11 @@ class AiBuddyIntegrationTest {
         }
     }
 
+    @AfterEach
+    void restoreAiDisabledAfterTest() {
+        aiProperties.setEnabled(false);
+    }
+
     @BeforeEach
     void resetAiProperties() {
         aiProperties.setEnabled(false);
@@ -366,6 +372,7 @@ class AiBuddyIntegrationTest {
                                                 """))
                                 .andExpect(request().asyncStarted())
                                 .andReturn();
+                        asyncResult.getAsyncResult(5000);
                         mockMvc.perform(asyncDispatch(asyncResult))
                                 .andExpect(status().isOk());
                     } catch (Exception e) {
@@ -541,6 +548,7 @@ class AiBuddyIntegrationTest {
         MvcResult asyncResult = mockMvc.perform(req)
                 .andExpect(request().asyncStarted())
                 .andReturn();
+        asyncResult.getAsyncResult(5000);
         MvcResult completed = mockMvc.perform(asyncDispatch(asyncResult))
                 .andExpect(status().isOk())
                 .andReturn();

@@ -56,9 +56,9 @@ interface CrumbMarker {
 }
 
 const SAMPLE_PROMPTS: { label: string; query: string; hintBuddy: BuddyId }[] = [
-  { label: '홈랩 원리', query: 'Proxmox와 Docker 홈랩 서버 구조 원리 알려줘', hintBuddy: 'buggy' },
-  { label: '블로그 기획', query: '새 기술 블로그 글쓰기 아이디어 구조화 도와줘', hintBuddy: 'lumo' },
-  { label: '할 일 3줄 요약', query: '오늘 개발 할 일 3줄 요약하고 체크리스트 짜줘', hintBuddy: 'pip' },
+  { label: '대표 프로젝트 소개', query: '대표 프로젝트 하나만 소개해 줘', hintBuddy: 'pip' },
+  { label: '사이트 운영 구조', query: '이 사이트는 어떻게 돌아가?', hintBuddy: 'buggy' },
+  { label: '장애 해결 경험', query: '장애를 해결한 경험은?', hintBuddy: 'lumo' },
 ];
 
 function clamp(v: number, min: number, max: number) {
@@ -1045,8 +1045,8 @@ export function Hero({ headline }: HeroProps) {
                 }}
                 placeholder={
                   isMobile
-                    ? '코드 에러, 아이디어, 할 일 물어보기...'
-                    : '무엇이든 물어보세요 — 코드 에러, 아이디어 기획, 오늘 할 일 요약...'
+                    ? '대표 프로젝트, 서버 구조, 장애 해결 경험...'
+                    : '무엇이든 물어보세요 — 대표 프로젝트, 사이트 운영 구조, 장애 해결 경험...'
                 }
                 className="min-w-0 flex-1 bg-transparent py-1.5 text-[13px] text-[#2B2520] placeholder-[#9B8E80] outline-none sm:text-sm"
               />

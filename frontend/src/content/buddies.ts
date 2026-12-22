@@ -87,9 +87,9 @@ export const BUDDIES: Record<BuddyId, BuddyProfile> = {
     ragGreeting:
       '오, 이건 원리를 파보면 재밌겠는데? 호기심 많은 스마트 탐험가 buggy예요! 코드 분석, 에러·디버깅, 기술 개념이나 홈랩 자료 조사가 궁금하면 물어보세요.',
     quickQuestions: [
-      'Docker랑 Proxmox 홈랩 구조 원리 알려줘',
-      'Spring Boot 에러 디버깅 팁이 궁금해',
-      'AI RAG는 어떤 구조로 붙일 예정이야?',
+      '이 사이트는 어떻게 돌아가?',
+      '장애를 해결한 경험은?',
+      '보안과 배포 자동화는 어떻게 구성했어?',
     ],
   },
   lumo: {
@@ -130,9 +130,9 @@ export const BUDDIES: Record<BuddyId, BuddyProfile> = {
     ragGreeting:
       '좋은 생각이야, 이렇게 묶어보면 어떨까? 따뜻한 아이디어 지킴이 lumo야 ✨ 글쓰기, 브레인스토밍, 기획 구조화나 일상 생각 정리를 도와줄게.',
     quickQuestions: [
-      '블로그 글쓰기 구조화 아이디어 도와줘',
-      '새 사이드 프로젝트 기획 브레인스토밍 하자',
-      'BW.lab 소개 문구 느낌 어때?',
+      '어떤 개발자인지 핵심만 알려줘',
+      '주로 사용하는 기술 스택은 뭐야?',
+      '홈랩을 직접 운영하게 된 계기가 궁금해',
     ],
   },
   pip: {
@@ -173,9 +173,9 @@ export const BUDDIES: Record<BuddyId, BuddyProfile> = {
     ragGreeting:
       '좋아! 지금 바로 해치우자! 에너지 넘치는 행동대장 pip이야! 할 일 정리, 일정 체크, 3줄 요약이나 프로젝트 구경까지 빠르게 도와줄게!',
     quickQuestions: [
-      '오늘 할 일 3줄 요약하고 체크리스트 짜줘',
-      '대표 프로젝트 바로 보여줘!',
-      '오늘도 개발 화이팅 응원해 줘!',
+      '대표 프로젝트 하나만 소개해 줘',
+      '로컬 AI는 어떤 구조로 연동했어?',
+      '최근에 개선한 성능·안정성 작업 알려줘',
     ],
   },
 };

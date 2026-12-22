@@ -14,8 +14,18 @@ import java.util.List;
 public record HomeResponse(
         HomeProfileSummary profile,
         List<FeaturedProjectCard> featuredProjects,
-        List<LatestPostItem> latestPosts
+        List<LatestPostItem> latestPosts,
+        ServerStatus serverStatus
 ) {
+
+    public record ServerStatus(
+            long uptimeSeconds,
+            LocalDateTime deployedAt,
+            LocalDateTime lastBackupAt,
+            boolean aiEnabled,
+            String aiStatus
+    ) {
+    }
 
     public record HomeProfileSummary(
             String name,

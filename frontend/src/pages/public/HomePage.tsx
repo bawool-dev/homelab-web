@@ -8,7 +8,6 @@ import {
   FolderGit2,
   MessageCircle,
   Server,
-  Sparkles,
 } from 'lucide-react';
 import { publicApi } from '../../api/publicApi';
 import { extractApiError } from '../../api/client';
@@ -19,18 +18,26 @@ import { BUDDIES, BUDDY_LIST, openBuddyChat } from '../../content/buddies';
 import { formatDate, formatPeriod } from '../../utils/format';
 
 const FALLBACK_SKILLS: SkillGroup[] = [
-  { category: 'Backend', items: ['Java 21', 'Spring Boot 3.4', 'JPA', 'MariaDB'] },
+  { category: 'Backend', items: ['Java 21', 'Spring Boot', 'JPA', 'MariaDB'] },
   { category: 'Frontend', items: ['React 19', 'TypeScript', 'Tailwind CSS', 'Vite'] },
-  { category: 'Homelab & Infra', items: ['Proxmox VE', 'Ubuntu 24.04', 'Docker', 'Nginx', 'TLS 1.3'] },
-  { category: 'Next Up', items: ['AI RAG Pipeline', 'Vector Search', 'Self-Hosted LLM'] },
+  { category: 'Homelab & Infra', items: ['Proxmox VE', 'Docker Compose', 'Nginx', 'Cloudflare'] },
+  { category: 'AI & Automation', items: ['Local LLM RAG', 'SSE Streaming', 'Automated Backup'] },
 ];
 
-const HOMELAB_SPECS = [
-  { label: 'Hypervisor', value: 'Proxmox VE 9.3 (pve01)' },
-  { label: 'App Node', value: 'Ubuntu 24.04 · Docker Compose' },
-  { label: 'Security', value: 'Let’s Encrypt TLS 1.3 · UFW' },
-  { label: 'Reliability', value: 'systemd Daily Backup · Uptime Kuma' },
-];
+function formatUptime(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const days = Math.floor(safe / 86400);
+  const hours = Math.floor((safe % 86400) / 3600);
+  const minutes = Math.floor((safe % 3600) / 60);
+  if (days > 0) return `${days}일 ${hours}시간 ${minutes}분`;
+  if (hours > 0) return `${hours}시간 ${minutes}분`;
+  return `${Math.max(1, minutes)}분`;
+}
+
+function formatKstShort(iso: string | null | undefined): string {
+  if (!iso) return '일일 자동 백업 대기';
+  return `${iso.replace('T', ' ').slice(0, 16)} KST`;
+}
 
 export function HomePage() {
   const [data, setData] = useState<HomeData | null>(null);
@@ -59,6 +66,29 @@ export function HomePage() {
   const displaySkills = skills.length > 0 ? skills : FALLBACK_SKILLS;
   const latestPosts = data?.latestPosts ?? [];
   const featuredProjects = data?.featuredProjects ?? [];
+  const serverStatus = data?.serverStatus ?? null;
+  const liveMetrics = [
+    {
+      label: '연속 가동 시간',
+      value: serverStatus ? formatUptime(serverStatus.uptimeSeconds) : '연결 확인 중...',
+    },
+    {
+      label: '마지막 배포',
+      value: serverStatus ? formatKstShort(serverStatus.deployedAt) : '-',
+    },
+    {
+      label: '마지막 백업 성공',
+      value: serverStatus ? formatKstShort(serverStatus.lastBackupAt) : '-',
+    },
+    {
+      label: '로컬 AI 엔진',
+      value: serverStatus
+        ? serverStatus.aiEnabled
+          ? 'LIVE · 실시간 추론 활성'
+          : 'STANDBY · 대기 중'
+        : '-',
+    },
+  ];
 
   return (
     <div className="w-full bg-[#FAF8F3]">
@@ -82,7 +112,7 @@ export function HomePage() {
             </h2>
           </div>
           <span className="hidden rounded-full border border-[#E5DACB] bg-white px-3 py-1 font-mono text-[11px] text-[#6E6257] sm:inline-flex">
-            각 영역 탐색 + 추후 AI RAG 역할 분담
+            로컬 AI RAG · 영역별 안내
           </span>
         </div>
 
@@ -391,21 +421,25 @@ export function HomePage() {
             </div>
 
             <dl className="mt-5 space-y-2.5">
-              {HOMELAB_SPECS.map((spec) => (
+              {liveMetrics.map((spec) => (
                 <div
                   key={spec.label}
                   className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-2xl border border-[#F3DFAB]/80 bg-white/85 px-3.5 py-2.5 text-xs"
                 >
                   <dt className="font-mono font-semibold text-[#8C7E71]">{spec.label}</dt>
-                  <dd className="text-right font-semibold text-[#2B2520]">{spec.value}</dd>
+                  <dd className="text-right font-mono font-semibold text-[#2B2520]">{spec.value}</dd>
                 </div>
               ))}
             </dl>
 
             <div className="mt-5 flex flex-wrap items-center justify-between gap-2 pt-1">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#B37B12]">
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>Next Milestone: AI RAG 연동</span>
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4F7253]">
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    serverStatus ? 'animate-pulse bg-[#5B8A68]' : 'bg-[#C4B7A6]'
+                  }`}
+                />
+                <span>{serverStatus ? 'Live Self-Hosted Status' : 'Status Standby'}</span>
               </span>
               <Link
                 to="/about"

@@ -131,6 +131,13 @@ export interface HomeData {
     category: { id: number; name: string; slug: string };
     publishedAt: string;
   }>;
+  serverStatus: {
+    uptimeSeconds: number;
+    deployedAt: string;
+    lastBackupAt: string | null;
+    aiEnabled: boolean;
+    aiStatus: 'LIVE' | 'STANDBY';
+  };
 }
 
 export interface AuthMe {

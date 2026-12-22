@@ -52,6 +52,13 @@ tar -czf "${UPLOAD_TMP}" -C "${UPLOAD_SRC}" .
 chmod 600 "${UPLOAD_TMP}"
 mv -f "${UPLOAD_TMP}" "${UPLOAD_ARCHIVE}"
 
+# 홈 화면 실시간 백업 상태 표시용 마커 기록 (내부 경로/IP 미노출, 성공 타임스탬프만 기록)
+APP_LOG_DIR="${HOST_APP_LOG_DIR:-./data/logs/app}"
+mkdir -p "${APP_LOG_DIR}"
+BACKUP_MARKER_TMP="${APP_LOG_DIR}/last-backup.txt.tmp"
+date '+%Y-%m-%dT%H:%M:%S' > "${BACKUP_MARKER_TMP}"
+mv -f "${BACKUP_MARKER_TMP}" "${APP_LOG_DIR}/last-backup.txt"
+
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] 3) ${RETENTION_DAYS}일 초과 백업 정리"
 find "$BACKUP_DIR" -maxdepth 1 -type f \( -name "db-*.sql.gz" -o -name "uploads-*.tar.gz" \) -mtime +"$((RETENTION_DAYS - 1))" -delete
 
