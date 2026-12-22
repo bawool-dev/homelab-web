@@ -406,6 +406,86 @@ export async function streamBuddyAgent(
   return fallback;
 }
 
+interface CuratedFaqEntry {
+  buddyId: BuddyId;
+  keywords: string[];
+  answer: string;
+  links: BuddyLinkSuggestion[];
+}
+
+const CURATED_FAQ: CuratedFaqEntry[] = [
+  {
+    buddyId: 'buggy',
+    keywords: ['장애', '어려웠던', '트러블슈팅', '트러블', '버그', '문제 해결', '고친', '에러', '원인'],
+    answer:
+      '실운영을 가정해 해결한 대표 트러블슈팅 3가지입니다.\n1) 조회수 증가 시 MariaDB ON UPDATE CURRENT_TIMESTAMP가 수정일(updated_at)을 덮어쓰던 문제를 JPQL 명시 보존 + 회귀 테스트로 차단\n2) 로컬 LLM 스트리밍 타임아웃 시 동시 요청 누적 및 이탈 슬롯 점유를 HttpClient.sendAsync + InputStream.close() + 5초 SSE Keepalive로 해결\n3) Cloudflare Proxy 뒤 실제 IP 복원과 Nginx 정적 경로 보안 헤더 상속 누락을 보강했습니다.',
+    links: [
+      { label: 'IT Lab 트러블슈팅 기록 보기', to: '/lab', meta: 'Troubleshooting' },
+      { label: '대표 프로젝트 아카이브', to: '/projects', meta: 'Projects' },
+    ],
+  },
+  {
+    buddyId: 'lumo',
+    keywords: ['왜 직접', '왜 홈랩', '직접 운영', '셀프 호스팅', '계기', '이유'],
+    answer:
+      '클라우드 PaaS의 자동 배포만으로는 경험하기 어려운 네트워크(이중 공유기·포트포워딩·Cloudflare Real-IP), TLS 인증서 자동 갱신, DB 백업·복구 리허설, 로컬 LLM 동시성 제어까지 서비스의 처음과 끝을 직접 책임지며 체득하기 위해 집 미니 PC에 홈랩을 구축했습니다.',
+    links: [
+      { label: 'About · 개발자 소개 & 홈랩 이야기', to: '/about', meta: 'About' },
+      { label: 'IT Lab 구축 기록 보기', to: '/lab', meta: 'Homelab' },
+    ],
+  },
+  {
+    buddyId: 'buggy',
+    keywords: ['어떻게 돌아가', '사이트 구조', '아키텍처', '홈랩', '서버', '인프라', 'proxmox', 'docker', 'nginx', 'cloudflare'],
+    answer:
+      'BW.lab은 집 미니 PC의 Proxmox VE 가상화 환경 위에서 Docker Compose(Spring Boot · MariaDB · React · Nginx)로 셀프 호스팅 중입니다. 앞단은 Cloudflare Proxy와 TLS 1.3으로 보호하고, 일일 자동 DB/파일 백업과 실시간 가동 상태를 홈 화면에 연동해 운영하고 있습니다.',
+    links: [
+      { label: 'IT Lab 인프라 기록 보기', to: '/lab', meta: 'Architecture' },
+      { label: 'About · 기술 스택 & 환경', to: '/about', meta: 'About' },
+    ],
+  },
+  {
+    buddyId: 'buggy',
+    keywords: ['보안', '배포', '백업', '인증', 'csrf', '방화벽', '로그인', '권한'],
+    answer:
+      '관리자 API는 Spring Security HttpOnly 세션 + SPA CSRF 토큰 + 5회 실패 10분 잠금으로 보호합니다. Nginx는 Cloudflare 공식 IP 대역에서만 실제 방문자 IP를 복원해 Rate Limit을 적용하며, deploy.sh는 Nginx 강제 재기동과 프록시 헬스체크를, backup.sh는 .tmp 임시파일 기반 원자적 DB·업로드 백업을 수행합니다.',
+    links: [
+      { label: 'IT Lab 보안·배포 기록', to: '/lab', meta: 'Security & Ops' },
+      { label: '프로젝트 상세 보기', to: '/projects', meta: 'Projects' },
+    ],
+  },
+  {
+    buddyId: 'pip',
+    keywords: ['rag', 'ai', 'llm', '스트리밍', '버디', '모델', 'qwen', 'gemma', 'magnitude', 'ollama'],
+    answer:
+      '집 미니 PC에서 구동하는 OpenAI 호환 로컬 LLM(Magnitude/Ollama)을 Spring Boot 백엔드에 연결해, 공개 MariaDB 데이터 기반 RAG 컨텍스트 주입과 SSE 실시간 스트리밍을 구현했습니다. Semaphore 동시성 제어, 5초 Keepalive 이탈 슬롯 회수, 3단 일일 한도, 모델별 응답 속도 비교 대시보드까지 갖추고 있습니다.',
+    links: [
+      { label: '대표 프로젝트 보기', to: '/projects', meta: 'AI Architecture' },
+      { label: 'IT Lab 기술 기록', to: '/lab', meta: 'RAG Source' },
+    ],
+  },
+  {
+    buddyId: 'pip',
+    keywords: ['성능', '최적화', '번들', '속도', '프론트', 'react', '코드 스플리팅', '로딩', '안정성'],
+    answer:
+      'React.lazy + Rolldown 벤더 청크 분리로 공개 홈 메인 번들을 1,003 kB에서 148 kB(-85%)로 경량화해 관리자 12개 화면과 마크다운 하이라이터를 초기 로딩에서 완전 제외했습니다. 배포 직후 청크 404를 자동 복구하는 vite:preloadError 가드와 30분 세션 만료 시 글 유실을 막는 sessionStorage 임시저장도 적용했습니다.',
+    links: [
+      { label: 'IT Lab 성능·안정성 기록', to: '/lab', meta: 'Performance' },
+      { label: 'Projects 아카이브', to: '/projects', meta: 'Projects' },
+    ],
+  },
+  {
+    buddyId: 'buggy',
+    keywords: ['테스트', '검증', '품질', '리뷰', '유지보수'],
+    answer:
+      '인증·잠금·권한 차단, 조회수 증가 시 수정일 불변, AI 동시성·타임아웃 스트림 취소·한도 환불, 관리자 전용 개인 스튜디오 CRUD까지 36개의 백엔드 통합 테스트와 TypeScript 프로덕션 빌드로 회귀를 자동 검증하고 있습니다.',
+    links: [
+      { label: 'IT Lab 기록 보기', to: '/lab', meta: 'Engineering' },
+      { label: 'Projects 아카이브', to: '/projects', meta: 'Projects' },
+    ],
+  },
+];
+
 async function askBuddyAgentMock(
   rawQuery: string,
   forcedBuddyId?: BuddyId,
@@ -425,7 +505,88 @@ async function askBuddyAgentMock(
   const seed = query.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
   const leadLine = pickOne(ROUTE_RULES[buddyId].leadLines, seed);
 
-  // Try matching real IT Lab posts from the backend when available
+  // 1) 대표 프로젝트 질문 -> 실제 DB featuredProjects 기반 응답
+  if (q.includes('프로젝트') || q.includes('포트폴리오') || q.includes('대표작') || q.includes('만든')) {
+    try {
+      const home = await publicApi.getHome();
+      if (home.featuredProjects.length > 0) {
+        const top = home.featuredProjects[0];
+        const stackText = top.techStack.slice(0, 4).join(', ');
+        return {
+          buddyId: forcedBuddyId ?? 'pip',
+          route: { ...route, buddyId: forcedBuddyId ?? 'pip' },
+          leadLine: pickOne(ROUTE_RULES[forcedBuddyId ?? 'pip'].leadLines, seed),
+          answer: `대표 프로젝트인 「${top.title}」를 먼저 추천해요!\n${top.summary}${stackText ? `\n주요 스택: ${stackText}` : ''}\n아래 링크에서 아키텍처와 상세 회고를 바로 확인하실 수 있어요.`,
+          links: home.featuredProjects.slice(0, 3).map((p) => ({
+            label: p.title,
+            to: `/projects/${p.slug}`,
+            meta: p.type,
+          })),
+          source: 'mock-router',
+        };
+      }
+    } catch {
+      // ignore offline
+    }
+  }
+
+  // 2) 개발자 소개 / 기술 스택 / 연락처 질문 -> 실제 DB Profile 기반 응답
+  if (
+    q.includes('어떤 개발자') ||
+    q.includes('자기소개') ||
+    q.includes('개발자 소개') ||
+    q.includes('기술 스택') ||
+    q.includes('주로 사용') ||
+    q.includes('연락') ||
+    q.includes('이메일') ||
+    q.includes('깃허브') ||
+    q.includes('github') ||
+    q.includes('강점') ||
+    q.includes('역량')
+  ) {
+    try {
+      const profile = await publicApi.getProfile();
+      const skillSummary = profile.skills
+        .slice(0, 3)
+        .map((g) => `${g.category}: ${g.items.slice(0, 4).join(', ')}`)
+        .join('\n');
+      const contactLine = [
+        profile.email ? `Email: ${profile.email}` : null,
+        profile.githubUrl ? `GitHub: ${profile.githubUrl}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      return {
+        buddyId: forcedBuddyId ?? 'lumo',
+        route: { ...route, buddyId: forcedBuddyId ?? 'lumo' },
+        leadLine: pickOne(ROUTE_RULES[forcedBuddyId ?? 'lumo'].leadLines, seed),
+        answer: `${profile.name} — ${profile.headline}\n${skillSummary ? `\n${skillSummary}` : ''}${contactLine ? `\n\n${contactLine}` : ''}`,
+        links: [
+          { label: 'About · 상세 경력 & 기술 스택', to: '/about', meta: 'Profile' },
+          { label: '대표 프로젝트 아카이브', to: '/projects', meta: 'Projects' },
+        ],
+        source: 'mock-router',
+      };
+    } catch {
+      // fall through to curated FAQ
+    }
+  }
+
+  // 3) 사전 작성된 핵심 면접/방문자 Q&A 매칭 (로컬 AI 대기 중에도 완성도 높은 답변 제공)
+  const matchedFaq = CURATED_FAQ.find((entry) => entry.keywords.some((kw) => q.includes(kw)));
+  if (matchedFaq) {
+    const resolvedBuddy = forcedBuddyId ?? matchedFaq.buddyId;
+    return {
+      buddyId: resolvedBuddy,
+      route: { ...route, buddyId: resolvedBuddy },
+      leadLine: pickOne(ROUTE_RULES[resolvedBuddy].leadLines, seed),
+      answer: matchedFaq.answer,
+      links: matchedFaq.links,
+      source: 'mock-router',
+    };
+  }
+
+  // 4) 실제 IT Lab 게시글 키워드 검색 매칭
   let livePostLinks: BuddyLinkSuggestion[] = [];
   try {
     const cleanKeyword = query
@@ -442,7 +603,7 @@ async function askBuddyAgentMock(
       }));
     }
   } catch {
-    // Graceful offline preview fallback
+    // Graceful offline fallback
   }
 
   if (livePostLinks.length > 0) {
@@ -450,102 +611,24 @@ async function askBuddyAgentMock(
       buddyId,
       route,
       leadLine,
-      answer:
-        buddyId === 'buggy'
-          ? `IT Lab에서 관련 기록 ${livePostLinks.length}건을 찾았어요! 원인과 해결 흐름을 바로 읽어보실 수 있어요.`
-          : buddyId === 'lumo'
-            ? `관련된 기록 ${livePostLinks.length}건을 모아봤어. 이걸 바탕으로 아이디어를 이어가면 좋겠다 ✨`
-            : `딱 맞는 기록 ${livePostLinks.length}건 바로 찾았어! 아래에서 빠르게 확인하고 적용해 보자!`,
+      answer: `IT Lab에서 "${query}"와 관련된 기술 기록 ${livePostLinks.length}건을 찾았어요. 아래 글에서 원인과 해결 과정을 바로 확인하실 수 있습니다.`,
       links: livePostLinks,
       source: 'mock-router',
     };
   }
 
-  // Domain-specific helpful mock answers by routed buddy
-  if (buddyId === 'buggy') {
-    if (q.includes('rag') || q.includes('ai')) {
-      return {
-        buddyId,
-        route,
-        leadLine,
-        answer:
-          '앞으로 홈랩 서버에 마크다운 청킹 → 임베딩 → 벡터 검색 기반 RAG 파이프라인을 붙여, IT Lab의 모든 문서를 근거로 정확하게 답할 수 있게 업그레이드할 예정이에요.',
-        links: [
-          { label: 'IT Lab 문서 아카이브', to: '/lab', meta: 'RAG 지식 소스' },
-          { label: '홈랩 환경 & About', to: '/about', meta: 'Infra Spec' },
-        ],
-        source: 'mock-router',
-      };
-    }
-
-    if (q.includes('홈랩') || q.includes('서버') || q.includes('proxmox') || q.includes('docker')) {
-      return {
-        buddyId,
-        route,
-        leadLine,
-        answer:
-          'BW.lab은 Proxmox VE 9.3 위의 Ubuntu 24.04 VM에서 Docker Compose(Spring Boot 3.4 · React 19 · MariaDB 11.4 · Nginx)로 직접 셀프 호스팅 중이며, TLS 1.3과 systemd 자동 백업까지 운영하고 있어요.',
-        links: [
-          { label: 'IT Lab 인프라 기록 보기', to: '/lab', meta: 'Homelab' },
-          { label: 'About · 서버 구성 보기', to: '/about', meta: 'Architecture' },
-        ],
-        source: 'mock-router',
-      };
-    }
-
-    return {
-      buddyId,
-      route,
-      leadLine,
-      answer: `“${query}” 주제는 원인 → 구조 → 대안 비교 순서로 파고들면 명확해져요. 추후 실제 AI RAG API가 연결되면 BW.lab 문서와 코드를 직접 근거로 분석해 드릴게요!`,
-      links: [{ label: 'IT Lab 기술 기록 탐색', to: '/lab', meta: 'buggy 추천' }],
-      source: 'mock-router',
-    };
-  }
-
-  if (buddyId === 'lumo') {
-    return {
-      buddyId,
-      route,
-      leadLine,
-      answer: `“${query}”는 ① 핵심 문제 한 줄 정의 ② 꼭 전하고 싶은 포인트 3가지 ③ 독자가 바로 얻을 가치 순서로 묶어보면 훨씬 선명해질 거야. 같이 조금씩 다듬어 볼까?`,
-      links: [
-        { label: 'About · BW의 이야기', to: '/about', meta: 'lumo 추천' },
-        { label: 'IT Lab 글감 둘러보기', to: '/lab', meta: 'Notes' },
-      ],
-      source: 'mock-router',
-    };
-  }
-
-  // pip (Action / Todo / 3-line summary / Projects)
-  if (q.includes('프로젝트') || q.includes('포트폴리오') || q.includes('배포')) {
-    try {
-      const home = await publicApi.getHome();
-      if (home.featuredProjects.length > 0) {
-        return {
-          buddyId,
-          route,
-          leadLine,
-          answer: '직접 만들고 실서버에 올린 대표 프로젝트들이야! 바로 클릭해서 아키텍처와 회고를 확인해 봐!',
-          links: home.featuredProjects.slice(0, 3).map((p) => ({
-            label: p.title,
-            to: `/projects/${p.slug}`,
-            meta: p.type,
-          })),
-          source: 'mock-router',
-        };
-      }
-    } catch {
-      // ignore offline
-    }
-  }
-
+  // 5) 그 외 자유 질문 -> 미완성 문구 없이 실제 핵심 섹션·추천 질문 안내
   return {
     buddyId,
     route,
     leadLine,
-    answer: `“${query}” 바로 실행 플랜 3줄 요약!\n1) 가장 작은 목표 하나만 먼저 확정하기\n2) 15분 안에 첫 결과물 띄워보기\n3) 체크리스트 완료 표시하고 다음 단계로 넘어가기!`,
-    links: [{ label: 'Projects 아카이브 바로가기', to: '/projects', meta: 'pip 추천' }],
+    answer:
+      '현재 로컬 AI 엔진이 대기 상태라 등록된 문서와 핵심 Q&A 기준으로 안내해 드리고 있어요.\n"대표 프로젝트 하나만 소개해 줘", "이 사이트는 어떻게 돌아가?", "장애를 해결한 경험은?", "왜 직접 서버를 운영하나요?"처럼 물어보시거나 아래 메뉴에서 직접 둘러보실 수 있습니다.',
+    links: [
+      { label: '대표 프로젝트 아카이브', to: '/projects', meta: 'Projects' },
+      { label: 'IT Lab 트러블슈팅 & 기술 기록', to: '/lab', meta: 'IT Lab' },
+      { label: 'About · 개발자 소개 & 스택', to: '/about', meta: 'About' },
+    ],
     source: 'mock-router',
   };
 }
