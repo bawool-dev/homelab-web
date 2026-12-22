@@ -31,10 +31,10 @@ public class AiDailyQuotaLimiter {
         this.currentDate = LocalDate.now(clock);
     }
 
-    public synchronized void checkAndConsume(String clientIp, boolean isAdmin) {
+    public synchronized LocalDate checkAndConsume(String clientIp, boolean isAdmin) {
         rolloverIfNeeded();
         if (isAdmin) {
-            return;
+            return currentDate;
         }
 
         int globalLimit = properties.getDailyLimitGlobal();
@@ -45,7 +45,7 @@ public class AiDailyQuotaLimiter {
             );
         }
 
-        String key = (clientIp == null || clientIp.isBlank()) ? "unknown" : clientIp.trim();
+        String key = normalizeKey(clientIp);
         AtomicInteger ipCounter = perIpCounts.computeIfAbsent(key, k -> new AtomicInteger(0));
         int ipLimit = properties.getDailyLimitPerIp();
         if (ipCounter.get() >= ipLimit) {
@@ -57,6 +57,30 @@ public class AiDailyQuotaLimiter {
 
         globalCount.incrementAndGet();
         ipCounter.incrementAndGet();
+        return currentDate;
+    }
+
+    /**
+     * 첫 토큰/응답 전달 전 업스트림 LLM 장애(연결 실패·5xx 등)로 실패한 경우에만 당일 한도를 1회 복구합니다.
+     * 자정 롤오버 이후 이전 날짜 요청은 무시해 음수나 다음 날 카운터 차감을 방지합니다.
+     */
+    public synchronized void refund(String clientIp, boolean isAdmin, LocalDate consumedDate) {
+        if (isAdmin || consumedDate == null) {
+            return;
+        }
+        rolloverIfNeeded();
+        if (!consumedDate.equals(currentDate)) {
+            return;
+        }
+        globalCount.updateAndGet(v -> v > 0 ? v - 1 : 0);
+        AtomicInteger ipCounter = perIpCounts.get(normalizeKey(clientIp));
+        if (ipCounter != null) {
+            ipCounter.updateAndGet(v -> v > 0 ? v - 1 : 0);
+        }
+    }
+
+    private String normalizeKey(String clientIp) {
+        return (clientIp == null || clientIp.isBlank()) ? "unknown" : clientIp.trim();
     }
 
     public synchronized QuotaSnapshot snapshot() {

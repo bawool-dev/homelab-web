@@ -15,6 +15,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
@@ -84,9 +85,10 @@ public class AiBuddyService {
 
         long startedNs = System.nanoTime();
         String resolvedBuddy = requestedBuddy;
+        LocalDate consumedDate = null;
         try {
             try {
-                quotaLimiter.checkAndConsume(clientIp, isAdmin);
+                consumedDate = quotaLimiter.checkAndConsume(clientIp, isAdmin);
             } catch (BusinessException ex) {
                 recordLog(requestedBuddy, request.message(), "RATE_LIMITED", 0, isAdmin);
                 throw ex;
@@ -116,10 +118,12 @@ public class AiBuddyService {
             );
         } catch (BusinessException ex) {
             if (ex.getErrorCode() != ErrorCode.AI_RATE_LIMITED) {
+                quotaLimiter.refund(clientIp, isAdmin, consumedDate);
                 recordLog(resolvedBuddy, request.message(), "ERROR", elapsedMs(startedNs), isAdmin);
             }
             throw ex;
         } catch (RuntimeException ex) {
+            quotaLimiter.refund(clientIp, isAdmin, consumedDate);
             recordLog(resolvedBuddy, request.message(), "ERROR", elapsedMs(startedNs), isAdmin);
             throw ex;
         } finally {
@@ -137,15 +141,21 @@ public class AiBuddyService {
             throw new BusinessException(ErrorCode.AI_BUSY);
         }
 
+        final LocalDate consumedDate;
         RagPromptBundle bundle;
         try {
             try {
-                quotaLimiter.checkAndConsume(clientIp, isAdmin);
+                consumedDate = quotaLimiter.checkAndConsume(clientIp, isAdmin);
             } catch (BusinessException ex) {
                 recordLog(initialBuddy, request.message(), "RATE_LIMITED", 0, isAdmin);
                 throw ex;
             }
-            bundle = ragContextBuilder.build(request.message(), request.buddyId());
+            try {
+                bundle = ragContextBuilder.build(request.message(), request.buddyId());
+            } catch (RuntimeException ex) {
+                quotaLimiter.refund(clientIp, isAdmin, consumedDate);
+                throw ex;
+            }
         } catch (RuntimeException ex) {
             concurrencyGuard.release();
             if (!(ex instanceof BusinessException be && be.getErrorCode() == ErrorCode.AI_RATE_LIMITED)) {
@@ -159,6 +169,7 @@ public class AiBuddyService {
         SseEmitter emitter = new SseEmitter(emitterTimeoutMs);
         AtomicReference<Runnable> upstreamCancel = new AtomicReference<>();
         AtomicBoolean cancelled = new AtomicBoolean(false);
+        AtomicBoolean firstDeltaSent = new AtomicBoolean(false);
 
         // #3: permit은 작업 스레드 finally에서만 반환합니다. 타임아웃/클라이언트 종료 시에는
         // 진행 중인 LLM HTTP 스트림과 작업 스레드를 실제로 취소해 동시 추론 누적을 방지합니다.
@@ -176,7 +187,10 @@ public class AiBuddyService {
                                 bundle.systemPrompt(),
                                 request.history(),
                                 request.message(),
-                                delta -> sendDelta(emitter, delta),
+                                delta -> {
+                                    sendDelta(emitter, delta);
+                                    firstDeltaSent.set(true);
+                                },
                                 upstreamCancel
                         );
                     } else {
@@ -190,6 +204,7 @@ public class AiBuddyService {
                                 delta -> {
                                     if (metaSent.get()) {
                                         sendDelta(emitter, delta);
+                                        firstDeltaSent.set(true);
                                         return;
                                     }
                                     prefixBuffer.append(delta);
@@ -209,6 +224,7 @@ public class AiBuddyService {
                                         metaSent.set(true);
                                         if (!rest.isEmpty()) {
                                             sendDelta(emitter, rest);
+                                            firstDeltaSent.set(true);
                                         }
                                         prefixBuffer.setLength(0);
                                     } else if (!maybeTag || buffered.length() >= MAX_PREFIX_BUFFER) {
@@ -216,6 +232,7 @@ public class AiBuddyService {
                                         metaSent.set(true);
                                         if (!buffered.isEmpty()) {
                                             sendDelta(emitter, buffered);
+                                            firstDeltaSent.set(true);
                                         }
                                         prefixBuffer.setLength(0);
                                     }
@@ -229,6 +246,7 @@ public class AiBuddyService {
                             sendMeta(emitter, parsed.buddyId(), bundle);
                             if (!parsed.cleanText().isEmpty()) {
                                 sendDelta(emitter, parsed.cleanText());
+                                firstDeltaSent.set(true);
                             }
                         }
                     }
@@ -243,6 +261,9 @@ public class AiBuddyService {
                     log.debug("SSE client disconnected during AI stream");
                     safeComplete(emitter);
                 } catch (BusinessException ex) {
+                    if (!cancelled.get() && !firstDeltaSent.get()) {
+                        quotaLimiter.refund(clientIp, isAdmin, consumedDate);
+                    }
                     if (cancelled.get()) {
                         log.debug("AI stream cancelled or timed out");
                         recordLog(finalBuddy.get(), request.message(), "ERROR", elapsedMs(startedNs), isAdmin);
@@ -251,6 +272,9 @@ public class AiBuddyService {
                         sendErrorAndComplete(emitter, ex.getErrorCode().getCode(), ex.getMessage());
                     }
                 } catch (Exception ex) {
+                    if (!cancelled.get() && !firstDeltaSent.get()) {
+                        quotaLimiter.refund(clientIp, isAdmin, consumedDate);
+                    }
                     if (cancelled.get()) {
                         log.debug("AI stream stopped after cancellation: {}", ex.getMessage());
                         recordLog(finalBuddy.get(), request.message(), "ERROR", elapsedMs(startedNs), isAdmin);
@@ -264,6 +288,7 @@ public class AiBuddyService {
                 }
             });
         } catch (RuntimeException ex) {
+            quotaLimiter.refund(clientIp, isAdmin, consumedDate);
             concurrencyGuard.release();
             throw ex;
         }

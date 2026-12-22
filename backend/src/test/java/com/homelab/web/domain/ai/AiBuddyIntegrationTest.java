@@ -82,6 +82,16 @@ class AiBuddyIntegrationTest {
             String reqBody = new String(reqBytes, StandardCharsets.UTF_8);
             lastCapturedRequestBody.set(reqBody);
 
+            if (reqBody.contains("__FAIL_500__")) {
+                byte[] err = "{\"error\":\"upstream down\"}".getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+                exchange.sendResponseHeaders(500, err.length);
+                try (OutputStream os = exchange.getResponseBody()) {
+                    os.write(err);
+                }
+                return;
+            }
+
             if (reqBody.contains("__HOLD_SLOT__")) {
                 CountDownLatch entered = holdEnteredLatch.get();
                 if (entered != null) {
@@ -500,9 +510,56 @@ class AiBuddyIntegrationTest {
                 Thread.sleep(25);
             }
             assertThat(aiBuddyService.getStatus().availableSlots()).isEqualTo(maxConcurrent);
+            // 첫 토큰이 이미 전송된 뒤 타임아웃/취소된 요청은 무료 무한 호출 방지를 위해 환불되지 않음
+            assertThat(quotaLimiter.snapshot().todayVisitorCalls()).isEqualTo(1);
         } finally {
             release.countDown();
         }
+    }
+
+    @Test
+    @DisplayName("첫 토큰/응답 전 업스트림 LLM 장애(5xx)가 나면 방문자 일일 한도가 환불된다")
+    void upstreamErrorBeforeFirstTokenRefundsDailyQuota() throws Exception {
+        aiProperties.setEnabled(true);
+        aiProperties.setDailyLimitPerIp(1);
+        aiProperties.setDailyLimitGlobal(10);
+
+        // 1) 단건 채팅 업스트림 500 실패 -> 502 AI_UNAVAILABLE 및 한도 환불
+        mockMvc.perform(post("/api/v1/ai/chat")
+                        .header("X-Real-IP", "198.51.100.99")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"message":"__FAIL_500__ 서버 재시작 중","buddyId":"buggy"}
+                                """))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value("AI_UNAVAILABLE"));
+        assertThat(quotaLimiter.snapshot().todayVisitorCalls()).isZero();
+
+        // 2) 스트리밍 채팅 첫 토큰 전 업스트림 500 실패 -> event:error 및 한도 환불
+        MvcResult asyncResult = mockMvc.perform(post("/api/v1/ai/chat/stream")
+                        .header("X-Real-IP", "198.51.100.99")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"message":"__FAIL_500__ 스트림 장애","buddyId":"buggy"}
+                                """))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+
+        MvcResult completed = mockMvc.perform(asyncDispatch(asyncResult))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(completed.getResponse().getContentAsString(StandardCharsets.UTF_8)).contains("event:error");
+        assertThat(quotaLimiter.snapshot().todayVisitorCalls()).isZero();
+
+        // 3) 한도가 환불되었으므로(일일 한도 1회) 복구 후 정상 질문은 200 OK 통과
+        mockMvc.perform(post("/api/v1/ai/chat")
+                        .header("X-Real-IP", "198.51.100.99")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"message":"Proxmox 구조 다시 질문","buddyId":"buggy"}
+                                """))
+                .andExpect(status().isOk());
+        assertThat(quotaLimiter.snapshot().todayVisitorCalls()).isEqualTo(1);
     }
 
     @Test
