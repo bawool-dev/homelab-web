@@ -15,6 +15,7 @@ public class AiProperties {
     private int maxTokens = 512;
     private int maxConcurrent = 2;
     private double temperature = 0.35;
+    private String reasoningEffort = "";
     private int dailyLimitPerIp = 20;
     private int dailyLimitGlobal = 300;
 
@@ -80,6 +81,14 @@ public class AiProperties {
 
     public void setTemperature(double temperature) {
         this.temperature = Math.max(0.0, Math.min(1.5, temperature));
+    }
+
+    public String getReasoningEffort() {
+        return reasoningEffort;
+    }
+
+    public void setReasoningEffort(String reasoningEffort) {
+        this.reasoningEffort = reasoningEffort != null ? reasoningEffort : "";
     }
 
     public int getDailyLimitPerIp() {

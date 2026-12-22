@@ -177,6 +177,9 @@ public class OpenAiCompatLlmClient {
         body.put("messages", messages);
         body.put("max_tokens", properties.getMaxTokens());
         body.put("temperature", properties.getTemperature());
+        if (StringUtils.hasText(properties.getReasoningEffort())) {
+            body.put("reasoning_effort", properties.getReasoningEffort().trim());
+        }
         body.put("stream", true);
 
         try {
