@@ -30,7 +30,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return {
       hasError: true,
       isChunkError,
-      reloading: isChunkError && (isChunkReloadInProgress() || canReloadForChunkError()),
+      reloading: isChunkReloadInProgress() || (isChunkError && canReloadForChunkError()),
     };
   }
 

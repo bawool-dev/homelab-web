@@ -260,7 +260,9 @@ public class AiBuddyService {
                         emitter.complete();
                     }
                 } catch (StreamClientDisconnectedException disconnected) {
-                    log.debug("SSE client disconnected during AI stream");
+                    Throwable cause = disconnected.getCause();
+                    log.debug("SSE client disconnected during AI stream: {}",
+                            cause != null ? cause.toString() : disconnected.getMessage(), cause);
                     finished.set(true);
                     safeComplete(emitter, emitterLock);
                 } catch (BusinessException ex) {
