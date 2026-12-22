@@ -27,8 +27,9 @@
 - [완료] 2차 안정성·운영 코드 리뷰 11건 일괄 반영(조회 시 `updated_at` 보존, 관리자 글/프로젝트 `sessionStorage` 임시저장·복원, `deploy.sh` Nginx 강제 재기동 및 프록시 헬스체크, Spring Boot `3.4.13` 패치, `<think>` 전용 빈 AI 응답 `ERROR`·환불 처리, AI 스트림 중단 시 부분 답변 보존 + 500자 `maxLength`, 5초 SSE keepalive 슬롯 조기 회수, `index.html` `expires -1`, 미사용 `/api/v1/ai/chat` 단건 경로 제거, 프로젝트 `sortOrder=0` 버그 수정, `ai_query_log` 90일 자동 정리 및 Nginx `logrotate` 설정) — 백엔드 31/31 통과 · 프론트 빌드 통과
 - [완료] M6 2차 확장(관리자 전용 개인 관리 — Flyway `V3__personal_management.sql` `diary`/`schedule`/`todo` CRUD API, Cozy Desk `/admin/diary`·`/admin/schedule`·`/admin/todos` 화면, 통합 테스트 35/35 및 프론트 빌드 통과)
 - [완료] 프론트엔드 코드 스플리팅 최적화(`App.tsx` `React.lazy`+`Suspense` + `vite.config.ts` `vendor-react`/`vendor-motion`/`vendor-markdown` 분리 — `index.js` `1,003 kB` → `148 kB`, 관리자 12개 화면·마크다운 초기 로딩 0B, Vite 500kB 경고 0건)
+- [완료] 메일 서비스 연동 아키텍처 검토서 작성([MAIL_ARCHITECTURE.md](MAIL_ARCHITECTURE.md) — 가정용 25포트 제약, 3안 비교, 관리자 `/admin/mail` 보안 경계 및 Phase 1~3 도입 로드맵)
 - [진행 예정] 집 미니 PC(FIREBAT F2 · 64GB RAM) Proxmox에 Magnitude + Gemma/Qwen 설치 후 `.env` 연결 및 실서버 운영 점검
-- [미착수] M6 추가 확장(메일 서비스 연동, Spring Boot 4.1 마이그레이션)
+- [미착수] 후속 과제(Spring Boot 4.1 마이그레이션, 메일 Phase 1~3 실제 연동)
 
 ## 2.1 확정된 설계 결정사항
 - `post` / `project` 테이블·도메인·API·화면 분리 유지
