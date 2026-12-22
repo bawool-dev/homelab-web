@@ -217,6 +217,28 @@ export interface DashboardData {
     modelStats: ModelStatItem[];
     recentQueries: RecentAiQueryItem[];
   };
+  personalToday: {
+    today: string;
+    todayDiaryWritten: boolean;
+    todayDiaryTitle: string | null;
+    todayDiaryMood: DiaryMood | null;
+    openTodoCount: number;
+    dueTodayTodoCount: number;
+    overdueTodoCount: number;
+    topOpenTodos: Array<{
+      id: number;
+      title: string;
+      dueDate: string | null;
+      priority: TodoPriority;
+    }>;
+    upcomingSchedules: Array<{
+      id: number;
+      title: string;
+      startAt: string;
+      endAt: string;
+      allDay: boolean;
+    }>;
+  };
 }
 
 export type DiaryMood = 'GREAT' | 'GOOD' | 'CALM' | 'TIRED' | 'STRESSED';

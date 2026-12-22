@@ -3,6 +3,11 @@ package com.homelab.web.domain.dashboard;
 import com.homelab.web.domain.ai.AiDailyQuotaLimiter;
 import com.homelab.web.domain.ai.AiProperties;
 import com.homelab.web.domain.ai.AiQueryLogRepository;
+import com.homelab.web.domain.personal.Diary;
+import com.homelab.web.domain.personal.DiaryRepository;
+import com.homelab.web.domain.personal.ScheduleRepository;
+import com.homelab.web.domain.personal.Todo;
+import com.homelab.web.domain.personal.TodoRepository;
 import com.homelab.web.domain.post.PostRepository;
 import com.homelab.web.domain.post.PostStatus;
 import com.homelab.web.domain.project.ProjectRepository;
@@ -15,10 +20,12 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 @RestController
@@ -30,6 +37,9 @@ public class AdminDashboardEndpoint {
     private final AiQueryLogRepository aiQueryLogRepository;
     private final AiDailyQuotaLimiter aiDailyQuotaLimiter;
     private final AiProperties aiProperties;
+    private final DiaryRepository diaryRepository;
+    private final ScheduleRepository scheduleRepository;
+    private final TodoRepository todoRepository;
     private final Clock clock;
 
     public AdminDashboardEndpoint(
@@ -38,6 +48,9 @@ public class AdminDashboardEndpoint {
             AiQueryLogRepository aiQueryLogRepository,
             AiDailyQuotaLimiter aiDailyQuotaLimiter,
             AiProperties aiProperties,
+            DiaryRepository diaryRepository,
+            ScheduleRepository scheduleRepository,
+            TodoRepository todoRepository,
             Clock clock
     ) {
         this.postRepository = postRepository;
@@ -45,6 +58,9 @@ public class AdminDashboardEndpoint {
         this.aiQueryLogRepository = aiQueryLogRepository;
         this.aiDailyQuotaLimiter = aiDailyQuotaLimiter;
         this.aiProperties = aiProperties;
+        this.diaryRepository = diaryRepository;
+        this.scheduleRepository = scheduleRepository;
+        this.todoRepository = todoRepository;
         this.clock = clock;
     }
 
@@ -175,6 +191,51 @@ public class AdminDashboardEndpoint {
                 recentQueries
         );
 
-        return ApiResponse.of(new DashboardResponse(counts, mergedTop5, visitorStats, aiAnalytics));
+        // M6 개인 스튜디오 오늘 요약 (오늘 다이어리 · 향후 7일 일정 · 미완료/마감/지연 TODO)
+        LocalDate today = LocalDate.now(clock);
+        Optional<Diary> todayDiary = diaryRepository.findByEntryDate(today);
+        List<Todo> openTodos = todoRepository.findFiltered(false);
+        long dueTodayTodoCount = openTodos.stream()
+                .filter(t -> today.equals(t.getDueDate()))
+                .count();
+        long overdueTodoCount = openTodos.stream()
+                .filter(t -> t.getDueDate() != null && t.getDueDate().isBefore(today))
+                .count();
+        List<DashboardResponse.UpcomingTodoItem> topOpenTodos = openTodos.stream()
+                .limit(5)
+                .map(t -> new DashboardResponse.UpcomingTodoItem(
+                        t.getId(),
+                        t.getTitle(),
+                        t.getDueDate(),
+                        t.getPriority().name()
+                ))
+                .toList();
+
+        List<DashboardResponse.UpcomingScheduleItem> upcomingSchedules = scheduleRepository
+                .findOverlapping(today.atStartOfDay(), today.plusDays(6).atTime(LocalTime.MAX))
+                .stream()
+                .limit(5)
+                .map(s -> new DashboardResponse.UpcomingScheduleItem(
+                        s.getId(),
+                        s.getTitle(),
+                        s.getStartAt(),
+                        s.getEndAt(),
+                        s.isAllDay()
+                ))
+                .toList();
+
+        DashboardResponse.PersonalToday personalToday = new DashboardResponse.PersonalToday(
+                today,
+                todayDiary.isPresent(),
+                todayDiary.map(Diary::getTitle).orElse(null),
+                todayDiary.map(Diary::getMood).orElse(null),
+                openTodos.size(),
+                dueTodayTodoCount,
+                overdueTodoCount,
+                topOpenTodos,
+                upcomingSchedules
+        );
+
+        return ApiResponse.of(new DashboardResponse(counts, mergedTop5, visitorStats, aiAnalytics, personalToday));
     }
 }

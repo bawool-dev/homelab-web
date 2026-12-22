@@ -2,6 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Activity,
+  ArrowRight,
+  BookOpen,
+  CalendarDays,
+  CheckSquare,
   Cpu,
   Eye,
   FilePlus2,
@@ -51,6 +55,7 @@ export function AdminDashboardPage() {
 
   const totalViews = data.visitorStats.totalPostViews + data.visitorStats.totalProjectViews;
   const ai = data.aiAnalytics;
+  const personal = data.personalToday;
   const quotaPct = Math.min(
     100,
     Math.round((ai.todayVisitorCalls / Math.max(1, ai.dailyLimitGlobal)) * 100),
@@ -155,6 +160,150 @@ export function AdminDashboardPage() {
           </Link>
         ))}
       </div>
+
+      {/* 1.5 개인 스튜디오 오늘 요약 (M6: 다이어리 · 향후 7일 일정 · 미완료 TODO) */}
+      <section className="overflow-hidden rounded-3xl border border-[#E8DFD3] bg-white shadow-[0_10px_28px_-16px_rgba(64,48,34,0.12)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8DFD3] bg-[#F4EFE6]/60 px-6 py-4">
+          <div className="flex items-center gap-2.5">
+            <CalendarDays className="h-4 w-4 text-[#C78F1C]" />
+            <h2 className="text-sm font-bold text-[#2B2520]">오늘의 개인 스튜디오</h2>
+            <span className="rounded-full border border-[#E2D6C5] bg-white px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#7A6E63]">
+              {personal.today}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+            {personal.overdueTodoCount > 0 && (
+              <span className="rounded-full border border-[#F3C8BC] bg-[#FCEEE9] px-2.5 py-0.5 text-[#B84734]">
+                지연 TODO {personal.overdueTodoCount}건
+              </span>
+            )}
+            {personal.dueTodayTodoCount > 0 && (
+              <span className="rounded-full border border-[#EAD59B] bg-[#FBF4E2] px-2.5 py-0.5 text-[#8E6914]">
+                오늘 마감 {personal.dueTodayTodoCount}건
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 divide-y divide-[#EFE7DA] lg:grid-cols-3 lg:divide-x lg:divide-y-0">
+          {/* 오늘 다이어리 */}
+          <div className="flex flex-col justify-between p-5">
+            <div>
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#4F7253]">
+                  <BookOpen className="h-3.5 w-3.5" />
+                  오늘의 다이어리
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                    personal.todayDiaryWritten
+                      ? 'bg-[#EEF4EF] text-[#3F6B46]'
+                      : 'bg-[#F4EFE6] text-[#8C7E71]'
+                  }`}
+                >
+                  {personal.todayDiaryWritten ? '작성 완료' : '미작성'}
+                </span>
+              </div>
+              {personal.todayDiaryWritten ? (
+                <p className="mt-3 line-clamp-2 text-sm font-bold text-[#2B2520]">
+                  {personal.todayDiaryTitle}
+                </p>
+              ) : (
+                <p className="mt-3 text-xs leading-relaxed text-[#7A6E63]">
+                  오늘의 개발 기록이나 짧은 회고를 남겨 두세요.
+                </p>
+              )}
+            </div>
+            <Link
+              to="/admin/diary"
+              className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#4F7253] hover:text-[#2B2520]"
+            >
+              <span>{personal.todayDiaryWritten ? '다이어리 보기' : '오늘 기록 쓰기'}</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          {/* 향후 7일 일정 */}
+          <div className="flex flex-col justify-between p-5">
+            <div>
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#B37B12]">
+                  <CalendarDays className="h-3.5 w-3.5" />
+                  향후 7일 일정
+                </span>
+                <span className="font-mono text-[11px] font-semibold text-[#8C7E71]">
+                  {personal.upcomingSchedules.length}건
+                </span>
+              </div>
+              {personal.upcomingSchedules.length === 0 ? (
+                <p className="mt-3 text-xs text-[#8C7E71]">예정된 일정이 없습니다.</p>
+              ) : (
+                <ul className="mt-3 space-y-2">
+                  {personal.upcomingSchedules.map((sch) => (
+                    <li key={sch.id} className="flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate font-semibold text-[#2B2520]">{sch.title}</span>
+                      <span className="shrink-0 font-mono text-[10.5px] text-[#8C7E71]">
+                        {sch.allDay ? sch.startAt.slice(5, 10) : sch.startAt.replace('T', ' ').slice(5, 16)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <Link
+              to="/admin/schedule"
+              className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#B37B12] hover:text-[#2B2520]"
+            >
+              <span>일정 캘린더 열기</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          {/* 진행 중 TODO */}
+          <div className="flex flex-col justify-between p-5">
+            <div>
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#B84734]">
+                  <CheckSquare className="h-3.5 w-3.5" />
+                  진행 중 할 일
+                </span>
+                <span className="font-mono text-[11px] font-semibold text-[#8C7E71]">
+                  총 {personal.openTodoCount}건
+                </span>
+              </div>
+              {personal.topOpenTodos.length === 0 ? (
+                <p className="mt-3 text-xs text-[#8C7E71]">남은 할 일이 모두 완료되었습니다!</p>
+              ) : (
+                <ul className="mt-3 space-y-2">
+                  {personal.topOpenTodos.map((todo) => (
+                    <li key={todo.id} className="flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate font-semibold text-[#2B2520]">{todo.title}</span>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                          todo.dueDate && todo.dueDate < personal.today
+                            ? 'bg-[#FCEEE9] text-[#B84734]'
+                            : todo.priority === 'HIGH'
+                              ? 'bg-[#FBF4E2] text-[#8E6914]'
+                              : 'bg-[#F4EFE6] text-[#7A6E63]'
+                        }`}
+                      >
+                        {todo.dueDate ? todo.dueDate.slice(5) : todo.priority}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <Link
+              to="/admin/todos"
+              className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#B84734] hover:text-[#2B2520]"
+            >
+              <span>할 일 목록 관리</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
+      </section>
 
       {/* 2. 로컬 AI 한도 · 버디별 호출 비중 · 모델별 비교 */}
       <section className="overflow-hidden rounded-3xl border border-[#E8DFD3] bg-white shadow-[0_10px_28px_-16px_rgba(64,48,34,0.12)]">

@@ -1,5 +1,6 @@
 package com.homelab.web.domain.dashboard;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -7,7 +8,8 @@ public record DashboardResponse(
         Counts counts,
         List<RecentUpdateItem> recentUpdates,
         VisitorStats visitorStats,
-        AiAnalytics aiAnalytics
+        AiAnalytics aiAnalytics,
+        PersonalToday personalToday
 ) {
 
     public record Counts(
@@ -85,6 +87,36 @@ public record DashboardResponse(
             int latencyMs,
             boolean adminRequest,
             LocalDateTime createdAt
+    ) {
+    }
+
+    public record PersonalToday(
+            LocalDate today,
+            boolean todayDiaryWritten,
+            String todayDiaryTitle,
+            String todayDiaryMood,
+            long openTodoCount,
+            long dueTodayTodoCount,
+            long overdueTodoCount,
+            List<UpcomingTodoItem> topOpenTodos,
+            List<UpcomingScheduleItem> upcomingSchedules
+    ) {
+    }
+
+    public record UpcomingTodoItem(
+            Long id,
+            String title,
+            LocalDate dueDate,
+            String priority
+    ) {
+    }
+
+    public record UpcomingScheduleItem(
+            Long id,
+            String title,
+            LocalDateTime startAt,
+            LocalDateTime endAt,
+            boolean allDay
     ) {
     }
 }

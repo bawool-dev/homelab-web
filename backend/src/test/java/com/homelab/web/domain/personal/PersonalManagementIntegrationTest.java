@@ -349,5 +349,13 @@ class PersonalManagementIntegrationTest {
                         .cookie(auth.xsrfCookie())
                         .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue()))
                 .andExpect(status().isNoContent());
+
+        // 대시보드 personalToday 요약 필드 포함 검증
+        mockMvc.perform(get("/api/v1/admin/dashboard").session(auth.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.personalToday.today").isNotEmpty())
+                .andExpect(jsonPath("$.data.personalToday.todayDiaryWritten").value(false))
+                .andExpect(jsonPath("$.data.personalToday.openTodoCount").value(2))
+                .andExpect(jsonPath("$.data.personalToday.topOpenTodos.length()").value(2));
     }
 }

@@ -6,8 +6,11 @@ import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 public interface DiaryRepository extends JpaRepository<Diary, Long> {
+
+    Optional<Diary> findByEntryDate(LocalDate entryDate);
 
     boolean existsByEntryDate(LocalDate entryDate);
 
