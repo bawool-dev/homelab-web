@@ -68,12 +68,18 @@ export function BuddyChatDrawer() {
   ]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const docContextRef = useRef<BuddyChatContext | null>(null);
+  const pinnedBuddyRef = useRef<BuddyId | null>(null);
   const buddy = BUDDIES[activeBuddy];
 
   useEffect(() => {
     docContextRef.current = docContext;
   }, [docContext]);
+
+  useEffect(() => {
+    pinnedBuddyRef.current = pinnedBuddy;
+  }, [pinnedBuddy]);
 
   useEffect(() => {
     void getAiEnabledStatus().then(setAiEnabled);
@@ -109,7 +115,7 @@ export function BuddyChatDrawer() {
     const text = rawText.trim();
     if (!text || thinking) return;
 
-    const effectiveForcedBuddy = overrideBuddy ?? pinnedBuddy ?? undefined;
+    const effectiveForcedBuddy = overrideBuddy ?? pinnedBuddyRef.current ?? undefined;
     const targetBuddy = effectiveForcedBuddy ?? activeBuddy;
     const effectiveContext =
       overrideContext !== undefined ? overrideContext : docContextRef.current;
@@ -218,15 +224,62 @@ export function BuddyChatDrawer() {
   useEffect(() => {
     const onOpenEvent = (event: Event) => {
       const detail = (event as CustomEvent<OpenBuddyChatDetail>).detail ?? {};
-      const nextBuddy = detail.buddyId ?? activeBuddy;
+      const nextBuddy = detail.handoff?.reply.buddyId ?? detail.buddyId ?? activeBuddy;
+      const nextPinned =
+        detail.pinBuddy === false
+          ? null
+          : detail.pinBuddy === true
+            ? nextBuddy
+            : (detail.buddyId ?? null);
       const nextContext = detail.context ?? null;
+
       setActiveBuddy(nextBuddy);
-      setPinnedBuddy(detail.buddyId ?? null);
+      setPinnedBuddy(nextPinned);
+      pinnedBuddyRef.current = nextPinned;
       setDocContext(nextContext);
       docContextRef.current = nextContext;
       setOpen(true);
 
-      if (detail.initialPrompt) {
+      if (detail.handoff) {
+        const { question, reply } = detail.handoff;
+        setMessages((prev) => {
+          const prevUser = prev[prev.length - 2];
+          const prevBot = prev[prev.length - 1];
+          if (
+            prevUser?.role === 'user' &&
+            prevUser.text === question &&
+            prevBot?.role === 'buddy' &&
+            prevBot.text === reply.answer
+          ) {
+            return prev;
+          }
+          const now = Date.now();
+          const appended: ChatMessage[] = [];
+          if (question) {
+            appended.push({
+              id: `handoff-u-${now}`,
+              role: 'user',
+              buddyId: reply.buddyId,
+              text: question,
+            });
+          }
+          appended.push({
+            id: `handoff-b-${now}`,
+            role: 'buddy',
+            buddyId: reply.buddyId,
+            leadLine: reply.leadLine,
+            text: reply.answer,
+            links: reply.links,
+            model: reply.model,
+            source: reply.source,
+            queryLogId: reply.queryLogId,
+            feedbackToken: reply.feedbackToken,
+            feedback: reply.feedback,
+          });
+          return [...prev, ...appended];
+        });
+        window.setTimeout(() => inputRef.current?.focus(), 180);
+      } else if (detail.initialPrompt) {
         void handleSend(detail.initialPrompt, detail.buddyId, nextContext);
       } else if (nextContext) {
         setMessages((prev) => [
@@ -267,6 +320,7 @@ export function BuddyChatDrawer() {
 
   const switchBuddy = (nextId: BuddyId | null) => {
     setPinnedBuddy(nextId);
+    pinnedBuddyRef.current = nextId;
     if (!nextId) return;
     setActiveBuddy(nextId);
     setMessages((prev) => [
@@ -564,6 +618,7 @@ export function BuddyChatDrawer() {
               className="flex items-center gap-2 border-t border-[#E8DFD3] bg-white px-3 py-2.5"
             >
               <input
+                ref={inputRef}
                 type="text"
                 maxLength={500}
                 value={input}

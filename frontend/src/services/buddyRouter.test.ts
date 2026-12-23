@@ -342,9 +342,12 @@ describe('buddyRouter 20-question chatbot regression suite', () => {
   it('Q22. routeBuddy는 키워드 기반으로 담당 버디를 정확히 분배한다', () => {
     expect(routeBuddy('Docker 컨테이너 네트워크 에러 분석').buddyId).toBe('buggy');
     expect(routeBuddy('BW.lab에서 AWS EKS 쿠버네티스 클러스터 운영한 기록 알려줘').buddyId).toBe('buggy');
+    expect(routeBuddy('이 사이트는 어떻게 돌아가?').buddyId).toBe('buggy');
     expect(routeBuddy('블로그 글쓰기 아이디어랑 디자인 고민').buddyId).toBe('lumo');
     expect(routeBuddy('홈랩 포트폴리오를 면접관에게 어필할 때 강조하면 좋은 포인트 정리해줘').buddyId).toBe('lumo');
+    expect(routeBuddy('어떤 개발자인지 소개해 줘').buddyId).toBe('lumo');
     expect(routeBuddy('오늘 할 일 체크리스트 3줄 요약').buddyId).toBe('pip');
     expect(routeBuddy('BW.lab 프로젝트랑 IT Lab 핵심 내용만 딱 3줄로 요약해줘!').buddyId).toBe('pip');
+    expect(routeBuddy('대표 프로젝트 3줄로 요약해 줘').buddyId).toBe('pip');
   });
 });

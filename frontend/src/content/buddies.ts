@@ -191,10 +191,27 @@ export interface BuddyChatContext {
   title: string;
 }
 
+export interface BuddyChatHandoff {
+  question: string;
+  reply: {
+    buddyId: BuddyId;
+    leadLine?: string;
+    answer: string;
+    links?: Array<{ label: string; to: string; meta?: string }>;
+    model?: string;
+    source?: 'mock-router' | 'rag-api';
+    queryLogId?: number;
+    feedbackToken?: string;
+    feedback?: 'UP' | 'DOWN';
+  };
+}
+
 export interface OpenBuddyChatDetail {
   buddyId?: BuddyId;
   initialPrompt?: string;
   context?: BuddyChatContext;
+  handoff?: BuddyChatHandoff;
+  pinBuddy?: boolean;
 }
 
 export function openBuddyChat(detail: OpenBuddyChatDetail = {}) {
