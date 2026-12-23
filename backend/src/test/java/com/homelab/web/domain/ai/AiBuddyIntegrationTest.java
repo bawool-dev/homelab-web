@@ -549,7 +549,12 @@ class AiBuddyIntegrationTest {
         assertThat(ragContextBuilder.build("자기소개 간단히 해줘", null).buddyId()).isEqualTo("lumo");
         assertThat(ragContextBuilder.build("오늘 좀 우울하네", null).buddyId()).isEqualTo("lumo");
         assertThat(ragContextBuilder.build("대표 프로젝트 3줄로 요약해 줘", null).buddyId()).isEqualTo("pip");
+        assertThat(ragContextBuilder.build("도커 트러블슈팅 핵심만 3줄 요약해 줘", null).buddyId()).isEqualTo("pip");
+        assertThat(ragContextBuilder.build("배포 전 체크리스트 알려줘", null).buddyId()).isEqualTo("pip");
         assertThat(ragContextBuilder.build("이 사이트는 어떻게 돌아가?", null).buddyId()).isEqualTo("buggy");
+        assertThat(ragContextBuilder.build("번들 크기 어떻게 줄였어?", null).buddyId()).isEqualTo("buggy");
+        assertThat(ragContextBuilder.build("캐릭터 3마리 아이디어 어디서 얻었어?", null).buddyId()).isEqualTo("lumo");
+        assertThat(ragContextBuilder.build("협업 스타일이 어때?", null).buddyId()).isEqualTo("lumo");
 
         // 할루시네이션 방지 규칙이 시스템 프롬프트에 포함되는지 확인
         String prompt = ragContextBuilder.build("Proxmox 메모리 설정 알려줘", "buggy").systemPrompt();

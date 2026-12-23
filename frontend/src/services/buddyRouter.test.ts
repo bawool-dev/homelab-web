@@ -362,5 +362,12 @@ describe('buddyRouter 20-question chatbot regression suite', () => {
     expect(routeBuddy('자기소개 간단히 해줘').buddyId).toBe('lumo');
     expect(routeBuddy('오늘 좀 우울하네').buddyId).toBe('lumo');
     expect(routeBuddy('이력서 어떻게 정리하면 좋을까?').buddyId).toBe('lumo');
+    // 추가 자유 질문 시나리오 (기술 / 캐릭터·협업 / 명시적 요약·체크리스트)
+    expect(routeBuddy('번들 크기 어떻게 줄였어?').buddyId).toBe('buggy');
+    expect(routeBuddy('캐릭터 3마리 아이디어 어디서 얻었어?').buddyId).toBe('lumo');
+    expect(routeBuddy('협업 스타일이 어때?').buddyId).toBe('lumo');
+    expect(routeBuddy('도커 트러블슈팅 핵심만 3줄 요약해 줘').buddyId).toBe('pip');
+    expect(routeBuddy('배포 전 체크리스트 알려줘').buddyId).toBe('pip');
+    expect(routeBuddy('이 글 핵심만 3줄로 정리해 줘').buddyId).toBe('pip');
   });
 });

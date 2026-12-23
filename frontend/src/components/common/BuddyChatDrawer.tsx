@@ -225,12 +225,8 @@ export function BuddyChatDrawer() {
     const onOpenEvent = (event: Event) => {
       const detail = (event as CustomEvent<OpenBuddyChatDetail>).detail ?? {};
       const nextBuddy = detail.handoff?.reply.buddyId ?? detail.buddyId ?? activeBuddy;
-      const nextPinned =
-        detail.pinBuddy === false
-          ? null
-          : detail.pinBuddy === true
-            ? nextBuddy
-            : (detail.buddyId ?? null);
+      // 기본은 '자동' 모드(주제가 바뀌면 담당 버디 자동 전환). 명시적으로 pinBuddy: true를 넘기거나 드로어 탭을 직접 클릭한 경우에만 고정
+      const nextPinned = detail.pinBuddy === true ? nextBuddy : null;
       const nextContext = detail.context ?? null;
 
       setActiveBuddy(nextBuddy);
@@ -280,7 +276,8 @@ export function BuddyChatDrawer() {
         });
         window.setTimeout(() => inputRef.current?.focus(), 180);
       } else if (detail.initialPrompt) {
-        void handleSend(detail.initialPrompt, detail.buddyId, nextContext);
+        const forcedOnInitial = detail.pinBuddy === true ? detail.buddyId : undefined;
+        void handleSend(detail.initialPrompt, forcedOnInitial, nextContext);
       } else if (nextContext) {
         setMessages((prev) => [
           ...prev,
