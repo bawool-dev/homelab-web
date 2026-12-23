@@ -76,6 +76,19 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
+    # 관리자 전용 Private Local AI 비서 API (추론 응답 대기 시간 180s 허용 + 관리자 Rate Limit)
+    location ^~ /api/v1/admin/ai/ {
+        limit_req zone=admin_limit burst=20 nodelay;
+        proxy_pass http://app:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 180s;
+        proxy_send_timeout 180s;
+    }
+
     # NFR-019: 관리자 API Rate Limit (+ 필요 시 허용 IP/VPN 제한 주석 해제)
     location ^~ /api/v1/admin/ {
         limit_req zone=admin_limit burst=40 nodelay;

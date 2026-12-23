@@ -24,6 +24,7 @@ const AdminMediaPage = lazy(() => import('./pages/admin/AdminMediaPage').then((m
 const AdminDiaryPage = lazy(() => import('./pages/admin/AdminDiaryPage').then((m) => ({ default: m.AdminDiaryPage })));
 const AdminSchedulePage = lazy(() => import('./pages/admin/AdminSchedulePage').then((m) => ({ default: m.AdminSchedulePage })));
 const AdminTodoPage = lazy(() => import('./pages/admin/AdminTodoPage').then((m) => ({ default: m.AdminTodoPage })));
+const AdminAssistantPage = lazy(() => import('./pages/admin/AdminAssistantPage').then((m) => ({ default: m.AdminAssistantPage })));
 
 function RouteFallback() {
   return (
@@ -65,6 +66,7 @@ export function App() {
           <Route path="diary" element={<AdminDiaryPage />} />
           <Route path="schedule" element={<AdminSchedulePage />} />
           <Route path="todos" element={<AdminTodoPage />} />
+          <Route path="assistant" element={<AdminAssistantPage />} />
         </Route>
       </Routes>
     </Suspense>

@@ -36,6 +36,15 @@ public interface AiQueryLogRepository extends JpaRepository<AiQueryLog, Long> {
             """)
     List<Object[]> aggregateByModel();
 
+    @Query("""
+            SELECT COUNT(l),
+                   SUM(CASE WHEN l.status = 'SUCCESS' THEN 1 ELSE 0 END),
+                   AVG(CASE WHEN l.status = 'SUCCESS' THEN l.latencyMs ELSE NULL END)
+            FROM AiQueryLog l
+            WHERE l.createdAt >= :since
+            """)
+    List<Object[]> summarizeSince(@Param("since") LocalDateTime since);
+
     @Modifying
     @Transactional
     @Query("DELETE FROM AiQueryLog l WHERE l.createdAt < :cutoff")

@@ -137,6 +137,8 @@ export interface HomeData {
     lastBackupAt: string | null;
     aiEnabled: boolean;
     aiStatus: 'LIVE' | 'STANDBY';
+    aiAvgLatencyMs24h: number | null;
+    aiSuccessCount24h: number;
   };
 }
 
@@ -290,4 +292,43 @@ export interface TodoItem {
   doneAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AdminAiSuggestedSchedule {
+  title: string;
+  startAt: string;
+  endAt: string;
+  allDay: boolean;
+  memo: string | null;
+}
+
+export interface AdminAiSuggestedTodo {
+  title: string;
+  dueDate: string | null;
+  priority: TodoPriority;
+}
+
+export interface AdminAiCaptureResult {
+  schedules: AdminAiSuggestedSchedule[];
+  todos: AdminAiSuggestedTodo[];
+  note: string | null;
+  model: string;
+}
+
+export interface AdminAiWeeklyReviewResult {
+  fromDate: string;
+  toDate: string;
+  diaryCount: number;
+  completedTodoCount: number;
+  openTodoCount: number;
+  scheduleCount: number;
+  markdown: string;
+  model: string;
+}
+
+export interface AdminAiPostDraftResult {
+  title: string;
+  summary: string;
+  markdown: string;
+  model: string;
 }

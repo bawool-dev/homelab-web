@@ -113,6 +113,34 @@ class AiBuddyIntegrationTest {
                 return;
             }
 
+            if (reqBody.contains("\"stream\":false")) {
+                String content;
+                if (reqBody.contains("__ADMIN_CAPTURE__")) {
+                    content = "<think>날짜 계산 중</think>```json\n"
+                            + "{\"schedules\":[{\"title\":\"치과 예약\",\"startAt\":\"2026-12-24T15:00:00\",\"endAt\":\"2026-12-24T14:00:00\",\"allDay\":false,\"memo\":\"정기 검진\"}],"
+                            + "\"todos\":[{\"title\":\"이력서 1차 수정\",\"dueDate\":\"2026-12-26\",\"priority\":\"HIGH\"}],"
+                            + "\"note\":\"일정 1건과 할 일 1건을 추출했어요.\"}\n```";
+                } else if (reqBody.contains("개인 주간 회고")) {
+                    content = "## 1. 이번 기간 한 줄 요약\n홈랩 보안과 로컬 AI 기반을 탄탄히 다진 한 주였습니다.\n\n## 2. 주요 완료 사항 및 성과\n- 로컬 LLM 연동 완료";
+                } else {
+                    content = "TITLE: MariaDB DATETIME(0) 경계 버그 해결기\n"
+                            + "SUMMARY: LocalTime.MAX 반올림으로 발생한 월말 일정 누출을 반열린 구간으로 해결했습니다.\n"
+                            + "---\n## 1. 문제 상황\n다음 달 1일 일정이 이번 달 목록에 포함되었습니다.";
+                }
+                String escaped = content
+                        .replace("\\", "\\\\")
+                        .replace("\"", "\\\"")
+                        .replace("\n", "\\n");
+                byte[] respBytes = ("{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"" + escaped + "\"}}]}")
+                        .getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+                exchange.sendResponseHeaders(200, respBytes.length);
+                try (OutputStream os = exchange.getResponseBody()) {
+                    os.write(respBytes);
+                }
+                return;
+            }
+
             if (reqBody.contains("__HOLD_SLOT__")) {
                 CountDownLatch entered = holdEnteredLatch.get();
                 if (entered != null) {
@@ -699,6 +727,8 @@ class AiBuddyIntegrationTest {
             JsonNode meta = extractEventJson(body, "meta");
             assertThat(meta.path("links").toString()).contains("/lab/rag-deep-section-test");
             assertThat(meta.path("links").toString()).doesNotContain("/lab/rag-unrelated-coffee-test");
+            assertThat(meta.path("citations").toString()).contains("홈서버 메모리 튜닝 가이드");
+            assertThat(meta.path("citations").toString()).contains("3. 해결 방법");
 
             // 2) 어떤 문서와도 무관한 질문 -> 관련 없는 링크를 억지로 붙이지 않음
             String unrelatedBody = performCompletedStream(
@@ -883,6 +913,81 @@ class AiBuddyIntegrationTest {
                         .value("Proxmox와 Docker로 안전하게 격리 운영 중이에요!"))
                 .andExpect(jsonPath("$.data.aiAnalytics.recentQueries[0].feedback").value("UP"))
                 .andExpect(jsonPath("$.data.aiAnalytics.recentQueries[0].referencedSlugs").isArray());
+
+        // 4) 공개 홈 API의 serverStatus에도 최근 24시간 성공 건수·평균 응답 시간이 안전하게 집계됨
+        mockMvc.perform(get("/api/v1/home"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.serverStatus.aiSuccessCount24h").value(1))
+                .andExpect(jsonPath("$.data.serverStatus.aiAvgLatencyMs24h").isNumber());
+    }
+
+    @Test
+    @DisplayName("관리자 전용 Private AI 비서는 비로그인을 401 차단하고 자연어 일정/TODO·주간 회고·글 초안을 생성한다 (#8)")
+    void adminPrivateAiRequiresAuthAndSupportsCaptureWeeklyReviewAndPostDraft() throws Exception {
+        aiProperties.setEnabled(true);
+
+        // 1) CSRF 토큰 없는 요청은 403 FORBIDDEN, CSRF 토큰이 있어도 비로그인이면 401 UNAUTHORIZED 차단
+        mockMvc.perform(post("/api/v1/admin/ai/parse-capture")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"내일 3시 치과\"}"))
+                .andExpect(status().isForbidden());
+
+        MvcResult csrfResult = mockMvc.perform(get("/api/v1/auth/csrf"))
+                .andExpect(status().isNoContent())
+                .andReturn();
+        jakarta.servlet.http.Cookie anonXsrf = csrfResult.getResponse().getCookie("XSRF-TOKEN");
+        assertThat(anonXsrf).isNotNull();
+
+        mockMvc.perform(post("/api/v1/admin/ai/parse-capture")
+                        .cookie(anonXsrf)
+                        .header("X-XSRF-TOKEN", anonXsrf.getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"내일 3시 치과\"}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/admin/ai/weekly-review")
+                        .cookie(anonXsrf)
+                        .header("X-XSRF-TOKEN", anonXsrf.getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"days\":7}"))
+                .andExpect(status().isUnauthorized());
+
+        TestAuthHelper.AdminAuthContext auth = TestAuthHelper.loginAsAdmin(mockMvc);
+
+        // 2) 자연어 캡처: <think> + JSON 코드블록 파싱 및 역전된 endAt(+1시간 보정) 검증
+        mockMvc.perform(post("/api/v1/admin/ai/parse-capture")
+                        .session(auth.session())
+                        .cookie(auth.xsrfCookie())
+                        .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"__ADMIN_CAPTURE__ 내일 3시 치과 예약, 금요일까지 이력서 1차 수정\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.schedules.length()").value(1))
+                .andExpect(jsonPath("$.data.schedules[0].title").value("치과 예약"))
+                .andExpect(jsonPath("$.data.schedules[0].endAt").value("2026-12-24T16:00:00"))
+                .andExpect(jsonPath("$.data.todos.length()").value(1))
+                .andExpect(jsonPath("$.data.todos[0].priority").value("HIGH"));
+
+        // 3) 주간 회고 초안 생성
+        mockMvc.perform(post("/api/v1/admin/ai/weekly-review")
+                        .session(auth.session())
+                        .cookie(auth.xsrfCookie())
+                        .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"days\":7}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.markdown").value(org.hamcrest.Matchers.containsString("이번 기간 한 줄 요약")));
+
+        // 4) IT Lab 트러블슈팅 글 초안 생성
+        mockMvc.perform(post("/api/v1/admin/ai/draft-post")
+                        .session(auth.session())
+                        .cookie(auth.xsrfCookie())
+                        .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"topic\":\"MariaDB 경계 버그\",\"notes\":\"LocalTime.MAX 반올림 해결\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("MariaDB DATETIME(0) 경계 버그 해결기"))
+                .andExpect(jsonPath("$.data.summary").value(org.hamcrest.Matchers.containsString("반열린 구간")))
+                .andExpect(jsonPath("$.data.markdown").value(org.hamcrest.Matchers.containsString("## 1. 문제 상황")));
     }
 
     private String performCompletedStream(String jsonBody, String clientIp, MockHttpSession session) throws Exception {

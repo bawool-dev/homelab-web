@@ -152,10 +152,67 @@ public class OpenAiCompatLlmClient {
         }
     }
 
+    public String chatComplete(
+            String systemPrompt,
+            String userMessage,
+            int maxTokensOverride,
+            double temperatureOverride
+    ) {
+        HttpRequest request = buildCompletionRequest(
+                systemPrompt,
+                null,
+                userMessage,
+                false,
+                maxTokensOverride > 0 ? maxTokensOverride : properties.getMaxTokens(),
+                temperatureOverride
+        );
+        try {
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                log.warn("Local LLM completion non-2xx response: status={}", response.statusCode());
+                throw new BusinessException(ErrorCode.AI_UNAVAILABLE);
+            }
+            JsonNode root = objectMapper.readTree(response.body());
+            String rawContent = root.path("choices").path(0).path("message").path("content").asText("");
+            ThinkTagStreamFilter filter = new ThinkTagStreamFilter();
+            String cleaned = (filter.process(rawContent) + filter.flush()).trim();
+            if (cleaned.isEmpty()) {
+                throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "AI 응답을 생성하지 못했습니다.");
+            }
+            return cleaned;
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "AI 요청이 중단되었습니다.");
+        } catch (IOException ex) {
+            log.warn("Local LLM completion request failed: {}", ex.getMessage());
+            throw new BusinessException(ErrorCode.AI_UNAVAILABLE);
+        }
+    }
+
     private HttpRequest buildStreamRequest(
             String systemPrompt,
             List<AiHistoryTurn> history,
             String userMessage
+    ) {
+        return buildCompletionRequest(
+                systemPrompt,
+                history,
+                userMessage,
+                true,
+                properties.getMaxTokens(),
+                properties.getTemperature()
+        );
+    }
+
+    private HttpRequest buildCompletionRequest(
+            String systemPrompt,
+            List<AiHistoryTurn> history,
+            String userMessage,
+            boolean stream,
+            int maxTokens,
+            double temperature
     ) {
         String base = properties.getBaseUrl().trim();
         while (base.endsWith("/")) {
@@ -175,19 +232,19 @@ public class OpenAiCompatLlmClient {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", properties.getModel());
         body.put("messages", messages);
-        body.put("max_tokens", properties.getMaxTokens());
-        body.put("temperature", properties.getTemperature());
+        body.put("max_tokens", maxTokens);
+        body.put("temperature", temperature);
         if (StringUtils.hasText(properties.getReasoningEffort())) {
             body.put("reasoning_effort", properties.getReasoningEffort().trim());
         }
-        body.put("stream", true);
+        body.put("stream", stream);
 
         try {
             String json = objectMapper.writeValueAsString(body);
             HttpRequest.Builder builder = HttpRequest.newBuilder(endpoint)
                     .timeout(Duration.ofSeconds(properties.getTimeoutSeconds()))
                     .header("Content-Type", "application/json")
-                    .header("Accept", "text/event-stream")
+                    .header("Accept", stream ? "text/event-stream" : "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
             if (StringUtils.hasText(properties.getApiKey())) {
                 builder.header("Authorization", "Bearer " + properties.getApiKey().trim());

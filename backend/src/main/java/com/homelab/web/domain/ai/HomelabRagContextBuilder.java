@@ -1,5 +1,6 @@
 package com.homelab.web.domain.ai;
 
+import com.homelab.web.domain.ai.dto.AiChatResponse.AiCitation;
 import com.homelab.web.domain.ai.dto.AiChatResponse.AiLinkSuggestion;
 import com.homelab.web.domain.post.Post;
 import com.homelab.web.domain.post.PostRepository;
@@ -174,6 +175,7 @@ public class HomelabRagContextBuilder {
         }
 
         Map<String, AiLinkSuggestion> linkMap = new LinkedHashMap<>();
+        Map<String, AiCitation> citationMap = new LinkedHashMap<>();
         List<String> referencedSlugs = new ArrayList<>();
         StringBuilder ctx = new StringBuilder();
 
@@ -187,17 +189,20 @@ public class HomelabRagContextBuilder {
         if (focusedPost != null) {
             String catName = focusedPost.getCategory() != null ? focusedPost.getCategory().getName() : "IT Lab";
             String path = "/lab/" + focusedPost.getSlug();
+            List<MarkdownSection> focusedSections = selectFocusedSections(focusedPost.getContent(), keywords);
             ctx.append("[현재 방문자가 보고 있는 IT Lab 글 — 최우선 근거]\n");
             ctx.append("- 제목: ").append(focusedPost.getTitle()).append(" (").append(path).append(", ").append(catName).append(")\n");
             if (StringUtils.hasText(focusedPost.getSummary())) {
                 ctx.append("- 요약: ").append(focusedPost.getSummary()).append("\n");
             }
             ctx.append("- 본문 관련 섹션:\n");
-            ctx.append(formatFocusedContent(focusedPost.getContent(), keywords)).append("\n\n");
+            ctx.append(formatFocusedSections(focusedPost.getContent(), focusedSections)).append("\n\n");
             linkMap.put(path, new AiLinkSuggestion(focusedPost.getTitle(), path, "현재 글 · " + catName));
+            addCitations(citationMap, focusedPost.getTitle(), path, "POST", focusedSections, 2);
             referencedSlugs.add(path);
         } else if (focusedProject != null) {
             String path = "/projects/" + focusedProject.getSlug();
+            List<MarkdownSection> focusedSections = selectFocusedSections(focusedProject.getContent(), keywords);
             ctx.append("[현재 방문자가 보고 있는 프로젝트 — 최우선 근거]\n");
             ctx.append("- 제목: ").append(focusedProject.getTitle()).append(" (").append(path).append(", ").append(focusedProject.getType()).append(")\n");
             ctx.append("- 요약: ").append(focusedProject.getSummary()).append("\n");
@@ -208,8 +213,9 @@ public class HomelabRagContextBuilder {
                 ctx.append("- 기술 스택: ").append(String.join(", ", focusedProject.getTechStack())).append("\n");
             }
             ctx.append("- 본문 관련 섹션:\n");
-            ctx.append(formatFocusedContent(focusedProject.getContent(), keywords)).append("\n\n");
+            ctx.append(formatFocusedSections(focusedProject.getContent(), focusedSections)).append("\n\n");
             linkMap.put(path, new AiLinkSuggestion(focusedProject.getTitle(), path, "현재 프로젝트 · " + focusedProject.getType()));
+            addCitations(citationMap, focusedProject.getTitle(), path, "PROJECT", focusedSections, 2);
             referencedSlugs.add(path);
         }
 
@@ -264,6 +270,7 @@ public class HomelabRagContextBuilder {
                         path,
                         "Project · " + project.getType()
                 ));
+                addCitations(citationMap, project.getTitle(), path, "PROJECT", sp.sections(), 1);
                 if (!referencedSlugs.contains(path)) {
                     referencedSlugs.add(path);
                 }
@@ -291,6 +298,7 @@ public class HomelabRagContextBuilder {
                         path,
                         "IT Lab · " + catName
                 ));
+                addCitations(citationMap, post.getTitle(), path, "POST", sp.sections(), 1);
                 if (!referencedSlugs.contains(path)) {
                     referencedSlugs.add(path);
                 }
@@ -298,12 +306,14 @@ public class HomelabRagContextBuilder {
         }
 
         List<AiLinkSuggestion> links = linkMap.values().stream().limit(4).toList();
+        List<AiCitation> citations = citationMap.values().stream().limit(4).toList();
         return new RagPromptBundle(
                 decision.buddyId(),
                 decision.autoRouteByLlm(),
                 leadLine(decision.buddyId()),
                 ctx.toString(),
                 links,
+                citations,
                 referencedSlugs.stream().limit(6).toList()
         );
     }
@@ -628,10 +638,10 @@ public class HomelabRagContextBuilder {
         return allSections.stream().limit(Math.min(maxCount, allSections.size())).toList();
     }
 
-    private String formatFocusedContent(String content, Set<String> keywords) {
+    private List<MarkdownSection> selectFocusedSections(String content, Set<String> keywords) {
         List<MarkdownSection> sections = splitMarkdownSections(content);
         if (sections.isEmpty()) {
-            return clipPreserveLines(content, MAX_FOCUSED_CONTENT_CHARS);
+            return List.of();
         }
 
         // 키워드에 매칭된 섹션을 우선 포함하고, 남은 예산에 앞 섹션부터 순서대로 채움
@@ -657,14 +667,45 @@ public class HomelabRagContextBuilder {
             }
         }
 
-        List<Integer> ordered = chosenIndices.stream().sorted().toList();
+        return chosenIndices.stream().sorted().map(sections::get).toList();
+    }
+
+    private String formatFocusedSections(String rawContent, List<MarkdownSection> sections) {
+        if (sections.isEmpty()) {
+            return clipPreserveLines(rawContent, MAX_FOCUSED_CONTENT_CHARS);
+        }
         StringBuilder sb = new StringBuilder();
-        for (int idx : ordered) {
-            MarkdownSection sec = sections.get(idx);
+        for (MarkdownSection sec : sections) {
             sb.append("  ### ").append(sec.heading()).append("\n");
             sb.append("  ").append(clip(sec.body(), MAX_SECTION_CHARS)).append("\n");
         }
         return sb.toString().stripTrailing();
+    }
+
+    private void addCitations(
+            Map<String, AiCitation> citationMap,
+            String title,
+            String path,
+            String type,
+            List<MarkdownSection> sections,
+            int maxPerDoc
+    ) {
+        if (sections == null || sections.isEmpty()) {
+            return;
+        }
+        int added = 0;
+        for (MarkdownSection sec : sections) {
+            if (added >= maxPerDoc) break;
+            String heading = sec.heading() != null ? sec.heading().trim() : "";
+            if (heading.isEmpty()) continue;
+            // 분할 번호 접미사 " (1/3)"은 표시 시 깔끔하게 정리
+            String cleanHeading = heading.replaceAll("\\s*\\(\\d+/\\d+\\)$", "");
+            String key = path + "|" + cleanHeading;
+            if (!citationMap.containsKey(key)) {
+                citationMap.put(key, new AiCitation(title, cleanHeading, path, type));
+                added++;
+            }
+        }
     }
 
     private void appendSections(StringBuilder ctx, List<MarkdownSection> sections) {
@@ -772,6 +813,7 @@ public class HomelabRagContextBuilder {
             String leadLine,
             String systemPrompt,
             List<AiLinkSuggestion> links,
+            List<AiCitation> citations,
             List<String> referencedSlugs
     ) {
     }

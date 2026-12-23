@@ -14,12 +14,20 @@ export interface BuddyLinkSuggestion {
   meta?: string;
 }
 
+export interface BuddyCitation {
+  title: string;
+  section: string;
+  to: string;
+  type: 'POST' | 'PROJECT' | string;
+}
+
 export interface BuddyAgentResponse {
   buddyId: BuddyId;
   route: BuddyRouteResult;
   leadLine: string;
   answer: string;
   links?: BuddyLinkSuggestion[];
+  citations?: BuddyCitation[];
   model?: string;
   source: 'mock-router' | 'rag-api';
   queryLogId?: number;
@@ -37,6 +45,7 @@ export interface BuddyStreamCallbacks {
     buddyId: BuddyId;
     leadLine: string;
     links?: BuddyLinkSuggestion[];
+    citations?: BuddyCitation[];
     model?: string;
     source: 'mock-router' | 'rag-api';
   }) => void;
@@ -231,6 +240,7 @@ export async function streamBuddyAgent(
     buddyId: BuddyId;
     leadLine: string;
     links: BuddyLinkSuggestion[];
+    citations: BuddyCitation[];
     model?: string;
     answer: string;
   } | null = null;
@@ -322,6 +332,7 @@ export async function streamBuddyAgent(
       let buddyId: BuddyId = baseRoute.buddyId;
       let leadLine = pickOne(ROUTE_RULES[buddyId].leadLines, query.length);
       let links: BuddyLinkSuggestion[] = [];
+      let citations: BuddyCitation[] = [];
       let model: string | undefined;
       let answer = '';
       let streamError = false;
@@ -343,10 +354,13 @@ export async function streamBuddyAgent(
             if (Array.isArray(parsed.links)) {
               links = parsed.links as BuddyLinkSuggestion[];
             }
+            if (Array.isArray(parsed.citations)) {
+              citations = parsed.citations as BuddyCitation[];
+            }
             if (typeof parsed.model === 'string') {
               model = parsed.model;
             }
-            callbacks?.onMeta?.({ buddyId, leadLine, links, model, source: 'rag-api' });
+            callbacks?.onMeta?.({ buddyId, leadLine, links, citations, model, source: 'rag-api' });
           } else if (eventName === 'delta') {
             const chunk = typeof parsed.text === 'string' ? parsed.text : '';
             if (chunk) {
@@ -389,7 +403,7 @@ export async function streamBuddyAgent(
           }
         }
         if (answer.trim().length > 0) {
-          partialReply = { buddyId, leadLine, links, model, answer };
+          partialReply = { buddyId, leadLine, links, citations, model, answer };
         }
       }
 
@@ -403,7 +417,7 @@ export async function streamBuddyAgent(
           }
         }
         if (answer.trim().length > 0) {
-          partialReply = { buddyId, leadLine, links, model, answer };
+          partialReply = { buddyId, leadLine, links, citations, model, answer };
         }
       }
 
@@ -414,6 +428,7 @@ export async function streamBuddyAgent(
           leadLine,
           answer: answer.trim(),
           links,
+          citations,
           model,
           source: 'rag-api',
           queryLogId,
@@ -430,6 +445,7 @@ export async function streamBuddyAgent(
           leadLine,
           answer: interruptedAnswer,
           links,
+          citations,
           model,
           source: 'rag-api',
         };
@@ -444,6 +460,7 @@ export async function streamBuddyAgent(
           leadLine: partialReply.leadLine,
           answer: partialReply.answer.trim(),
           links: partialReply.links,
+          citations: partialReply.citations,
           model: partialReply.model,
           source: 'rag-api',
           aborted: true,

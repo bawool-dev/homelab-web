@@ -1,5 +1,8 @@
 import { httpClient } from './client';
 import type {
+  AdminAiCaptureResult,
+  AdminAiPostDraftResult,
+  AdminAiWeeklyReviewResult,
   ApiResponse,
   CategoryData,
   CoreCompetency,
@@ -260,5 +263,33 @@ export const adminApi = {
 
   async deleteTodo(id: number): Promise<void> {
     await httpClient.delete(`/admin/todos/${id}`);
+  },
+
+  // #8 관리자 전용 Private Local AI 비서 (외부 전송 0 · 공개 AI와 완전 분리)
+  async parseAiCapture(text: string): Promise<AdminAiCaptureResult> {
+    const res = await httpClient.post<ApiResponse<AdminAiCaptureResult>>(
+      '/admin/ai/parse-capture',
+      { text },
+      { timeout: 180_000 },
+    );
+    return res.data.data;
+  },
+
+  async generateWeeklyReview(days = 7): Promise<AdminAiWeeklyReviewResult> {
+    const res = await httpClient.post<ApiResponse<AdminAiWeeklyReviewResult>>(
+      '/admin/ai/weekly-review',
+      { days },
+      { timeout: 180_000 },
+    );
+    return res.data.data;
+  },
+
+  async generatePostDraft(payload: { topic: string; notes: string }): Promise<AdminAiPostDraftResult> {
+    const res = await httpClient.post<ApiResponse<AdminAiPostDraftResult>>(
+      '/admin/ai/draft-post',
+      payload,
+      { timeout: 180_000 },
+    );
+    return res.data.data;
   },
 };

@@ -14,6 +14,7 @@ import {
   getAiEnabledStatus,
   streamBuddyAgent,
   submitBuddyFeedback,
+  type BuddyCitation,
   type BuddyHistoryTurn,
   type BuddyLinkSuggestion,
 } from '../../services/buddyRouter';
@@ -26,6 +27,7 @@ interface ChatMessage {
   leadLine?: string;
   text: string;
   links?: BuddyLinkSuggestion[];
+  citations?: BuddyCitation[];
   model?: string;
   source?: 'mock-router' | 'rag-api';
   queryLogId?: number;
@@ -183,6 +185,7 @@ export function BuddyChatDrawer() {
                       buddyId: meta.buddyId,
                       leadLine: meta.leadLine,
                       links: meta.links,
+                      citations: meta.citations,
                       model: meta.model,
                       source: meta.source,
                     }
@@ -224,6 +227,7 @@ export function BuddyChatDrawer() {
                 leadLine: reply.leadLine,
                 text: reply.answer,
                 links: reply.links,
+                citations: reply.citations,
                 model: reply.model,
                 source: reply.source,
                 queryLogId: reply.queryLogId,
@@ -326,6 +330,7 @@ export function BuddyChatDrawer() {
             leadLine: reply.leadLine,
             text: reply.answer,
             links: reply.links,
+            citations: reply.citations,
             model: reply.model,
             source: reply.source,
             queryLogId: reply.queryLogId,
@@ -582,6 +587,27 @@ export function BuddyChatDrawer() {
                               </p>
                             )}
                             <p className="whitespace-pre-line">{msg.text}</p>
+                            {msg.citations && msg.citations.length > 0 && (
+                              <div className="mt-2.5 space-y-1 border-t border-[#F1EAE0] pt-2">
+                                <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#5B8A68]">
+                                  RAG 참고 근거
+                                </p>
+                                <div className="flex flex-wrap gap-1">
+                                  {msg.citations.map((c) => (
+                                    <Link
+                                      key={`${msg.id}-cite-${c.to}-${c.section}`}
+                                      to={c.to}
+                                      onClick={() => setOpen(false)}
+                                      className="inline-flex max-w-full items-center gap-1 rounded-full border border-[#CEE0D0] bg-[#EEF4EF]/85 px-2 py-0.5 text-[10px] font-medium text-[#3E5D42] transition-colors hover:border-[#5B8A68] hover:bg-white"
+                                    >
+                                      <span className="truncate">{c.title}</span>
+                                      <span className="text-[#8C7E71]">›</span>
+                                      <span className="truncate font-semibold">{c.section}</span>
+                                    </Link>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
                             {msg.source === 'rag-api' && msg.queryLogId && msg.feedbackToken && (
                               <div className="mt-2.5 flex items-center justify-end gap-1 border-t border-[#F1EAE0] pt-2">
                                 <button

@@ -95,6 +95,14 @@ public class AiBuddyService {
         );
     }
 
+    boolean tryAcquireSlot() {
+        return concurrencyGuard.tryAcquire();
+    }
+
+    void releaseSlot() {
+        concurrencyGuard.release();
+    }
+
     public SseEmitter streamChat(AiChatRequest request, String clientIp, boolean isAdmin) {
         ensureEnabled();
         String initialBuddy = request.buddyId() != null ? request.buddyId() : "buggy";
@@ -466,6 +474,7 @@ public class AiBuddyService {
                     "buddyId", buddyId,
                     "leadLine", ragContextBuilder.leadLine(buddyId),
                     "links", bundle.links(),
+                    "citations", bundle.citations(),
                     "model", properties.getModel(),
                     "source", "rag-api"
             );

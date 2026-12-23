@@ -8,6 +8,7 @@ import {
   BookOpen,
   CalendarDays,
   CheckSquare,
+  Sparkles,
   ExternalLink,
   LogOut,
 } from 'lucide-react';
@@ -28,6 +29,7 @@ const PERSONAL_MENUS = [
   { to: '/admin/diary', label: '다이어리', icon: BookOpen, end: false },
   { to: '/admin/schedule', label: '일정 관리', icon: CalendarDays, end: false },
   { to: '/admin/todos', label: '할 일 (TODO)', icon: CheckSquare, end: false },
+  { to: '/admin/assistant', label: 'AI 비서', icon: Sparkles, end: false },
 ];
 
 const ALL_ADMIN_MENUS = [...CMS_MENUS, ...PERSONAL_MENUS];

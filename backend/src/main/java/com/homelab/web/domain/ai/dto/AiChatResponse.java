@@ -16,4 +16,12 @@ public record AiChatResponse(
             String meta
     ) {
     }
+
+    public record AiCitation(
+            String title,
+            String section,
+            String to,
+            String type
+    ) {
+    }
 }
