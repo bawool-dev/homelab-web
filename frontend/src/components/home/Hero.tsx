@@ -445,56 +445,70 @@ export function Hero({ headline }: HeroProps) {
     setAgentReply(null);
     setReplyFeedback(null);
 
-    const reply = await streamBuddyAgent(text, {
-      signal: controller.signal,
-      callbacks: {
-        onMeta: (meta) => {
-          if (controller.signal.aborted) return;
-          setAgentReply({
-            buddyId: meta.buddyId,
-            route: { ...initialRoute, buddyId: meta.buddyId },
-            leadLine: meta.leadLine,
-            answer: '',
-            links: meta.links,
-            model: meta.model,
-            source: meta.source,
-          });
+    try {
+      const reply = await streamBuddyAgent(text, {
+        signal: controller.signal,
+        callbacks: {
+          onMeta: (meta) => {
+            if (controller.signal.aborted) return;
+            setAgentReply({
+              buddyId: meta.buddyId,
+              route: { ...initialRoute, buddyId: meta.buddyId },
+              leadLine: meta.leadLine,
+              answer: '',
+              links: meta.links,
+              model: meta.model,
+              source: meta.source,
+            });
+          },
+          onDelta: (_delta, accumulated) => {
+            if (controller.signal.aborted) return;
+            setThinking(false);
+            setAgentReply((prev) =>
+              prev
+                ? { ...prev, answer: accumulated }
+                : {
+                    buddyId: initialRoute.buddyId,
+                    route: initialRoute,
+                    leadLine: '',
+                    answer: accumulated,
+                    source: 'rag-api',
+                  },
+            );
+          },
         },
-        onDelta: (_delta, accumulated) => {
-          if (controller.signal.aborted) return;
-          setThinking(false);
-          setAgentReply((prev) =>
-            prev
-              ? { ...prev, answer: accumulated }
-              : {
-                  buddyId: initialRoute.buddyId,
-                  route: initialRoute,
-                  leadLine: '',
-                  answer: accumulated,
-                  source: 'rag-api',
-                },
-          );
-        },
-      },
-    });
+      });
 
-    if (abortControllerRef.current === controller) {
-      abortControllerRef.current = null;
-    }
-    setThinking(false);
-    setStreaming(false);
-
-    if (reply.aborted) {
-      if (!reply.answer.trim()) {
-        setAgentReply(null);
-        setStageMode('idle');
-      } else {
-        setAgentReply(reply);
+      if (reply.aborted) {
+        if (!reply.answer.trim()) {
+          setAgentReply(null);
+          setStageMode('idle');
+        } else {
+          setAgentReply(reply);
+        }
+        return;
       }
-      return;
-    }
 
-    setAgentReply(reply);
+      setAgentReply(reply);
+    } catch {
+      setAgentReply((prev) =>
+        prev?.answer.trim()
+          ? prev
+          : {
+              buddyId: initialRoute.buddyId,
+              route: initialRoute,
+              leadLine: '잠시 응답을 처리하지 못했어요.',
+              answer: '네트워크 상태를 확인한 뒤 다시 질문해 주세요.',
+              source: 'mock-router',
+            },
+      );
+    } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
+      setThinking(false);
+      setStreaming(false);
+    }
   };
 
   const stopStreaming = () => {

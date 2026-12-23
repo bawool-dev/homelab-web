@@ -24,19 +24,32 @@ export function AdminMediaPage() {
   const [deleting, setDeleting] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const requestSeqRef = useRef(0);
 
-  const load = () => {
+  const load = (targetPage = page) => {
+    const reqId = ++requestSeqRef.current;
     setLoading(true);
     setError(null);
     adminApi
-      .getMedia({ page, size: 20 })
-      .then(setResult)
-      .catch((err) => setError(extractApiError(err).message))
-      .finally(() => setLoading(false));
+      .getMedia({ page: targetPage, size: 20 })
+      .then((res) => {
+        if (reqId !== requestSeqRef.current) return;
+        setResult(res);
+      })
+      .catch((err) => {
+        if (reqId !== requestSeqRef.current) return;
+        setError(extractApiError(err).message);
+      })
+      .finally(() => {
+        if (reqId === requestSeqRef.current) {
+          setLoading(false);
+        }
+      });
   };
 
   useEffect(() => {
-    load();
+    load(page);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page]);
 
   const handleUpload = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -48,8 +61,11 @@ export function AdminMediaPage() {
     setError(null);
     try {
       await adminApi.uploadMedia(file);
-      setPage(1);
-      load();
+      if (page === 1) {
+        load(1);
+      } else {
+        setPage(1);
+      }
     } catch (err) {
       setError(extractApiError(err).message);
     } finally {
@@ -143,7 +159,7 @@ export function AdminMediaPage() {
       {loading ? (
         <LoadingView />
       ) : !result ? (
-        <ErrorView message="이미지 목록을 불러올 수 없습니다." onRetry={load} />
+        <ErrorView message="이미지 목록을 불러올 수 없습니다." onRetry={() => load(page)} />
       ) : result.data.length === 0 ? (
         <EmptyView title="업로드된 이미지가 없습니다." description="우측 상단 '이미지 업로드'로 이미지를 추가해 보세요." />
       ) : (

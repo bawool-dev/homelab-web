@@ -164,79 +164,94 @@ export function BuddyChatDrawer() {
     setInput('');
     setThinking(true);
 
-    const reply = await streamBuddyAgent(text, {
-      forcedBuddyId: effectiveForcedBuddy,
-      history: recentHistory,
-      context: effectiveContext,
-      signal: controller.signal,
-      callbacks: {
-        onMeta: (meta) => {
-          if (controller.signal.aborted) return;
-          setActiveBuddy(meta.buddyId);
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === botMsgId
-                ? {
-                    ...m,
-                    buddyId: meta.buddyId,
-                    leadLine: meta.leadLine,
-                    links: meta.links,
-                    model: meta.model,
-                    source: meta.source,
-                  }
-                : m,
-            ),
-          );
+    try {
+      const reply = await streamBuddyAgent(text, {
+        forcedBuddyId: effectiveForcedBuddy,
+        history: recentHistory,
+        context: effectiveContext,
+        signal: controller.signal,
+        callbacks: {
+          onMeta: (meta) => {
+            if (controller.signal.aborted) return;
+            setActiveBuddy(meta.buddyId);
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === botMsgId
+                  ? {
+                      ...m,
+                      buddyId: meta.buddyId,
+                      leadLine: meta.leadLine,
+                      links: meta.links,
+                      model: meta.model,
+                      source: meta.source,
+                    }
+                  : m,
+              ),
+            );
+          },
+          onDelta: (_delta, accumulated) => {
+            if (controller.signal.aborted) return;
+            setMessages((prev) =>
+              prev.map((m) => (m.id === botMsgId ? { ...m, text: accumulated, pending: false } : m)),
+            );
+          },
         },
-        onDelta: (_delta, accumulated) => {
-          if (controller.signal.aborted) return;
-          setMessages((prev) =>
-            prev.map((m) => (m.id === botMsgId ? { ...m, text: accumulated, pending: false } : m)),
-          );
-        },
-      },
-    });
+      });
 
-    if (abortControllerRef.current === controller) {
-      abortControllerRef.current = null;
-    }
+      if (reply.aborted) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === botMsgId
+              ? {
+                  ...m,
+                  text: reply.answer.trim() || '(응답을 중지했어요.)',
+                  pending: false,
+                }
+              : m,
+          ),
+        );
+        return;
+      }
 
-    if (reply.aborted) {
+      setActiveBuddy(reply.buddyId);
       setMessages((prev) =>
         prev.map((m) =>
           m.id === botMsgId
             ? {
                 ...m,
-                text: reply.answer.trim() || '(응답을 중지했어요.)',
+                buddyId: reply.buddyId,
+                leadLine: reply.leadLine,
+                text: reply.answer,
+                links: reply.links,
+                model: reply.model,
+                source: reply.source,
+                queryLogId: reply.queryLogId,
+                feedbackToken: reply.feedbackToken,
                 pending: false,
               }
             : m,
         ),
       );
+    } catch {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === botMsgId
+            ? {
+                ...m,
+                text: m.text.trim()
+                  ? `${m.text}\n\n(응답 처리 중 오류가 발생했어요.)`
+                  : '응답을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.',
+                pending: false,
+              }
+            : m,
+        ),
+      );
+    } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
       setThinking(false);
-      return;
     }
-
-    setActiveBuddy(reply.buddyId);
-    setMessages((prev) =>
-      prev.map((m) =>
-        m.id === botMsgId
-          ? {
-              ...m,
-              buddyId: reply.buddyId,
-              leadLine: reply.leadLine,
-              text: reply.answer,
-              links: reply.links,
-              model: reply.model,
-              source: reply.source,
-              queryLogId: reply.queryLogId,
-              feedbackToken: reply.feedbackToken,
-              pending: false,
-            }
-          : m,
-      ),
-    );
-    setThinking(false);
   };
 
   const stopStreaming = () => {

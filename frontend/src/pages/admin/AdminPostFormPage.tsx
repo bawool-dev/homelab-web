@@ -28,7 +28,8 @@ function suggestSlug(title: string): string {
     .replace(/-+/g, '-')
     .replace(/^-+|-+$/g, '');
   if (ascii.length >= 3) return ascii.slice(0, 80).replace(/-+$/g, '');
-  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const now = new Date();
+  const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
   return `post-${stamp}-${Math.floor(100 + Math.random() * 900)}`;
 }
 

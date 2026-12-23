@@ -21,24 +21,39 @@ export function LabDetailPage() {
   const [aiEnabled, setAiEnabled] = useState(false);
 
   useEffect(() => {
-    void getAiEnabledStatus().then(setAiEnabled);
+    let cancelled = false;
+    void getAiEnabledStatus().then((enabled) => {
+      if (!cancelled) setAiEnabled(enabled);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     setLoading(true);
     setNotFound(false);
     setError(null);
     publicApi
       .getPostBySlug(slug)
-      .then(setPost)
+      .then((data) => {
+        if (!cancelled) setPost(data);
+      })
       .catch((err) => {
+        if (cancelled) return;
         if (axios.isAxiosError(err) && err.response?.status === 404) {
           setNotFound(true);
         } else {
           setError(extractApiError(err).message);
         }
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [slug]);
 
   if (loading) {

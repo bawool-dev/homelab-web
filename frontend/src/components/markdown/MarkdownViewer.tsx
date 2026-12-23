@@ -16,7 +16,7 @@ export function MarkdownViewer({ content, className = '' }: MarkdownViewerProps)
         rehypePlugins={[rehypeSanitize, rehypeHighlight]}
         components={{
           a: ({ href, children, ...props }) => {
-            const safeHref = href && /^(https?:\/\/|mailto:|\/|#)/i.test(href) ? href : undefined;
+            const safeHref = href && /^(https?:\/\/|mailto:|\/(?!\/)|#)/i.test(href) ? href : undefined;
             const isExternal = safeHref ? /^https?:\/\//i.test(safeHref) : false;
             return (
               <a

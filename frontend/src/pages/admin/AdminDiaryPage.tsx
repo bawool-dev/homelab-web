@@ -206,9 +206,13 @@ export function AdminDiaryPage() {
       setDirty(false);
       setRestoredDraft(false);
       setSelectedDiary(saved);
-      setMonth(saved.entryDate.slice(0, 7));
       setSavedNotice('다이어리를 저장했습니다.');
-      await fetchDiaries();
+      const savedMonth = saved.entryDate.slice(0, 7);
+      if (savedMonth !== month) {
+        setMonth(savedMonth);
+      } else {
+        await fetchDiaries();
+      }
     } catch (err) {
       setError(extractApiError(err));
     } finally {
