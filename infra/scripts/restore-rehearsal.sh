@@ -14,12 +14,41 @@ UPLOAD_ARCHIVE="$2"
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$PROJECT_DIR"
 
-set -a
-source .env
-set +a
+if [[ ! -f .env ]]; then
+  echo "[ERROR] .env 파일이 없습니다." >&2
+  exit 1
+fi
 
-TEST_DB="${DB_NAME:-homelab}_restore_check"
+read_env_var() {
+  local key="$1"
+  local default_val="${2:-}"
+  local line val
+  line="$(grep -E "^[[:space:]]*${key}=" .env | tail -n 1 || true)"
+  if [[ -z "$line" ]]; then
+    printf '%s' "$default_val"
+    return 0
+  fi
+  val="${line#*=}"
+  val="${val%$'\r'}"
+  if [[ "$val" =~ ^\".*\"$ ]] || [[ "$val" =~ ^\'.*\'$ ]]; then
+    val="${val:1:${#val}-2}"
+  fi
+  printf '%s' "$val"
+}
+
+DB_ROOT_PASSWORD="$(read_env_var DB_ROOT_PASSWORD "")"
+: "${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD가 .env에 설정되어 있어야 합니다.}"
+DB_NAME="$(read_env_var DB_NAME "homelab")"
+
+TEST_DB="${DB_NAME}_restore_check"
 TEST_UPLOAD_DIR="/tmp/homelab-restore-uploads-$$"
+
+cleanup() {
+  docker compose exec -T -e MYSQL_PWD="${DB_ROOT_PASSWORD}" db \
+    mariadb -u root -e "DROP DATABASE IF EXISTS \`${TEST_DB}\`;" >/dev/null 2>&1 || true
+  rm -rf "${TEST_UPLOAD_DIR}"
+}
+trap cleanup EXIT
 
 echo "[1/4] 임시 검증 DB(${TEST_DB}) 생성 및 복원"
 docker compose exec -T -e MYSQL_PWD="${DB_ROOT_PASSWORD}" db \
@@ -28,7 +57,7 @@ docker compose exec -T -e MYSQL_PWD="${DB_ROOT_PASSWORD}" db \
 gunzip -c "$DB_ARCHIVE" | docker compose exec -T -e MYSQL_PWD="${DB_ROOT_PASSWORD}" db \
   mariadb -u root "${TEST_DB}"
 
-echo "[2/4] 복원된 테이블 행 수 검증"
+echo "[2/4] 복원된 테이블 행 수 검증 (V1 ~ V4 전체 테이블)"
 docker compose exec -T -e MYSQL_PWD="${DB_ROOT_PASSWORD}" db \
   mariadb -u root "${TEST_DB}" -e "
 SELECT 'admin_user' AS tbl, COUNT(*) AS cnt FROM admin_user
@@ -36,7 +65,11 @@ UNION ALL SELECT 'profile', COUNT(*) FROM profile
 UNION ALL SELECT 'category', COUNT(*) FROM category
 UNION ALL SELECT 'media', COUNT(*) FROM media
 UNION ALL SELECT 'post', COUNT(*) FROM post
-UNION ALL SELECT 'project', COUNT(*) FROM project;
+UNION ALL SELECT 'project', COUNT(*) FROM project
+UNION ALL SELECT 'ai_query_log', COUNT(*) FROM ai_query_log
+UNION ALL SELECT 'diary', COUNT(*) FROM diary
+UNION ALL SELECT 'schedule', COUNT(*) FROM schedule
+UNION ALL SELECT 'todo', COUNT(*) FROM todo;
 "
 
 echo "[3/4] 업로드 아카이브 압축 해제 검증 -> ${TEST_UPLOAD_DIR}"
@@ -45,8 +78,7 @@ tar -xzf "$UPLOAD_ARCHIVE" -C "${TEST_UPLOAD_DIR}"
 echo "복원된 파일 수: $(find "${TEST_UPLOAD_DIR}" -type f | wc -l)"
 
 echo "[4/4] 리허설 임시 리소스 정리"
-docker compose exec -T -e MYSQL_PWD="${DB_ROOT_PASSWORD}" db \
-  mariadb -u root -e "DROP DATABASE IF EXISTS \`${TEST_DB}\`;"
-rm -rf "${TEST_UPLOAD_DIR}"
+cleanup
+trap - EXIT
 
 echo "[OK] DB + 업로드 파일 복구 리허설 성공"

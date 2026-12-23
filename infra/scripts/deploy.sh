@@ -10,8 +10,25 @@ if [[ ! -f .env ]]; then
   exit 1
 fi
 
+read_env_var() {
+  local key="$1"
+  local default_val="${2:-}"
+  local line val
+  line="$(grep -E "^[[:space:]]*${key}=" .env | tail -n 1 || true)"
+  if [[ -z "$line" ]]; then
+    printf '%s' "$default_val"
+    return 0
+  fi
+  val="${line#*=}"
+  val="${val%$'\r'}"
+  if [[ "$val" =~ ^\".*\"$ ]] || [[ "$val" =~ ^\'.*\'$ ]]; then
+    val="${val:1:${#val}-2}"
+  fi
+  printf '%s' "$val"
+}
+
 # source .env 대신 헬스체크에 필요한 DOMAIN_NAME만 안전하게 추출 (비밀번호 이스케이프 왜곡 및 Compose env 덮어쓰기 방지)
-DOMAIN_NAME="$(grep -E '^DOMAIN_NAME=' .env | tail -n 1 | cut -d= -f2- | tr -d '\r' | sed -E "s/^[\"']|[\"']\$//g" || true)"
+DOMAIN_NAME="$(read_env_var DOMAIN_NAME "")"
 
 echo "[1/5] 최신 코드 반영 확인 (git status)"
 git status --short
@@ -31,7 +48,8 @@ docker compose exec -T app curl -fsS http://localhost:8080/actuator/health
 echo ""
 if [[ -n "${DOMAIN_NAME:-}" ]]; then
   curl -fsSk --retry 10 --retry-delay 1 --retry-all-errors \
-    -H "Host: ${DOMAIN_NAME}" https://127.0.0.1/api/v1/ai/status >/dev/null
-  echo "[OK] Nginx -> app 프록시 경유 헬스체크 통과 (Host: ${DOMAIN_NAME})"
+    --resolve "${DOMAIN_NAME}:443:127.0.0.1" \
+    "https://${DOMAIN_NAME}/api/v1/ai/status" >/dev/null
+  echo "[OK] Nginx -> app 프록시 경유 헬스체크 통과 (Host/SNI: ${DOMAIN_NAME})"
 fi
 echo "[OK] 배포 완료"

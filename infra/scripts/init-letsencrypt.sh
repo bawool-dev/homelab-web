@@ -10,14 +10,32 @@ if [[ ! -f .env ]]; then
   exit 1
 fi
 
-set -a
-source .env
-set +a
+read_env_var() {
+  local key="$1"
+  local default_val="${2:-}"
+  local line val
+  line="$(grep -E "^[[:space:]]*${key}=" .env | tail -n 1 || true)"
+  if [[ -z "$line" ]]; then
+    printf '%s' "$default_val"
+    return 0
+  fi
+  val="${line#*=}"
+  val="${val%$'\r'}"
+  if [[ "$val" =~ ^\".*\"$ ]] || [[ "$val" =~ ^\'.*\'$ ]]; then
+    val="${val:1:${#val}-2}"
+  fi
+  printf '%s' "$val"
+}
+
+DOMAIN_NAME="$(read_env_var DOMAIN_NAME "")"
+CERTBOT_EMAIL="$(read_env_var CERTBOT_EMAIL "")"
+HOST_CERTBOT_CONF="$(read_env_var HOST_CERTBOT_CONF "./data/certbot/conf")"
+HOST_CERTBOT_WWW="$(read_env_var HOST_CERTBOT_WWW "./data/certbot/www")"
 
 : "${DOMAIN_NAME:?DOMAIN_NAME을 .env에 설정하세요.}"
 : "${CERTBOT_EMAIL:?CERTBOT_EMAIL을 .env에 설정하세요.}"
 
-mkdir -p "${HOST_CERTBOT_CONF:-./data/certbot/conf}" "${HOST_CERTBOT_WWW:-./data/certbot/www}"
+mkdir -p "${HOST_CERTBOT_CONF}" "${HOST_CERTBOT_WWW}"
 
 echo "[1/4] 임시 HTTP(80) 설정으로 Nginx 기동"
 cp infra/nginx/templates/default.conf.template infra/nginx/default.conf.template.bak

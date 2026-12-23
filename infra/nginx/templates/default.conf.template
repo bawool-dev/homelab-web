@@ -1,4 +1,19 @@
-# HTTP(80): ACME 챌린지 외 모든 요청은 HTTPS(443)로 301 리다이렉트 (NFR-005)
+# 미매칭 도메인 / IP 직접 접속 차단 (Host 헤더 조작 및 원본 IP 스캐닝 방어)
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name _;
+    return 444;
+}
+
+server {
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    server_name _;
+    ssl_reject_handshake on;
+}
+
+# HTTP(80): ACME 챌린지 외 모든 요청은 고정 도메인 HTTPS(443)로 301 리다이렉트 (NFR-005)
 server {
     listen 80;
     listen [::]:80;
@@ -9,7 +24,7 @@ server {
     }
 
     location / {
-        return 301 https://$host$request_uri;
+        return 301 https://${DOMAIN_NAME}$request_uri;
     }
 }
 
@@ -34,6 +49,7 @@ server {
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "DENY" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
 
     # FR-028: 이미지 5MB 업로드 + 멀티파트 여유분 6MB
     client_max_body_size 6m;
@@ -141,6 +157,7 @@ server {
         add_header X-Content-Type-Options "nosniff" always;
         add_header X-Frame-Options "DENY" always;
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
         try_files $uri =404;
     }
 
@@ -152,6 +169,7 @@ server {
         add_header X-Content-Type-Options "nosniff" always;
         add_header X-Frame-Options "DENY" always;
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
         try_files $uri =404;
     }
 

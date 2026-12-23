@@ -11,13 +11,33 @@ if [[ ! -f .env ]]; then
   exit 1
 fi
 
-set -a
-source .env
-set +a
+read_env_var() {
+  local key="$1"
+  local default_val="${2:-}"
+  local line val
+  line="$(grep -E "^[[:space:]]*${key}=" .env | tail -n 1 || true)"
+  if [[ -z "$line" ]]; then
+    printf '%s' "$default_val"
+    return 0
+  fi
+  val="${line#*=}"
+  val="${val%$'\r'}"
+  if [[ "$val" =~ ^\".*\"$ ]] || [[ "$val" =~ ^\'.*\'$ ]]; then
+    val="${val:1:${#val}-2}"
+  fi
+  printf '%s' "$val"
+}
 
-BACKUP_DIR="${BACKUP_DIR:-/var/backups/homelab-web}"
-RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-7}"
-UPLOAD_SRC="${HOST_UPLOAD_DIR:-./data/uploads}"
+DB_PASSWORD="$(read_env_var DB_PASSWORD "")"
+: "${DB_PASSWORD:?DB_PASSWORD가 .env에 설정되어 있어야 합니다.}"
+DB_USERNAME="$(read_env_var DB_USERNAME "homelab")"
+DB_NAME="$(read_env_var DB_NAME "homelab")"
+BACKUP_DIR="$(read_env_var BACKUP_DIR "/var/backups/homelab-web")"
+RETENTION_DAYS="$(read_env_var BACKUP_RETENTION_DAYS "7")"
+UPLOAD_SRC="$(read_env_var HOST_UPLOAD_DIR "./data/uploads")"
+OFFSITE_BACKUP_DIR="$(read_env_var OFFSITE_BACKUP_DIR "")"
+HOST_APP_LOG_DIR="$(read_env_var HOST_APP_LOG_DIR "./data/logs/app")"
+HEALTHCHECKS_PING_URL="$(read_env_var HEALTHCHECKS_PING_URL "")"
 DATE_TAG="$(date '+%Y-%m-%d')"
 
 DB_ARCHIVE="${BACKUP_DIR}/db-${DATE_TAG}.sql.gz"
