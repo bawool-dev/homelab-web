@@ -126,7 +126,7 @@ export function HomePage() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, amount: 0.25 }}
               transition={{ duration: 0.35, delay: idx * 0.06 }}
-              className="cozy-card flex flex-col justify-between rounded-3xl p-5"
+              className="cozy-card group flex flex-col justify-between rounded-3xl p-5"
             >
               <div>
                 <div className="flex items-start justify-between gap-3">
@@ -142,12 +142,42 @@ export function HomePage() {
                       <span className="text-sm font-semibold text-[#6E6257]">· {b.titleKo}</span>
                     </h3>
                   </div>
-                  <img
-                    src={b.sprites.alt}
-                    alt={b.name}
-                    className="h-16 w-16 shrink-0 object-contain"
-                    draggable={false}
-                  />
+                  <div className="relative flex h-[74px] w-[74px] shrink-0 items-center justify-center">
+                    {b.id === 'lumo' && (
+                      <span
+                        aria-hidden="true"
+                        className="animate-lumo-tail-glow pointer-events-none absolute inset-1 rounded-full blur-md"
+                        style={{
+                          background:
+                            'radial-gradient(circle, rgba(255, 245, 190, 0.9) 0%, rgba(244, 197, 83, 0.45) 55%, transparent 78%)',
+                        }}
+                      />
+                    )}
+                    <span
+                      aria-hidden="true"
+                      className={`buddy-ground-shadow pointer-events-none absolute bottom-0.5 left-1/2 h-2.5 rounded-full blur-[1.5px] ${
+                        b.id === 'lumo'
+                          ? 'animate-shadow-float w-10'
+                          : 'animate-shadow-breathe w-12'
+                      }`}
+                      style={{ animationDelay: `${idx * 0.55}s` }}
+                    />
+                    <img
+                      src={b.sprites.alt}
+                      alt={b.name}
+                      className={`relative h-16 w-16 object-contain transition-transform duration-300 group-hover:-translate-y-1 group-hover:scale-105 ${
+                        b.id === 'lumo' ? 'animate-buddy-float' : 'animate-buddy-breathe'
+                      }`}
+                      style={{
+                        animationDelay: `${idx * 0.55}s`,
+                        filter:
+                          b.id === 'lumo'
+                            ? 'drop-shadow(0 4px 8px rgba(64, 48, 34, 0.12)) drop-shadow(0 0 8px rgba(244, 197, 83, 0.38))'
+                            : 'drop-shadow(0 4px 8px rgba(64, 48, 34, 0.14))',
+                      }}
+                      draggable={false}
+                    />
+                  </div>
                 </div>
                 <p className="mt-3 text-sm leading-relaxed text-[#62574D]">{b.tagline}</p>
               </div>

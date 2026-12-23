@@ -717,15 +717,15 @@ export function Hero({ headline }: HeroProps) {
             className="pointer-events-none absolute inset-0 h-full w-full object-cover object-bottom"
           />
 
-          {/* Subtle Dynamic Character Spotlight Wash (only intensifies when responding) */}
+          {/* Subtle Cream Contrast Wash + Dynamic Character Spotlight (makes flat 2D colors pop!) */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 transition-opacity duration-500"
             style={{
               background:
                 stageMode === 'responding' && spotlightBuddy
-                  ? `radial-gradient(ellipse 52% 50% at 24% 52%, ${spotlightBuddy.color}26, transparent 70%)`
-                  : 'linear-gradient(to bottom, rgba(250, 248, 243, 0.16) 0%, rgba(250, 248, 243, 0) 24%, rgba(43, 37, 32, 0.04) 100%)',
+                  ? `radial-gradient(ellipse 52% 50% at 24% 52%, ${spotlightBuddy.color}2B, rgba(250, 248, 243, 0.14) 70%)`
+                  : 'linear-gradient(to bottom, rgba(250, 248, 243, 0.24) 0%, rgba(250, 248, 243, 0.1) 42%, rgba(43, 37, 32, 0.04) 100%)',
             }}
           />
 
@@ -832,6 +832,14 @@ export function Hero({ headline }: HeroProps) {
             const profile = BUDDIES[id];
             const d = getBuddyDisplay(id);
             const isHovered = hoveredBuddy === id;
+            const shadowMotionClass =
+              d.motionClass === 'animate-buddy-float'
+                ? 'animate-shadow-float'
+                : d.motionClass === 'animate-buddy-hop'
+                  ? 'animate-shadow-hop'
+                  : d.motionClass === 'animate-buddy-waddle'
+                    ? 'animate-shadow-waddle'
+                    : 'animate-shadow-breathe';
 
             return (
               <div
@@ -887,32 +895,53 @@ export function Hero({ headline }: HeroProps) {
                   aria-label={`${profile.name} (${profile.titleKo})`}
                   className="group relative flex flex-col items-center rounded-3xl outline-none focus-visible:ring-2 focus-visible:ring-[#7A9E7E]/60"
                 >
-                  {/* Spotlight / Firefly Glow Aura */}
+                  {/* Spotlight / Firefly Ambient Glow Aura */}
                   {(id === 'lumo' || (stageMode === 'responding' && agentReply?.buddyId === id)) && (
                     <span
                       aria-hidden="true"
                       className="animate-lumo-aura pointer-events-none absolute inset-0 -m-4 rounded-full blur-2xl"
-                      style={{ backgroundColor: `${profile.color}40` }}
+                      style={{
+                        background: `radial-gradient(circle, ${profile.color}55 0%, ${profile.color}18 55%, transparent 75%)`,
+                      }}
                     />
                   )}
 
-                  {/* Ground Contact Shadow */}
+                  {/* Motion-Synchronized Oval Ground Contact Shadow */}
                   <span
                     aria-hidden="true"
-                    className={`pointer-events-none absolute -bottom-1 left-1/2 h-3 -translate-x-1/2 rounded-full bg-[#4A392A]/15 blur-[3px] ${
-                      id === 'lumo' ? 'w-11 opacity-45' : 'w-14 opacity-75'
-                    }`}
+                    className={`buddy-ground-shadow pointer-events-none absolute bottom-[18px] left-1/2 h-3.5 rounded-full blur-[2px] ${
+                      id === 'lumo' ? 'w-12 sm:w-14' : 'w-14 sm:w-20'
+                    } ${shadowMotionClass}`}
                   />
 
                   <div
                     className={`relative transition-transform duration-200 group-hover:scale-110 ${d.motionClass}`}
                   >
+                    {/* Lumo Dedicated Warm Tail Firefly Glow */}
+                    {id === 'lumo' && (
+                      <span
+                        aria-hidden="true"
+                        className={`animate-lumo-tail-glow pointer-events-none absolute bottom-1.5 h-8 w-8 rounded-full blur-md sm:bottom-2.5 sm:h-11 sm:w-11 ${
+                          d.flip ? 'right-1 sm:right-2' : 'left-1 sm:left-2'
+                        }`}
+                        style={{
+                          background:
+                            'radial-gradient(circle, rgba(255, 245, 190, 0.95) 0%, rgba(244, 197, 83, 0.65) 48%, transparent 74%)',
+                        }}
+                      />
+                    )}
                     <img
                       src={d.sprite}
                       alt={profile.name}
                       draggable={false}
-                      style={{ transform: d.flip ? 'scaleX(-1)' : 'scaleX(1)' }}
-                      className="h-[76px] w-[76px] object-contain drop-shadow-[0_6px_12px_rgba(64,48,34,0.12)] sm:h-28 sm:w-28"
+                      style={{
+                        transform: d.flip ? 'scaleX(-1)' : 'scaleX(1)',
+                        filter:
+                          id === 'lumo'
+                            ? 'drop-shadow(0 6px 10px rgba(64, 48, 34, 0.14)) drop-shadow(0 0 10px rgba(244, 197, 83, 0.42))'
+                            : 'drop-shadow(0 7px 11px rgba(64, 48, 34, 0.16))',
+                      }}
+                      className="relative h-[76px] w-[76px] object-contain sm:h-28 sm:w-28"
                     />
                   </div>
 

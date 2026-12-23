@@ -70,62 +70,124 @@
    Buggy & Friends Living Character Animations
    ============================================================================ */
 @keyframes buddy-waddle {
-  0%, 100% { transform: translateY(0px) rotate(-2.5deg); }
-  50% { transform: translateY(-5px) rotate(2.5deg); }
+  0%, 100% { transform: translateY(0px) rotate(-2.4deg) scale(1.01, 0.99); }
+  50% { transform: translateY(-5px) rotate(2.4deg) scale(0.99, 1.02); }
 }
 
 @keyframes buddy-hover-float {
-  0%, 100% { transform: translateY(0px) rotate(-1.5deg); }
-  50% { transform: translateY(-11px) rotate(2deg); }
+  0%, 100% { transform: translateY(0px) rotate(-1.6deg) scale(1); }
+  50% { transform: translateY(-10px) rotate(1.8deg) scale(1.015); }
 }
 
 @keyframes buddy-pip-hop {
   0%, 100% { transform: translateY(0px) scale(1, 1); }
-  25% { transform: translateY(0px) scale(1.06, 0.94); }
-  55% { transform: translateY(-13px) scale(0.96, 1.05); }
-  85% { transform: translateY(0px) scale(1.04, 0.96); }
+  22% { transform: translateY(1px) scale(1.07, 0.93); }
+  55% { transform: translateY(-13px) scale(0.95, 1.06); }
+  85% { transform: translateY(0px) scale(1.05, 0.95); }
 }
 
 @keyframes buddy-idle-breathe {
   0%, 100% { transform: translateY(0px) scale(1, 1); }
-  50% { transform: translateY(-3px) scale(1.02, 0.985); }
+  50% { transform: translateY(-3px) scale(1.025, 0.98); }
 }
 
 @keyframes buddy-pop-react {
   0% { transform: translateY(0) scale(1); }
-  25% { transform: translateY(-18px) scale(1.08, 0.96) rotate(-4deg); }
+  25% { transform: translateY(-18px) scale(1.08, 0.95) rotate(-4deg); }
   55% { transform: translateY(-6px) scale(0.97, 1.04) rotate(3deg); }
-  78% { transform: translateY(-10px) scale(1.03, 0.99); }
+  78% { transform: translateY(-10px) scale(1.03, 0.985); }
   100% { transform: translateY(0) scale(1); }
 }
 
+/* 캐릭터 움직임과 1:1 동기화된 타원 바닥 그림자 */
+@keyframes shadow-breathe {
+  0%, 100% { transform: translateX(-50%) scale(1); opacity: 0.85; }
+  50% { transform: translateX(-50%) scale(0.92); opacity: 0.65; }
+}
+
+@keyframes shadow-float {
+  0%, 100% { transform: translateX(-50%) scale(1.02); opacity: 0.52; }
+  50% { transform: translateX(-50%) scale(0.74); opacity: 0.26; }
+}
+
+@keyframes shadow-hop {
+  0%, 100% { transform: translateX(-50%) scale(1); opacity: 0.85; }
+  22% { transform: translateX(-50%) scale(1.08); opacity: 0.95; }
+  55% { transform: translateX(-50%) scale(0.66); opacity: 0.34; }
+  85% { transform: translateX(-50%) scale(1.05); opacity: 0.9; }
+}
+
+@keyframes shadow-waddle {
+  0%, 100% { transform: translateX(-50%) scale(1.02); opacity: 0.85; }
+  50% { transform: translateX(-50%) scale(0.88); opacity: 0.62; }
+}
+
 @keyframes lumo-aura-pulse {
-  0%, 100% { opacity: 0.45; transform: scale(0.95); }
-  50% { opacity: 0.85; transform: scale(1.12); }
+  0%, 100% { opacity: 0.42; transform: scale(0.94); }
+  50% { opacity: 0.82; transform: scale(1.1); }
+}
+
+@keyframes lumo-tail-glow {
+  0%, 100% { opacity: 0.62; transform: scale(0.88); }
+  50% { opacity: 1; transform: scale(1.22); }
+}
+
+.buddy-ground-shadow {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(58, 43, 30, 0.32) 0%,
+    rgba(58, 43, 30, 0.14) 54%,
+    transparent 78%
+  );
 }
 
 .animate-buddy-waddle {
+  transform-origin: bottom center;
   animation: buddy-waddle 0.58s ease-in-out infinite;
 }
 
 .animate-buddy-float {
+  transform-origin: center center;
   animation: buddy-hover-float 2.6s ease-in-out infinite;
 }
 
 .animate-buddy-hop {
+  transform-origin: bottom center;
   animation: buddy-pip-hop 0.62s ease-in-out infinite;
 }
 
 .animate-buddy-breathe {
+  transform-origin: bottom center;
   animation: buddy-idle-breathe 2.8s ease-in-out infinite;
 }
 
 .animate-buddy-react {
+  transform-origin: bottom center;
   animation: buddy-pop-react 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-shadow-breathe {
+  animation: shadow-breathe 2.8s ease-in-out infinite;
+}
+
+.animate-shadow-float {
+  animation: shadow-float 2.6s ease-in-out infinite;
+}
+
+.animate-shadow-hop {
+  animation: shadow-hop 0.62s ease-in-out infinite;
+}
+
+.animate-shadow-waddle {
+  animation: shadow-waddle 0.58s ease-in-out infinite;
 }
 
 .animate-lumo-aura {
   animation: lumo-aura-pulse 2.4s ease-in-out infinite;
+}
+
+.animate-lumo-tail-glow {
+  animation: lumo-tail-glow 2.1s ease-in-out infinite;
 }
 
 /* Warm Markdown Typography for Lab Posts & Project Details */
@@ -187,7 +249,12 @@
   .animate-buddy-float,
   .animate-buddy-hop,
   .animate-buddy-breathe,
-  .animate-lumo-aura {
+  .animate-shadow-waddle,
+  .animate-shadow-float,
+  .animate-shadow-hop,
+  .animate-shadow-breathe,
+  .animate-lumo-aura,
+  .animate-lumo-tail-glow {
     animation: none !important;
   }
 }
