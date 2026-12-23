@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, FileText, Send, Sparkles, ThumbsDown, ThumbsUp, X } from 'lucide-react';
+import { ArrowRight, FileText, Send, Sparkles, Square, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import {
   BUDDIES,
   BUDDY_LIST,
@@ -71,6 +71,8 @@ export function BuddyChatDrawer() {
   const inputRef = useRef<HTMLInputElement>(null);
   const docContextRef = useRef<BuddyChatContext | null>(null);
   const pinnedBuddyRef = useRef<BuddyId | null>(null);
+  const messagesRef = useRef<ChatMessage[]>(messages);
+  const abortControllerRef = useRef<AbortController | null>(null);
   const buddy = BUDDIES[activeBuddy];
 
   useEffect(() => {
@@ -80,6 +82,17 @@ export function BuddyChatDrawer() {
   useEffect(() => {
     pinnedBuddyRef.current = pinnedBuddy;
   }, [pinnedBuddy]);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     void getAiEnabledStatus().then(setAiEnabled);
@@ -119,13 +132,17 @@ export function BuddyChatDrawer() {
     const targetBuddy = effectiveForcedBuddy ?? activeBuddy;
     const effectiveContext =
       overrideContext !== undefined ? overrideContext : docContextRef.current;
-    const recentHistory: BuddyHistoryTurn[] = messages
+    const recentHistory: BuddyHistoryTurn[] = messagesRef.current
       .slice(-4)
       .filter((m) => m.text.trim().length > 0)
       .map((m) => ({
         role: m.role === 'user' ? 'user' : 'assistant',
         content: m.text.slice(0, 750),
       }));
+
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     const botMsgId = `b-${Date.now()}`;
     setMessages((prev) => [
@@ -151,8 +168,10 @@ export function BuddyChatDrawer() {
       forcedBuddyId: effectiveForcedBuddy,
       history: recentHistory,
       context: effectiveContext,
+      signal: controller.signal,
       callbacks: {
         onMeta: (meta) => {
+          if (controller.signal.aborted) return;
           setActiveBuddy(meta.buddyId);
           setMessages((prev) =>
             prev.map((m) =>
@@ -170,12 +189,33 @@ export function BuddyChatDrawer() {
           );
         },
         onDelta: (_delta, accumulated) => {
+          if (controller.signal.aborted) return;
           setMessages((prev) =>
             prev.map((m) => (m.id === botMsgId ? { ...m, text: accumulated, pending: false } : m)),
           );
         },
       },
     });
+
+    if (abortControllerRef.current === controller) {
+      abortControllerRef.current = null;
+    }
+
+    if (reply.aborted) {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === botMsgId
+            ? {
+                ...m,
+                text: reply.answer.trim() || '(응답을 중지했어요.)',
+                pending: false,
+              }
+            : m,
+        ),
+      );
+      setThinking(false);
+      return;
+    }
 
     setActiveBuddy(reply.buddyId);
     setMessages((prev) =>
@@ -197,6 +237,10 @@ export function BuddyChatDrawer() {
       ),
     );
     setThinking(false);
+  };
+
+  const stopStreaming = () => {
+    abortControllerRef.current?.abort();
   };
 
   const handleFeedback = async (msgId: string, feedback: 'UP' | 'DOWN') => {
@@ -600,8 +644,9 @@ export function BuddyChatDrawer() {
                   <button
                     key={q}
                     type="button"
+                    disabled={thinking}
                     onClick={() => void handleSend(q)}
-                    className="shrink-0 rounded-full border border-[#DFD4C4] bg-white px-2.5 py-1 text-[11px] font-medium text-[#4A4038] transition-colors hover:border-[#7A9E7E] hover:text-[#4F7253]"
+                    className="shrink-0 rounded-full border border-[#DFD4C4] bg-white px-2.5 py-1 text-[11px] font-medium text-[#4A4038] transition-colors hover:border-[#7A9E7E] hover:text-[#4F7253] disabled:opacity-45"
                   >
                     {q}
                   </button>
@@ -623,15 +668,27 @@ export function BuddyChatDrawer() {
                 placeholder="질문하면 자동으로 담당 버디가 답해줘요..."
                 className="flex-1 rounded-xl bg-[#FAF8F3] px-3 py-2 text-xs text-[#2B2520] placeholder-[#9B8E80] outline-none ring-1 ring-[#E8DFD3] transition-shadow focus:ring-[#7A9E7E] sm:text-[13px]"
               />
-              <button
-                type="submit"
-                disabled={!input.trim() || thinking}
-                aria-label="질문 보내기"
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white transition-opacity disabled:opacity-40"
-                style={{ backgroundColor: buddy.color }}
-              >
-                <Send className="h-4 w-4" />
-              </button>
+              {thinking ? (
+                <button
+                  type="button"
+                  onClick={stopStreaming}
+                  aria-label="응답 중지"
+                  title="응답 중지"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E06D53] text-white transition-colors hover:bg-[#B84734]"
+                >
+                  <Square className="h-3.5 w-3.5 fill-current" />
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={!input.trim()}
+                  aria-label="질문 보내기"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white transition-opacity disabled:opacity-40"
+                  style={{ backgroundColor: buddy.color }}
+                >
+                  <Send className="h-4 w-4" />
+                </button>
+              )}
             </form>
           </motion.aside>
         )}

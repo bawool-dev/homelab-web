@@ -370,4 +370,52 @@ describe('buddyRouter 20-question chatbot regression suite', () => {
     expect(routeBuddy('배포 전 체크리스트 알려줘').buddyId).toBe('pip');
     expect(routeBuddy('이 글 핵심만 3줄로 정리해 줘').buddyId).toBe('pip');
   });
+
+  it('Q24. 사용자가 응답 중지(AbortController)를 누르면 오프라인 폴백 없이 즉시 aborted: true로 종료한다', async () => {
+    const controller = new AbortController();
+    vi.spyOn(globalThis, 'fetch').mockImplementationOnce(async () => {
+      controller.abort();
+      throw new DOMException('Aborted', 'AbortError');
+    });
+
+    const onMeta = vi.fn();
+    const res = await streamBuddyAgent('홈랩 구조 알려줘', {
+      signal: controller.signal,
+      callbacks: { onMeta },
+    });
+
+    expect(res.aborted).toBe(true);
+    expect(res.source).toBe('rag-api');
+    expect(res.answer).toBe('');
+    expect(onMeta).not.toHaveBeenCalled();
+  });
+
+  it('Q25. 마지막 SSE done 이벤트 뒤에 개행이 없어도 버퍼 플러시로 queryLogId와 feedbackToken을 파싱한다', async () => {
+    const encoder = new TextEncoder();
+    const sseNoTrailingNewline = [
+      'event:meta',
+      'data:{"buddyId":"buggy","leadLine":"확인해 볼게요!","links":[]}',
+      '',
+      'event:delta',
+      'data:{"text":"정상 응답입니다."}',
+      '',
+      'event:done',
+      'data:{"done":true,"queryLogId":99,"feedbackToken":"tok-tail-99"}',
+    ].join('\n'); // intentionally no trailing newline
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode(sseNoTrailingNewline));
+        controller.close();
+      },
+    });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
+    );
+
+    const res = await streamBuddyAgent('테스트');
+    expect(res.answer).toBe('정상 응답입니다.');
+    expect(res.queryLogId).toBe(99);
+    expect(res.feedbackToken).toBe('tok-tail-99');
+  });
 });

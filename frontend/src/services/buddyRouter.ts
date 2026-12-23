@@ -24,6 +24,7 @@ export interface BuddyAgentResponse {
   source: 'mock-router' | 'rag-api';
   queryLogId?: number;
   feedbackToken?: string;
+  aborted?: boolean;
 }
 
 export interface BuddyHistoryTurn {
@@ -369,7 +370,10 @@ export async function streamBuddyAgent(
 
       while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
+        if (done) {
+          buffer += decoder.decode();
+          break;
+        }
         buffer += decoder.decode(value, { stream: true });
 
         const lines = buffer.split(/\r?\n/);
@@ -382,6 +386,20 @@ export async function streamBuddyAgent(
             handleEvent(currentEvent, line.slice(5).trim());
           } else if (line === '') {
             currentEvent = 'message';
+          }
+        }
+        if (answer.trim().length > 0) {
+          partialReply = { buddyId, leadLine, links, model, answer };
+        }
+      }
+
+      // 마지막 청크 뒤에 개행이 없는 경우 잔여 버퍼를 플러시해 event:done 등의 유실을 방지
+      if (buffer.trim().length > 0) {
+        for (const line of buffer.split(/\r?\n/)) {
+          if (line.startsWith('event:')) {
+            currentEvent = line.slice(6).trim();
+          } else if (line.startsWith('data:')) {
+            handleEvent(currentEvent, line.slice(5).trim());
           }
         }
         if (answer.trim().length > 0) {
@@ -418,6 +436,28 @@ export async function streamBuddyAgent(
       }
     }
   } catch {
+    if (options?.signal?.aborted) {
+      if (partialReply && partialReply.answer.trim().length > 0) {
+        return {
+          buddyId: partialReply.buddyId,
+          route: { ...baseRoute, buddyId: partialReply.buddyId },
+          leadLine: partialReply.leadLine,
+          answer: partialReply.answer.trim(),
+          links: partialReply.links,
+          model: partialReply.model,
+          source: 'rag-api',
+          aborted: true,
+        };
+      }
+      return {
+        buddyId: baseRoute.buddyId,
+        route: baseRoute,
+        leadLine: '',
+        answer: '',
+        source: 'rag-api',
+        aborted: true,
+      };
+    }
     if (partialReply && partialReply.answer.trim().length > 0) {
       const interruptedAnswer = `${partialReply.answer.trim()}\n\n(답변 생성이 잠시 중단되었어요. 다시 질문해 주시면 이어서 도와드릴게요!)`;
       callbacks?.onDelta?.('', interruptedAnswer);

@@ -14,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
@@ -159,11 +160,7 @@ public class AiBuddyService {
                                 bundle.systemPrompt(),
                                 request.history(),
                                 request.message(),
-                                delta -> {
-                                    sendDelta(emitter, emitterLock, delta);
-                                    appendAnswer(answerAccumulator, delta);
-                                    firstDeltaSent.set(true);
-                                },
+                                delta -> emitDelta(emitter, emitterLock, delta, answerAccumulator, firstDeltaSent),
                                 upstreamCancel
                         );
                     } else {
@@ -176,9 +173,7 @@ public class AiBuddyService {
                                 request.message(),
                                 delta -> {
                                     if (metaSent.get()) {
-                                        sendDelta(emitter, emitterLock, delta);
-                                        appendAnswer(answerAccumulator, delta);
-                                        firstDeltaSent.set(true);
+                                        emitDelta(emitter, emitterLock, delta, answerAccumulator, firstDeltaSent);
                                         return;
                                     }
                                     prefixBuffer.append(delta);
@@ -197,18 +192,14 @@ public class AiBuddyService {
                                         sendMeta(emitter, emitterLock, chosen, bundle);
                                         metaSent.set(true);
                                         if (!rest.isEmpty()) {
-                                            sendDelta(emitter, emitterLock, rest);
-                                            appendAnswer(answerAccumulator, rest);
-                                            firstDeltaSent.set(true);
+                                            emitDelta(emitter, emitterLock, rest, answerAccumulator, firstDeltaSent);
                                         }
                                         prefixBuffer.setLength(0);
                                     } else if (!maybeTag || buffered.length() >= MAX_PREFIX_BUFFER) {
                                         sendMeta(emitter, emitterLock, bundle.buddyId(), bundle);
                                         metaSent.set(true);
                                         if (!buffered.isEmpty()) {
-                                            sendDelta(emitter, emitterLock, buffered);
-                                            appendAnswer(answerAccumulator, buffered);
-                                            firstDeltaSent.set(true);
+                                            emitDelta(emitter, emitterLock, buffered, answerAccumulator, firstDeltaSent);
                                         }
                                         prefixBuffer.setLength(0);
                                     }
@@ -221,14 +212,12 @@ public class AiBuddyService {
                             finalBuddy.set(parsed.buddyId());
                             sendMeta(emitter, emitterLock, parsed.buddyId(), bundle);
                             if (!parsed.cleanText().isEmpty()) {
-                                sendDelta(emitter, emitterLock, parsed.cleanText());
-                                appendAnswer(answerAccumulator, parsed.cleanText());
-                                firstDeltaSent.set(true);
+                                emitDelta(emitter, emitterLock, parsed.cleanText(), answerAccumulator, firstDeltaSent);
                             }
                         }
                     }
 
-                    // <think> 추론으로 토큰이 모두 소진되어 실제 답변이 0글자인 경우 실패 처리 및 한도 환불
+                    // <think> 추론 또는 공백/개행만으로 실질 답변이 비어 있는 경우 실패 처리 및 한도 환불
                     if (!firstDeltaSent.get()) {
                         throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "AI 응답을 생성하지 못했습니다.");
                     }
@@ -484,6 +473,20 @@ public class AiBuddyService {
             }
         } catch (IOException | IllegalStateException ioEx) {
             throw new StreamClientDisconnectedException(ioEx);
+        }
+    }
+
+    private void emitDelta(
+            SseEmitter emitter,
+            Object emitterLock,
+            String delta,
+            StringBuilder answerAccumulator,
+            AtomicBoolean firstDeltaSent
+    ) {
+        sendDelta(emitter, emitterLock, delta);
+        appendAnswer(answerAccumulator, delta);
+        if (StringUtils.hasText(delta)) {
+            firstDeltaSent.set(true);
         }
     }
 

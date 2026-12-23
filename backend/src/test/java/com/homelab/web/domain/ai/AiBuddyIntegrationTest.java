@@ -153,6 +153,7 @@ class AiBuddyIntegrationTest {
             }
 
             boolean isThinkOnly = reqBody.contains("__THINK_ONLY__");
+            boolean isWhitespaceOnly = reqBody.contains("__WHITESPACE_ONLY__");
             boolean isAutoRoute = reqBody.contains("[BUDDY:buggy]");
             String sseBody;
             if (isThinkOnly) {
@@ -160,6 +161,13 @@ class AiBuddyIntegrationTest {
                         "data: {\"choices\":[{\"delta\":{\"content\":\"<think>reasoning consumed all tokens\"}}]}",
                         "",
                         "data: {\"choices\":[{\"delta\":{\"content\":\" without final answer</think>\"}}]}",
+                        "",
+                        "data: [DONE]",
+                        ""
+                );
+            } else if (isWhitespaceOnly) {
+                sseBody = String.join("\n",
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"   \\n  \"}}]}",
                         "",
                         "data: [DONE]",
                         ""
@@ -222,6 +230,7 @@ class AiBuddyIntegrationTest {
         aiProperties.setEnabled(false);
         aiProperties.setBaseUrl(mockBaseUrl);
         aiProperties.setModel("qwen3-30b-a3b");
+        aiProperties.setReasoningEffort("");
         aiProperties.setDailyLimitPerIp(20);
         aiProperties.setDailyLimitGlobal(300);
         quotaLimiter.reset();
@@ -523,6 +532,58 @@ class AiBuddyIntegrationTest {
         );
         assertThat(okBody).contains("event:done");
         assertThat(quotaLimiter.snapshot().todayVisitorCalls()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("LLM이 공백/개행만 반환하면 SUCCESS가 아닌 ERROR(AI_UNAVAILABLE) 처리 및 한도가 환불된다")
+    void whitespaceOnlyResponseIsTreatedAsErrorAndRefunded() throws Exception {
+        aiProperties.setEnabled(true);
+        aiProperties.setDailyLimitPerIp(1);
+        aiProperties.setDailyLimitGlobal(10);
+
+        String wsBody = performCompletedStream(
+                """
+                        {"message":"__WHITESPACE_ONLY__ 공백만 반환","buddyId":"buggy"}
+                        """,
+                "198.51.100.105",
+                null
+        );
+        assertThat(wsBody).contains("event:error");
+        assertThat(wsBody).contains("AI_UNAVAILABLE");
+        assertThat(wsBody).doesNotContain("event:done");
+        assertThat(quotaLimiter.snapshot().todayVisitorCalls()).isZero();
+        assertThat(queryLogRepository.countByStatus("SUCCESS")).isZero();
+        assertThat(queryLogRepository.countByStatus("ERROR")).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("AI_REASONING_EFFORT 설정 시 LLM 요청 JSON에 reasoning_effort가 포함되고 미설정 시 생략된다")
+    void reasoningEffortIncludedOnlyWhenConfigured() throws Exception {
+        aiProperties.setEnabled(true);
+
+        // 1) 미설정(빈 문자열) -> reasoning_effort 키 생략
+        aiProperties.setReasoningEffort("");
+        performCompletedStream(
+                """
+                        {"message":"Proxmox 구조 알려줘","buddyId":"buggy"}
+                        """,
+                "198.51.100.111",
+                null
+        );
+        JsonNode withoutEffort = objectMapper.readTree(lastCapturedRequestBody.get());
+        assertThat(withoutEffort.has("reasoning_effort")).isFalse();
+
+        // 2) none 설정 -> reasoning_effort: "none" 포함
+        aiProperties.setReasoningEffort("none");
+        performCompletedStream(
+                """
+                        {"message":"Proxmox 구조 알려줘","buddyId":"buggy"}
+                        """,
+                "198.51.100.112",
+                null
+        );
+        JsonNode withEffort = objectMapper.readTree(lastCapturedRequestBody.get());
+        assertThat(withEffort.path("reasoning_effort").asText()).isEqualTo("none");
     }
 
     @Test

@@ -8,6 +8,7 @@ import {
   RotateCcw,
   Send,
   Sparkles,
+  Square,
   ThumbsDown,
   ThumbsUp,
   Users,
@@ -146,13 +147,22 @@ export function Hero({ headline }: HeroProps) {
   const [question, setQuestion] = useState('');
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [thinking, setThinking] = useState(false);
+  const [streaming, setStreaming] = useState(false);
   const [thinkingStep, setThinkingStep] = useState(0);
   const [agentReply, setAgentReply] = useState<BuddyAgentResponse | null>(null);
   const [replyFeedback, setReplyFeedback] = useState<'UP' | 'DOWN' | null>(null);
   const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 640 : false,
   );
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     if (!thinking) {
@@ -373,6 +383,10 @@ export function Hero({ headline }: HeroProps) {
 
   const handleGatherAll = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setThinking(false);
+    setStreaming(false);
     setAgentReply(null);
     setStageMode('idle');
     const now = performance.now();
@@ -417,18 +431,25 @@ export function Hero({ headline }: HeroProps) {
 
   const runPromptSubmit = async (rawText: string) => {
     const text = rawText.trim();
-    if (!text || thinking) return;
+    if (!text || thinking || streaming) return;
+
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     const initialRoute = routeBuddy(text);
     setQuestion(text);
     setThinking(true);
+    setStreaming(true);
     setStageMode('responding');
     setAgentReply(null);
     setReplyFeedback(null);
 
     const reply = await streamBuddyAgent(text, {
+      signal: controller.signal,
       callbacks: {
         onMeta: (meta) => {
+          if (controller.signal.aborted) return;
           setAgentReply({
             buddyId: meta.buddyId,
             route: { ...initialRoute, buddyId: meta.buddyId },
@@ -440,6 +461,7 @@ export function Hero({ headline }: HeroProps) {
           });
         },
         onDelta: (_delta, accumulated) => {
+          if (controller.signal.aborted) return;
           setThinking(false);
           setAgentReply((prev) =>
             prev
@@ -456,8 +478,27 @@ export function Hero({ headline }: HeroProps) {
       },
     });
 
-    setAgentReply(reply);
+    if (abortControllerRef.current === controller) {
+      abortControllerRef.current = null;
+    }
     setThinking(false);
+    setStreaming(false);
+
+    if (reply.aborted) {
+      if (!reply.answer.trim()) {
+        setAgentReply(null);
+        setStageMode('idle');
+      } else {
+        setAgentReply(reply);
+      }
+      return;
+    }
+
+    setAgentReply(reply);
+  };
+
+  const stopStreaming = () => {
+    abortControllerRef.current?.abort();
   };
 
   const handleFormSubmit = (e: FormEvent) => {
@@ -466,10 +507,13 @@ export function Hero({ headline }: HeroProps) {
   };
 
   const resetToIdle = () => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
     setAgentReply(null);
     setReplyFeedback(null);
     setQuestion('');
     setThinking(false);
+    setStreaming(false);
     setStageMode('idle');
   };
 
@@ -700,7 +744,9 @@ export function Hero({ headline }: HeroProps) {
                 {stageMode === 'responding' &&
                   (thinking
                     ? '딱 맞는 친구를 부르는 중...'
-                    : `${spotlightBuddy?.name} (${spotlightBuddy?.titleKo})가 답변했어요!`)}
+                    : streaming
+                      ? `${spotlightBuddy?.name}가 답변을 작성 중이에요...`
+                      : `${spotlightBuddy?.name} (${spotlightBuddy?.titleKo})가 답변했어요!`)}
               </span>
             </div>
 
@@ -918,10 +964,11 @@ export function Hero({ headline }: HeroProps) {
                   <button
                     type="button"
                     onClick={resetToIdle}
-                    aria-label="응답 취소"
-                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#8C7E71] hover:bg-[#F4EFE6] hover:text-[#2B2520]"
+                    aria-label="응답 중지"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#F3C8BC] bg-[#FCEEE9] px-2.5 py-1 text-[11px] font-semibold text-[#B84734] transition-colors hover:bg-[#E06D53] hover:text-white"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <Square className="h-2.5 w-2.5 fill-current" />
+                    <span>중지</span>
                   </button>
                 </div>
 
@@ -1007,34 +1054,45 @@ export function Hero({ headline }: HeroProps) {
                 </div>
 
                 <div className="mt-2.5 flex shrink-0 items-center gap-2 border-t border-[#F1EAE0] pt-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      openBuddyChat({
-                        buddyId: agentReply.buddyId,
-                        pinBuddy: false,
-                        handoff: {
-                          question: question.trim(),
-                          reply: {
-                            buddyId: agentReply.buddyId,
-                            leadLine: agentReply.leadLine,
-                            answer: agentReply.answer,
-                            links: agentReply.links,
-                            model: agentReply.model,
-                            source: agentReply.source,
-                            queryLogId: agentReply.queryLogId,
-                            feedbackToken: agentReply.feedbackToken,
-                            feedback: replyFeedback ?? undefined,
+                  {streaming ? (
+                    <button
+                      type="button"
+                      onClick={stopStreaming}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#F3C8BC] bg-[#FCEEE9] px-3 py-1 text-xs font-semibold text-[#B84734] transition-colors hover:bg-[#E06D53] hover:text-white"
+                    >
+                      <Square className="h-2.5 w-2.5 fill-current" />
+                      <span>응답 중지</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openBuddyChat({
+                          buddyId: agentReply.buddyId,
+                          pinBuddy: false,
+                          handoff: {
+                            question: question.trim(),
+                            reply: {
+                              buddyId: agentReply.buddyId,
+                              leadLine: agentReply.leadLine,
+                              answer: agentReply.answer,
+                              links: agentReply.links,
+                              model: agentReply.model,
+                              source: agentReply.source,
+                              queryLogId: agentReply.queryLogId,
+                              feedbackToken: agentReply.feedbackToken,
+                              feedback: replyFeedback ?? undefined,
+                            },
                           },
-                        },
-                      })
-                    }
-                    className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold text-white transition-opacity hover:opacity-90"
-                    style={{ backgroundColor: spotlightBuddy.color }}
-                  >
-                    <MessageCircle className="h-3 w-3" />
-                    <span>채팅으로 이어가기</span>
-                  </button>
+                        })
+                      }
+                      className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+                      style={{ backgroundColor: spotlightBuddy.color }}
+                    >
+                      <MessageCircle className="h-3 w-3" />
+                      <span>채팅으로 이어가기</span>
+                    </button>
+                  )}
 
                   {agentReply.source === 'rag-api' &&
                     agentReply.queryLogId &&
@@ -1120,18 +1178,30 @@ export function Hero({ headline }: HeroProps) {
                 }
                 className="min-w-0 flex-1 bg-transparent py-1.5 text-[13px] text-[#2B2520] placeholder-[#9B8E80] outline-none sm:text-sm"
               />
-              <button
-                type="submit"
-                disabled={!question.trim() || thinking}
-                aria-label="질문하기"
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-xl text-xs font-bold text-white shadow-xs transition-all hover:opacity-92 disabled:opacity-40 sm:h-auto sm:w-auto sm:rounded-2xl sm:px-4 sm:py-2 sm:text-sm"
-                style={{
-                  backgroundColor: liveRoute ? BUDDIES[liveRoute.buddyId].color : '#2B2520',
-                }}
-              >
-                <Send className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">질문하기</span>
-              </button>
+              {thinking || streaming ? (
+                <button
+                  type="button"
+                  onClick={stopStreaming}
+                  aria-label="응답 중지"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#E06D53] text-xs font-bold text-white shadow-xs transition-colors hover:bg-[#B84734] sm:h-auto sm:w-auto sm:rounded-2xl sm:px-4 sm:py-2 sm:text-sm"
+                >
+                  <Square className="h-3 w-3 fill-current" />
+                  <span className="hidden sm:inline">중지</span>
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={!question.trim()}
+                  aria-label="질문하기"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-xl text-xs font-bold text-white shadow-xs transition-all hover:opacity-92 disabled:opacity-40 sm:h-auto sm:w-auto sm:rounded-2xl sm:px-4 sm:py-2 sm:text-sm"
+                  style={{
+                    backgroundColor: liveRoute ? BUDDIES[liveRoute.buddyId].color : '#2B2520',
+                  }}
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">질문하기</span>
+                </button>
+              )}
             </form>
 
             {/* Quick 1-click Demo Chips — fits cleanly on 1 centered row even on mobile! */}
@@ -1142,8 +1212,9 @@ export function Hero({ headline }: HeroProps) {
                   <button
                     key={item.label}
                     type="button"
+                    disabled={thinking || streaming}
                     onClick={() => void runPromptSubmit(item.query)}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#E5DACB] bg-white/92 px-2.5 py-1 text-[11px] font-semibold text-[#4A4038] backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:bg-white sm:px-3"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#E5DACB] bg-white/92 px-2.5 py-1 text-[11px] font-semibold text-[#4A4038] backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:bg-white disabled:pointer-events-none disabled:opacity-50 sm:px-3"
                   >
                     <span
                       className="h-2 w-2 rounded-full"
