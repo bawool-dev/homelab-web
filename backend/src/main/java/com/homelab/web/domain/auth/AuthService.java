@@ -42,7 +42,7 @@ public class AuthService {
     @Transactional(noRollbackFor = BusinessException.class)
     public AdminUser authenticate(String username, String rawPassword, String clientIp) {
         LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
-        AdminUser admin = adminUserRepository.findByUsername(username).orElse(null);
+        AdminUser admin = adminUserRepository.findByUsernameForUpdate(username).orElse(null);
 
         if (admin == null) {
             passwordEncoder.matches(rawPassword, DUMMY_BCRYPT_HASH);

@@ -24,8 +24,12 @@ public class ViewDeduplicator {
 
     public boolean shouldCount(String contentKey, String clientIp) {
         long now = clock.millis();
-        if (seenAt.size() > MAX_ENTRIES) {
-            seenAt.entrySet().removeIf(entry -> now - entry.getValue() > TTL_MILLIS);
+        if (seenAt.size() >= MAX_ENTRIES) {
+            seenAt.entrySet().removeIf(entry -> now - entry.getValue() >= TTL_MILLIS);
+            // TTL 이내 대량 고유 키 유입 시 O(N) 반복 순회 및 메모리 무한 증가 방지
+            if (seenAt.size() >= MAX_ENTRIES) {
+                seenAt.clear();
+            }
         }
 
         String compositeKey = contentKey + "|" + (clientIp == null ? "unknown" : clientIp);

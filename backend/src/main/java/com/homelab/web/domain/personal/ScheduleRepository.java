@@ -11,7 +11,7 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long> {
 
     @Query("""
             SELECT s FROM Schedule s
-            WHERE (:rangeEnd IS NULL OR s.startAt <= :rangeEnd)
+            WHERE (:rangeEndExclusive IS NULL OR s.startAt < :rangeEndExclusive)
               AND (:rangeStart IS NULL
                    OR s.endAt > :rangeStart
                    OR (s.endAt = :rangeStart AND s.startAt = :rangeStart))
@@ -19,6 +19,6 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long> {
             """)
     List<Schedule> findOverlapping(
             @Param("rangeStart") LocalDateTime rangeStart,
-            @Param("rangeEnd") LocalDateTime rangeEnd
+            @Param("rangeEndExclusive") LocalDateTime rangeEndExclusive
     );
 }

@@ -53,7 +53,7 @@ public class PostService {
         PageRequest pageable = toPageRequest(page, size, 50);
         Page<Post> found = postRepository.findPublicPosts(
                 ValidationPatterns.blankToNull(categorySlug),
-                ValidationPatterns.blankToNull(keyword),
+                ValidationPatterns.escapeLike(keyword),
                 pageable
         );
         return PageResponse.from(found.map(PostSummaryResponse::from));
@@ -77,7 +77,7 @@ public class PostService {
         Page<Post> found = postRepository.findAdminPosts(
                 status,
                 categoryId,
-                ValidationPatterns.blankToNull(keyword),
+                ValidationPatterns.escapeLike(keyword),
                 pageable
         );
         return PageResponse.from(found.map(PostSummaryResponse::from));

@@ -4,6 +4,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -26,9 +28,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ErrorResponse> handleBusinessException(BusinessException ex) {
         ErrorCode code = ex.getErrorCode();
-        return ResponseEntity
-                .status(code.getStatus())
-                .body(ErrorResponse.of(code, ex.getMessage(), ex.getFieldErrors()));
+        return jsonError(code.getStatus(), ErrorResponse.of(code, ex.getMessage(), ex.getFieldErrors()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -39,9 +39,10 @@ public class GlobalExceptionHandler {
                         err.getDefaultMessage() != null ? err.getDefaultMessage() : "유효하지 않은 값입니다."
                 ))
                 .toList();
-        return ResponseEntity
-                .status(ErrorCode.VALIDATION_ERROR.getStatus())
-                .body(ErrorResponse.of(ErrorCode.VALIDATION_ERROR, ErrorCode.VALIDATION_ERROR.getDefaultMessage(), errors));
+        return jsonError(
+                ErrorCode.VALIDATION_ERROR.getStatus(),
+                ErrorResponse.of(ErrorCode.VALIDATION_ERROR, ErrorCode.VALIDATION_ERROR.getDefaultMessage(), errors)
+        );
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
@@ -49,9 +50,10 @@ public class GlobalExceptionHandler {
         List<ErrorResponse.FieldError> errors = ex.getConstraintViolations().stream()
                 .map(v -> new ErrorResponse.FieldError(v.getPropertyPath().toString(), v.getMessage()))
                 .toList();
-        return ResponseEntity
-                .status(ErrorCode.VALIDATION_ERROR.getStatus())
-                .body(ErrorResponse.of(ErrorCode.VALIDATION_ERROR, ErrorCode.VALIDATION_ERROR.getDefaultMessage(), errors));
+        return jsonError(
+                ErrorCode.VALIDATION_ERROR.getStatus(),
+                ErrorResponse.of(ErrorCode.VALIDATION_ERROR, ErrorCode.VALIDATION_ERROR.getDefaultMessage(), errors)
+        );
     }
 
     @ExceptionHandler({
@@ -60,34 +62,32 @@ public class GlobalExceptionHandler {
             MissingServletRequestParameterException.class
     })
     public ResponseEntity<ErrorResponse> handleBadRequest(Exception ex) {
-        return ResponseEntity
-                .status(ErrorCode.VALIDATION_ERROR.getStatus())
-                .body(ErrorResponse.of(ErrorCode.VALIDATION_ERROR, "요청 형식이 올바르지 않습니다."));
+        return jsonError(
+                ErrorCode.VALIDATION_ERROR.getStatus(),
+                ErrorResponse.of(ErrorCode.VALIDATION_ERROR, "요청 형식이 올바르지 않습니다.")
+        );
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ErrorResponse> handleMaxUploadSize(MaxUploadSizeExceededException ex) {
-        return ResponseEntity
-                .status(ErrorCode.VALIDATION_ERROR.getStatus())
-                .body(ErrorResponse.of(
+        return jsonError(
+                ErrorCode.VALIDATION_ERROR.getStatus(),
+                ErrorResponse.of(
                         ErrorCode.VALIDATION_ERROR,
                         "파일 크기는 5MB를 초과할 수 없습니다.",
                         List.of(new ErrorResponse.FieldError("file", "최대 5MB까지 업로드할 수 있습니다."))
-                ));
+                )
+        );
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<ErrorResponse> handleNoResourceFound(NoResourceFoundException ex) {
-        return ResponseEntity
-                .status(ErrorCode.NOT_FOUND.getStatus())
-                .body(ErrorResponse.of(ErrorCode.NOT_FOUND));
+        return jsonError(ErrorCode.NOT_FOUND.getStatus(), ErrorResponse.of(ErrorCode.NOT_FOUND));
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<ErrorResponse> handleMethodNotAllowed(HttpRequestMethodNotSupportedException ex) {
-        return ResponseEntity
-                .status(ErrorCode.METHOD_NOT_ALLOWED.getStatus())
-                .body(ErrorResponse.of(ErrorCode.METHOD_NOT_ALLOWED));
+        return jsonError(ErrorCode.METHOD_NOT_ALLOWED.getStatus(), ErrorResponse.of(ErrorCode.METHOD_NOT_ALLOWED));
     }
 
     @ExceptionHandler(AsyncRequestNotUsableException.class)
@@ -103,8 +103,13 @@ public class GlobalExceptionHandler {
             return null;
         }
         log.error("Unhandled exception occurred", ex);
+        return jsonError(ErrorCode.INTERNAL_SERVER_ERROR.getStatus(), ErrorResponse.of(ErrorCode.INTERNAL_SERVER_ERROR));
+    }
+
+    private ResponseEntity<ErrorResponse> jsonError(HttpStatusCode status, ErrorResponse body) {
         return ResponseEntity
-                .status(ErrorCode.INTERNAL_SERVER_ERROR.getStatus())
-                .body(ErrorResponse.of(ErrorCode.INTERNAL_SERVER_ERROR));
+                .status(status)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body);
     }
 }

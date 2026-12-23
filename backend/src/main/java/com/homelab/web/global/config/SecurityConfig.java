@@ -44,16 +44,19 @@ public class SecurityConfig {
 
     private final ObjectMapper objectMapper;
     private final List<String> allowedOrigins;
+    private final boolean sessionCookieSecure;
 
     public SecurityConfig(
             ObjectMapper objectMapper,
-            @Value("${app.cors.allowed-origins:http://localhost:5173}") String allowedOrigins
+            @Value("${app.cors.allowed-origins:http://localhost:5173}") String allowedOrigins,
+            @Value("${server.servlet.session.cookie.secure:false}") boolean sessionCookieSecure
     ) {
         this.objectMapper = objectMapper;
         this.allowedOrigins = Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim)
                 .filter(StringUtils::hasText)
                 .toList();
+        this.sessionCookieSecure = sessionCookieSecure;
     }
 
     @Bean
@@ -62,7 +65,7 @@ public class SecurityConfig {
             SecurityContextRepository securityContextRepository
     ) throws Exception {
         CookieCsrfTokenRepository csrfRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
-        csrfRepository.setCookieCustomizer(cookie -> cookie.sameSite("Lax"));
+        csrfRepository.setCookieCustomizer(cookie -> cookie.sameSite("Lax").secure(sessionCookieSecure));
 
         http
                 .cors(Customizer.withDefaults())

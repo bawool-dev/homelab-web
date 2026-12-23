@@ -5,6 +5,7 @@ import com.homelab.web.domain.personal.dto.DiaryResponse;
 import com.homelab.web.global.error.BusinessException;
 import com.homelab.web.global.error.ErrorCode;
 import com.homelab.web.global.error.ErrorResponse;
+import com.homelab.web.global.validation.ValidationPatterns;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -44,7 +45,7 @@ public class DiaryService {
                 );
             }
         }
-        String normalizedKeyword = StringUtils.hasText(keyword) ? keyword.trim() : null;
+        String normalizedKeyword = ValidationPatterns.escapeLike(keyword);
         return diaryRepository.search(fromDate, toDate, normalizedKeyword).stream()
                 .map(DiaryResponse::from)
                 .toList();

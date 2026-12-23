@@ -259,6 +259,16 @@ class AiBuddyIntegrationTest {
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("AI_DISABLED"));
 
+        // Accept: text/event-stream 단독 헤더로 오류 발생 시에도 406이 아닌 JSON 503 반환
+        mockMvc.perform(post("/api/v1/ai/chat/stream")
+                        .header("Accept", MediaType.TEXT_EVENT_STREAM_VALUE)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"message":"홈랩 서버 구조 알려줘"}
+                                """))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("AI_DISABLED"));
+
         // 미사용 단건 /api/v1/ai/chat 경로는 외부에서 접근 불가 (#9)
         mockMvc.perform(post("/api/v1/ai/chat")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -358,6 +368,8 @@ class AiBuddyIntegrationTest {
         assertThat(adminBody).contains("event:done");
 
         // 4) 관리자 대시보드에 AI 한도·버디·모델별 비교·최근 질문 로그가 함께 반환됨
+        // RATE_LIMITED 차단 요청은 인메모리 카운터(rateLimitedCount=1)로만 집계되고 DB/recentQueries를 오염시키지 않음
+        assertThat(queryLogRepository.countByStatus("RATE_LIMITED")).isZero();
         mockMvc.perform(get("/api/v1/admin/dashboard").session(adminSession))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.aiAnalytics.todayVisitorCalls").value(2))
@@ -365,7 +377,7 @@ class AiBuddyIntegrationTest {
                 .andExpect(jsonPath("$.data.aiAnalytics.dailyLimitGlobal").value(10))
                 .andExpect(jsonPath("$.data.aiAnalytics.rateLimitedCount").value(1))
                 .andExpect(jsonPath("$.data.aiAnalytics.modelStats.length()").value(2))
-                .andExpect(jsonPath("$.data.aiAnalytics.recentQueries.length()").value(4))
+                .andExpect(jsonPath("$.data.aiAnalytics.recentQueries.length()").value(3))
                 .andExpect(jsonPath("$.data.visitorStats.totalPostViews").isNumber());
     }
 
@@ -420,6 +432,8 @@ class AiBuddyIntegrationTest {
                     .andExpect(jsonPath("$.code").value("AI_BUSY"));
 
             assertThat(quotaLimiter.snapshot().todayVisitorCalls()).isEqualTo(maxConcurrent);
+            assertThat(quotaLimiter.snapshot().busyCount()).isEqualTo(1L);
+            assertThat(queryLogRepository.countByStatus("BUSY")).isZero();
 
             release.countDown();
             for (Future<?> f : inflight) {

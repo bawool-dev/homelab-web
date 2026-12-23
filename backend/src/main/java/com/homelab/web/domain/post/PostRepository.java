@@ -20,8 +20,8 @@ public interface PostRepository extends JpaRepository<Post, Long> {
             WHERE p.status = com.homelab.web.domain.post.PostStatus.PUBLISHED
               AND (:categorySlug IS NULL OR p.category.slug = :categorySlug)
               AND (:keyword IS NULL
-                   OR LOWER(p.title) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                   OR LOWER(COALESCE(p.summary, '')) LIKE LOWER(CONCAT('%', :keyword, '%')))
+                   OR LOWER(p.title) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '\\'
+                   OR LOWER(COALESCE(p.summary, '')) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '\\')
             ORDER BY p.publishedAt DESC, p.id DESC
             """)
     Page<Post> findPublicPosts(
@@ -36,8 +36,8 @@ public interface PostRepository extends JpaRepository<Post, Long> {
             WHERE (:status IS NULL OR p.status = :status)
               AND (:categoryId IS NULL OR p.category.id = :categoryId)
               AND (:keyword IS NULL
-                   OR LOWER(p.title) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                   OR LOWER(COALESCE(p.summary, '')) LIKE LOWER(CONCAT('%', :keyword, '%')))
+                   OR LOWER(p.title) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '\\'
+                   OR LOWER(COALESCE(p.summary, '')) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '\\')
             ORDER BY p.updatedAt DESC, p.id DESC
             """)
     Page<Post> findAdminPosts(

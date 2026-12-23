@@ -119,11 +119,15 @@ class PersonalManagementIntegrationTest {
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.errors[0].field").value("mood"));
 
-        // 월별 + 키워드 조회 및 잘못된 월 형식 차단
+        // 월별 + 키워드 조회, LIKE 와일드카드 이스케이프 및 잘못된 월 형식 차단
         mockMvc.perform(get("/api/v1/admin/diary?month=2026-12&q=M6").session(auth.session()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].id").value(id));
+
+        mockMvc.perform(get("/api/v1/admin/diary?month=2026-12&q=%25").session(auth.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(0));
 
         mockMvc.perform(get("/api/v1/admin/diary?month=2026-99").session(auth.session()))
                 .andExpect(status().isBadRequest())
@@ -230,7 +234,23 @@ class PersonalManagementIntegrationTest {
                                 """))
                 .andExpect(status().isCreated());
 
-        // 12월 범위 조회 -> 2건(12/22, 12/31~1/1 00:00), 1월 범위 조회 -> 1건(1/5만 포함)
+        // 다음 달 1일 00:00 시작 종일 일정 -> 12월 반열린 조회(< 2027-01-01 00:00)에는 미포함, 1월에는 포함
+        mockMvc.perform(post("/api/v1/admin/schedules")
+                        .session(auth.session())
+                        .cookie(auth.xsrfCookie())
+                        .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "신정 종일 일정",
+                                  "startAt": "2027-01-01T00:00:00",
+                                  "endAt": "2027-01-01T23:59:59",
+                                  "allDay": true
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        // 12월 범위 조회 -> 2건(12/22, 12/31~1/1 00:00), 1월 범위 조회 -> 2건(1/1, 1/5)
         mockMvc.perform(get("/api/v1/admin/schedules?from=2026-12-01&to=2026-12-31").session(auth.session()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(2))
@@ -238,8 +258,9 @@ class PersonalManagementIntegrationTest {
 
         mockMvc.perform(get("/api/v1/admin/schedules?from=2027-01-01&to=2027-01-31").session(auth.session()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(1))
-                .andExpect(jsonPath("$.data[0].title").value("새해 백업 리허설"));
+                .andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0].title").value("신정 종일 일정"))
+                .andExpect(jsonPath("$.data[1].title").value("새해 백업 리허설"));
 
         // 조회 기간 역전 -> 400
         mockMvc.perform(get("/api/v1/admin/schedules?from=2026-12-31&to=2026-12-01").session(auth.session()))
@@ -389,6 +410,15 @@ class PersonalManagementIntegrationTest {
                     null
             ));
         }
+
+        // 7일 뒤 자정(00:00:00) 시작 일정 -> 7일 범위 밖이므로 제외되어야 함 (MariaDB DATETIME(0) 반열린 구간 검증)
+        scheduleRepository.save(new Schedule(
+                "8일째 새벽 일정",
+                today.plusDays(7).atStartOfDay(),
+                today.plusDays(7).atTime(23, 59, 59),
+                true,
+                null
+        ));
 
         mockMvc.perform(get("/api/v1/admin/dashboard").session(auth.session()))
                 .andExpect(status().isOk())

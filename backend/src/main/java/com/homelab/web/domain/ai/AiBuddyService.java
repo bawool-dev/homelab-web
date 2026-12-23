@@ -100,8 +100,10 @@ public class AiBuddyService {
         String initialBuddy = request.buddyId() != null ? request.buddyId() : "buggy";
 
         // 동시성 슬롯 먼저 확보 -> 한도 초과 시 release 후 예외 (AI_BUSY 시 한도 미차감)
+        // BUSY/RATE_LIMITED 차단 요청은 DB 오염·디스크 소진 방지를 위해 ai_query_log에 적재하지 않고 인메모리 카운터로만 집계
         if (!concurrencyGuard.tryAcquire()) {
-            recordLog(initialBuddy, request.message(), "BUSY", 0, isAdmin);
+            quotaLimiter.recordBusy();
+            log.debug("AI chat rejected (BUSY): buddy={}, isAdmin={}", initialBuddy, isAdmin);
             throw new BusinessException(ErrorCode.AI_BUSY);
         }
 
@@ -111,7 +113,8 @@ public class AiBuddyService {
             try {
                 consumedDate = quotaLimiter.checkAndConsume(clientIp, isAdmin);
             } catch (BusinessException ex) {
-                recordLog(initialBuddy, request.message(), "RATE_LIMITED", 0, isAdmin);
+                quotaLimiter.recordRateLimited();
+                log.debug("AI chat rejected (RATE_LIMITED): buddy={}, isAdmin={}", initialBuddy, isAdmin);
                 throw ex;
             }
             try {

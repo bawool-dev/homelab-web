@@ -20,7 +20,6 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -190,7 +189,7 @@ public class AdminDashboardEndpoint {
                 quota.todayUniqueIps(),
                 aiQueryLogRepository.count(),
                 aiQueryLogRepository.countByCreatedAtGreaterThanEqual(startOfToday),
-                aiQueryLogRepository.countByStatus("RATE_LIMITED"),
+                aiQueryLogRepository.countByStatus("RATE_LIMITED") + quota.rateLimitedCount(),
                 aiQueryLogRepository.countByStatus("ERROR"),
                 aiQueryLogRepository.countByFeedback("UP"),
                 aiQueryLogRepository.countByFeedback("DOWN"),
@@ -221,7 +220,7 @@ public class AdminDashboardEndpoint {
                 .toList();
 
         var allUpcomingSchedules = scheduleRepository
-                .findOverlapping(now, today.plusDays(6).atTime(LocalTime.MAX));
+                .findOverlapping(now, today.plusDays(7).atStartOfDay());
         List<DashboardResponse.UpcomingScheduleItem> upcomingSchedules = allUpcomingSchedules
                 .stream()
                 .limit(5)

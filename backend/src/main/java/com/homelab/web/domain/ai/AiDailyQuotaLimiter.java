@@ -8,6 +8,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * KST 자정 기준 인메모리 3단 AI 호출 제한기:
@@ -18,12 +19,16 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Component
 public class AiDailyQuotaLimiter {
 
+    static final int MAX_TRACKED_IPS = 2_000;
+
     private final AiProperties properties;
     private final Clock clock;
 
     private volatile LocalDate currentDate;
     private final AtomicInteger globalCount = new AtomicInteger(0);
     private final ConcurrentHashMap<String, AtomicInteger> perIpCounts = new ConcurrentHashMap<>();
+    private final AtomicLong rateLimitedCount = new AtomicLong(0);
+    private final AtomicLong busyCount = new AtomicLong(0);
 
     public AiDailyQuotaLimiter(AiProperties properties, Clock clock) {
         this.properties = properties;
@@ -46,7 +51,21 @@ public class AiDailyQuotaLimiter {
         }
 
         String key = normalizeKey(clientIp);
-        AtomicInteger ipCounter = perIpCounts.computeIfAbsent(key, k -> new AtomicInteger(0));
+        AtomicInteger ipCounter = perIpCounts.get(key);
+        if (ipCounter == null) {
+            if (perIpCounts.size() >= MAX_TRACKED_IPS) {
+                perIpCounts.entrySet().removeIf(e -> e.getValue().get() <= 0);
+            }
+            if (perIpCounts.size() >= MAX_TRACKED_IPS) {
+                throw new BusinessException(
+                        ErrorCode.AI_RATE_LIMITED,
+                        "현재 많은 요청이 몰려 AI 응답을 잠시 제한하고 있어요. 잠시 후 다시 시도해 주세요!"
+                );
+            }
+            ipCounter = new AtomicInteger(0);
+            perIpCounts.put(key, ipCounter);
+        }
+
         int ipLimit = properties.getDailyLimitPerIp();
         if (ipCounter.get() >= ipLimit) {
             throw new BusinessException(
@@ -73,10 +92,22 @@ public class AiDailyQuotaLimiter {
             return;
         }
         globalCount.updateAndGet(v -> v > 0 ? v - 1 : 0);
-        AtomicInteger ipCounter = perIpCounts.get(normalizeKey(clientIp));
+        String key = normalizeKey(clientIp);
+        AtomicInteger ipCounter = perIpCounts.get(key);
         if (ipCounter != null) {
-            ipCounter.updateAndGet(v -> v > 0 ? v - 1 : 0);
+            int remaining = ipCounter.updateAndGet(v -> v > 0 ? v - 1 : 0);
+            if (remaining == 0) {
+                perIpCounts.remove(key);
+            }
         }
+    }
+
+    public void recordRateLimited() {
+        rateLimitedCount.incrementAndGet();
+    }
+
+    public void recordBusy() {
+        busyCount.incrementAndGet();
     }
 
     private String normalizeKey(String clientIp) {
@@ -89,7 +120,9 @@ public class AiDailyQuotaLimiter {
                 globalCount.get(),
                 properties.getDailyLimitGlobal(),
                 properties.getDailyLimitPerIp(),
-                perIpCounts.size()
+                perIpCounts.size(),
+                rateLimitedCount.get(),
+                busyCount.get()
         );
     }
 
@@ -97,6 +130,8 @@ public class AiDailyQuotaLimiter {
         currentDate = LocalDate.now(clock);
         globalCount.set(0);
         perIpCounts.clear();
+        rateLimitedCount.set(0);
+        busyCount.set(0);
     }
 
     private void rolloverIfNeeded() {
@@ -112,7 +147,9 @@ public class AiDailyQuotaLimiter {
             int todayVisitorCalls,
             int dailyLimitGlobal,
             int dailyLimitPerIp,
-            int todayUniqueIps
+            int todayUniqueIps,
+            long rateLimitedCount,
+            long busyCount
     ) {
     }
 }

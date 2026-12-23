@@ -11,7 +11,6 @@ import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.List;
 
 @Service
@@ -33,8 +32,8 @@ public class ScheduleService {
             );
         }
         LocalDateTime rangeStart = from != null ? from.atStartOfDay() : null;
-        LocalDateTime rangeEnd = to != null ? to.atTime(LocalTime.MAX) : null;
-        return scheduleRepository.findOverlapping(rangeStart, rangeEnd).stream()
+        LocalDateTime rangeEndExclusive = to != null ? to.plusDays(1).atStartOfDay() : null;
+        return scheduleRepository.findOverlapping(rangeStart, rangeEndExclusive).stream()
                 .map(ScheduleResponse::from)
                 .toList();
     }

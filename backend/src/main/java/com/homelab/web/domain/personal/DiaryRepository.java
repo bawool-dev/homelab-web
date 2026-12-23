@@ -21,8 +21,8 @@ public interface DiaryRepository extends JpaRepository<Diary, Long> {
             WHERE (:fromDate IS NULL OR d.entryDate >= :fromDate)
               AND (:toDate IS NULL OR d.entryDate <= :toDate)
               AND (:keyword IS NULL
-                   OR LOWER(d.title) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                   OR LOWER(d.content) LIKE LOWER(CONCAT('%', :keyword, '%')))
+                   OR LOWER(d.title) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '\\'
+                   OR LOWER(d.content) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '\\')
             ORDER BY d.entryDate DESC, d.id DESC
             """)
     List<Diary> search(
