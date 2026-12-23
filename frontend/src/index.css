@@ -122,6 +122,14 @@
   50% { transform: translateX(-50%) scale(0.88); opacity: 0.62; }
 }
 
+@keyframes shadow-react {
+  0% { transform: translateX(-50%) scale(1); opacity: 0.85; }
+  25% { transform: translateX(-50%) scale(0.62); opacity: 0.28; }
+  55% { transform: translateX(-50%) scale(0.84); opacity: 0.6; }
+  78% { transform: translateX(-50%) scale(0.75); opacity: 0.45; }
+  100% { transform: translateX(-50%) scale(1); opacity: 0.85; }
+}
+
 @keyframes lumo-aura-pulse {
   0%, 100% { opacity: 0.42; transform: scale(0.94); }
   50% { opacity: 0.82; transform: scale(1.1); }
@@ -133,6 +141,7 @@
 }
 
 .buddy-ground-shadow {
+  transform: translateX(-50%);
   background: radial-gradient(
     ellipse at center,
     rgba(58, 43, 30, 0.32) 0%,
@@ -180,6 +189,10 @@
 
 .animate-shadow-waddle {
   animation: shadow-waddle 0.58s ease-in-out infinite;
+}
+
+.animate-shadow-react {
+  animation: shadow-react 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .animate-lumo-aura {
@@ -249,10 +262,12 @@
   .animate-buddy-float,
   .animate-buddy-hop,
   .animate-buddy-breathe,
+  .animate-buddy-react,
   .animate-shadow-waddle,
   .animate-shadow-float,
   .animate-shadow-hop,
   .animate-shadow-breathe,
+  .animate-shadow-react,
   .animate-lumo-aura,
   .animate-lumo-tail-glow {
     animation: none !important;

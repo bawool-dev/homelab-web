@@ -152,9 +152,28 @@ export function AdminAssistantPage() {
     }
   };
 
+  const suggestDraftSlug = (title: string): string => {
+    const ascii = title
+      .toLowerCase()
+      .replace(/[^a-z0-9\s-]/g, '')
+      .trim()
+      .replace(/\s+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    if (ascii.length >= 3) return ascii.slice(0, 80).replace(/-+$/g, '');
+    const stamp = getLocalToday().replace(/-/g, '');
+    return `post-${stamp}-${Math.floor(100 + Math.random() * 900)}`;
+  };
+
   const sendReviewToDiary = () => {
     if (!reviewResult) return;
     try {
+      if (
+        sessionStorage.getItem('bwlab_draft_diary_new') &&
+        !window.confirm('이미 작성 중인 새 다이어리 임시 저장본이 있습니다. AI 회고 초안으로 덮어쓸까요?')
+      ) {
+        return;
+      }
       sessionStorage.setItem(
         'bwlab_draft_diary_new',
         JSON.stringify({
@@ -173,11 +192,17 @@ export function AdminAssistantPage() {
   const sendDraftToPostEditor = () => {
     if (!draftResult) return;
     try {
+      if (
+        sessionStorage.getItem('bwlab_draft_post_new') &&
+        !window.confirm('이미 작성 중인 새 게시글 임시 저장본이 있습니다. AI 초안으로 덮어쓸까요?')
+      ) {
+        return;
+      }
       sessionStorage.setItem(
         'bwlab_draft_post_new',
         JSON.stringify({
           title: draftResult.title,
-          slug: '',
+          slug: suggestDraftSlug(draftResult.title),
           summary: draftResult.summary,
           content: draftResult.markdown,
         }),

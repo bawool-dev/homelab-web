@@ -839,7 +839,9 @@ export function Hero({ headline }: HeroProps) {
                   ? 'animate-shadow-hop'
                   : d.motionClass === 'animate-buddy-waddle'
                     ? 'animate-shadow-waddle'
-                    : 'animate-shadow-breathe';
+                    : d.motionClass === 'animate-buddy-react'
+                      ? 'animate-shadow-react'
+                      : 'animate-shadow-breathe';
 
             return (
               <div

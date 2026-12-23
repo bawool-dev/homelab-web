@@ -4,8 +4,10 @@
  *
  * 사용 예시:
  * 1) BW.lab RAG 엔드투엔드 평가 (권장 — 실제 RAG 컨텍스트 + SSE TTFT 측정):
- *    node infra/scripts/ai-benchmark.mjs --url http://localhost:8080/api/v1/ai/chat/stream --label "gemma-4-26b-a4b" --out benchmark-gemma4.md
- *    (관리자 세션으로 일일 한도 우회 시: --cookie "JSESSIONID=...")
+ *    - 로컬/서버 내부 앱 직접 호출(Nginx Rate Limit 우회):
+ *      node infra/scripts/ai-benchmark.mjs --url http://localhost:8080/api/v1/ai/chat/stream --label "gemma-4-26b-a4b" --out benchmark-gemma4.md
+ *    - 운영 도메인(Nginx ai_limit 10req/min 경유) 호출 시에는 --delay 6500 + 관리자 세션(--cookie "JSESSIONID=...") 권장:
+ *      node infra/scripts/ai-benchmark.mjs --url https://bwlab.dev/api/v1/ai/chat/stream --delay 6500 --cookie "JSESSIONID=..." --out benchmark-gemma4.md
  *
  * 2) 로컬 추론 서버(Magnitude / Ollama) 직접 평가:
  *    node infra/scripts/ai-benchmark.mjs --direct http://192.168.10.20:10100/inference/v1 --model gemma-4-26b-a4b --out benchmark-direct.md
@@ -75,7 +77,7 @@ function parseArgs(argv) {
   --api-key <key>       Optional Bearer API key (or env AI_API_KEY)
   --label <name>        Report label (defaults to detected model)
   --limit <n>           Run first N questions (default: 20)
-  --delay <ms>          Delay between requests in ms (default: 300)
+  --delay <ms>          Delay between requests in ms (default: 300; use 6500 via Nginx ai_limit 10r/m)
   --out <path>          Write Markdown report to file`);
       process.exit(0);
     }

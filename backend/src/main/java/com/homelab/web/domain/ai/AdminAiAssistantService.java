@@ -20,12 +20,13 @@ import com.homelab.web.global.error.ErrorCode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeParseException;
 import java.time.format.TextStyle;
 import java.util.ArrayList;
@@ -110,7 +111,7 @@ public class AdminAiAssistantService {
         return parseCaptureJson(raw, today);
     }
 
-    @Transactional(readOnly = true)
+    // LLM HTTP 추론 대기 중 DB 커넥션을 점유하지 않도록 메서드 레벨 @Transactional을 두지 않음
     public WeeklyReviewResponse generateWeeklyReview(Integer daysParam) {
         ensureEnabled();
         int days = (daysParam == null) ? 7 : Math.min(30, Math.max(3, daysParam));
@@ -127,8 +128,10 @@ public class AdminAiAssistantService {
         List<Todo> completedRecent = allTodos.stream()
                 .filter(t -> t.isDone() && t.getDoneAt() != null && !t.getDoneAt().toLocalDate().isBefore(fromDate))
                 .toList();
-        List<Todo> openTodos = allTodos.stream()
+        List<Todo> allOpenTodos = allTodos.stream()
                 .filter(t -> !t.isDone())
+                .toList();
+        List<Todo> openTodosForPrompt = allOpenTodos.stream()
                 .limit(15)
                 .toList();
 
@@ -155,11 +158,11 @@ public class AdminAiAssistantService {
             }
         }
 
-        context.append("\n[남은 미완료 할 일 (").append(openTodos.size()).append("건)]\n");
-        if (openTodos.isEmpty()) {
+        context.append("\n[남은 미완료 할 일 (전체 ").append(allOpenTodos.size()).append("건)]\n");
+        if (openTodosForPrompt.isEmpty()) {
             context.append("- 없음\n");
         } else {
-            for (Todo t : openTodos) {
+            for (Todo t : openTodosForPrompt) {
                 context.append("- [미완료] ").append(t.getTitle());
                 if (t.getDueDate() != null) context.append(" (마감 ").append(t.getDueDate()).append(")");
                 context.append(" [").append(t.getPriority()).append("]\n");
@@ -192,7 +195,7 @@ public class AdminAiAssistantService {
                 today,
                 diaries.size(),
                 completedRecent.size(),
-                openTodos.size(),
+                allOpenTodos.size(),
                 schedules.size(),
                 markdown,
                 properties.getModel()
@@ -296,21 +299,28 @@ public class AdminAiAssistantService {
     }
 
     private PostDraftResponse parsePostDraft(String raw, String fallbackTopic) {
+        String normalized = raw == null ? "" : raw.replace("\r\n", "\n").replace("\r", "\n").trim();
         String title = fallbackTopic;
         String summary = "";
-        String markdown = raw.trim();
+        String markdown = normalized;
 
-        int sep = raw.indexOf("\n---");
-        if (sep >= 0) {
-            String header = raw.substring(0, sep);
-            markdown = raw.substring(sep + 4).trim();
-            for (String line : header.split("\\r?\\n")) {
-                String trimmed = line.trim();
-                if (trimmed.toUpperCase(Locale.ROOT).startsWith("TITLE:")) {
-                    String parsed = trimmed.substring(6).trim();
+        Matcher sepMatcher = Pattern.compile("\\n---[ \\t]*(?:\\n|$)").matcher(normalized);
+        if (sepMatcher.find()) {
+            String header = normalized.substring(0, sepMatcher.start());
+            markdown = normalized.substring(sepMatcher.end()).trim();
+            for (String line : header.split("\n")) {
+                String cleaned = line.trim().replaceAll("^\\*+|\\*+$", "").trim();
+                String upper = cleaned.toUpperCase(Locale.ROOT);
+                if (upper.startsWith("TITLE:")) {
+                    String parsed = cleaned.substring(6).trim().replaceAll("^\\*+|\\*+$", "").trim();
                     if (!parsed.isEmpty()) title = clip(parsed, 150);
-                } else if (trimmed.toUpperCase(Locale.ROOT).startsWith("SUMMARY:")) {
-                    summary = clip(trimmed.substring(8).trim(), 300);
+                } else if (cleaned.startsWith("제목:")) {
+                    String parsed = cleaned.substring(3).trim();
+                    if (!parsed.isEmpty()) title = clip(parsed, 150);
+                } else if (upper.startsWith("SUMMARY:")) {
+                    summary = clip(cleaned.substring(8).trim().replaceAll("^\\*+|\\*+$", "").trim(), 300);
+                } else if (cleaned.startsWith("요약:")) {
+                    summary = clip(cleaned.substring(3).trim(), 300);
                 }
             }
         }
@@ -333,15 +343,23 @@ public class AdminAiAssistantService {
     }
 
     private LocalDateTime parseDateTime(String raw) {
-        if (!StringUtils.hasText(raw)) return null;
-        String trimmed = raw.trim();
+        if (!StringUtils.hasText(raw) || "null".equalsIgnoreCase(raw.trim())) return null;
+        String trimmed = raw.trim().replace(' ', 'T');
         try {
             return LocalDateTime.parse(trimmed);
         } catch (DateTimeParseException ignored) {
             try {
-                return LocalDate.parse(trimmed).atStartOfDay();
+                return OffsetDateTime.parse(trimmed).atZoneSameInstant(clock.getZone()).toLocalDateTime();
             } catch (DateTimeParseException ignored2) {
-                return null;
+                try {
+                    return ZonedDateTime.parse(trimmed).withZoneSameInstant(clock.getZone()).toLocalDateTime();
+                } catch (DateTimeParseException ignored3) {
+                    try {
+                        return LocalDate.parse(trimmed.length() >= 10 ? trimmed.substring(0, 10) : trimmed).atStartOfDay();
+                    } catch (DateTimeParseException ignored4) {
+                        return null;
+                    }
+                }
             }
         }
     }
