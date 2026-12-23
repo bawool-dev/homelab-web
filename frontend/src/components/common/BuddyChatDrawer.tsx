@@ -124,9 +124,10 @@ export function BuddyChatDrawer() {
     rawText: string,
     overrideBuddy?: BuddyId,
     overrideContext?: BuddyChatContext | null,
+    interruptCurrent = false,
   ) => {
     const text = rawText.trim();
-    if (!text || thinking) return;
+    if (!text || (!interruptCurrent && thinking)) return;
 
     const effectiveForcedBuddy = overrideBuddy ?? pinnedBuddyRef.current ?? undefined;
     const targetBuddy = effectiveForcedBuddy ?? activeBuddy;
@@ -249,8 +250,8 @@ export function BuddyChatDrawer() {
     } finally {
       if (abortControllerRef.current === controller) {
         abortControllerRef.current = null;
+        setThinking(false);
       }
-      setThinking(false);
     }
   };
 
@@ -336,7 +337,7 @@ export function BuddyChatDrawer() {
         window.setTimeout(() => inputRef.current?.focus(), 180);
       } else if (detail.initialPrompt) {
         const forcedOnInitial = detail.pinBuddy === true ? detail.buddyId : undefined;
-        void handleSend(detail.initialPrompt, forcedOnInitial, nextContext);
+        void handleSend(detail.initialPrompt, forcedOnInitial, nextContext, true);
       } else if (nextContext) {
         setMessages((prev) => [
           ...prev,

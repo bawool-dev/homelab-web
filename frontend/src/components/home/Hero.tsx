@@ -505,9 +505,9 @@ export function Hero({ headline }: HeroProps) {
     } finally {
       if (abortControllerRef.current === controller) {
         abortControllerRef.current = null;
+        setThinking(false);
+        setStreaming(false);
       }
-      setThinking(false);
-      setStreaming(false);
     }
   };
 

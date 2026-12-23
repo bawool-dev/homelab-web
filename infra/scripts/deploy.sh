@@ -24,7 +24,11 @@ read_env_var() {
   if [[ "$val" =~ ^\".*\"$ ]] || [[ "$val" =~ ^\'.*\'$ ]]; then
     val="${val:1:${#val}-2}"
   fi
-  printf '%s' "$val"
+  if [[ -z "$val" ]]; then
+    printf '%s' "$default_val"
+  else
+    printf '%s' "$val"
+  fi
 }
 
 # source .env 대신 헬스체크에 필요한 DOMAIN_NAME만 안전하게 추출 (비밀번호 이스케이프 왜곡 및 Compose env 덮어쓰기 방지)

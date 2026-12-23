@@ -98,7 +98,11 @@ export function AdminMediaPage() {
       setDeleteTarget(null);
       setDeleteRefs([]);
       setForceMode(false);
-      load();
+      if (result && result.data.length === 1 && page > 1) {
+        setPage(page - 1);
+      } else {
+        load(page);
+      }
     } catch (err) {
       const apiErr = extractApiError(err);
       if (apiErr.code === 'MEDIA_IN_USE' && !forceMode) {

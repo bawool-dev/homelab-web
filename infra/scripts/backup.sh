@@ -25,7 +25,11 @@ read_env_var() {
   if [[ "$val" =~ ^\".*\"$ ]] || [[ "$val" =~ ^\'.*\'$ ]]; then
     val="${val:1:${#val}-2}"
   fi
-  printf '%s' "$val"
+  if [[ -z "$val" ]]; then
+    printf '%s' "$default_val"
+  else
+    printf '%s' "$val"
+  fi
 }
 
 DB_PASSWORD="$(read_env_var DB_PASSWORD "")"

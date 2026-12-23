@@ -24,7 +24,11 @@ read_env_var() {
   if [[ "$val" =~ ^\".*\"$ ]] || [[ "$val" =~ ^\'.*\'$ ]]; then
     val="${val:1:${#val}-2}"
   fi
-  printf '%s' "$val"
+  if [[ -z "$val" ]]; then
+    printf '%s' "$default_val"
+  else
+    printf '%s' "$val"
+  fi
 }
 
 DOMAIN_NAME="$(read_env_var DOMAIN_NAME "")"
