@@ -6,7 +6,7 @@
 - 배포: Proxmox VE(pve01) → Ubuntu Server VM → Docker Compose, Nginx, Let's Encrypt
 - 상세 기획서: 노션 '개인 홈랩 웹사이트 개발 요구사항 정의서' 참조
 
-## 2. 현재 진행 상태 (2026-12-22 기준)
+## 2. 현재 진행 상태 (2026-12-23 기준)
 - [완료] 요구사항 정의서 작성
 - [완료] M1-1 화면별 필요 항목 검토 및 4가지 설계 체크포인트 확정
 - [완료] M1-2 MariaDB 11.4 ERD 확정([ERD.md](ERD.md)) 및 Flyway 마이그레이션 SQL 작성(`backend/src/main/resources/db/migration/`)
@@ -31,8 +31,15 @@
 - [완료] 포트폴리오 완성도 개선 #1~#4(오프라인 AI 면접관용 정선 Q&A + 실시간 DB 조회, 방문자 맞춤 추천 질문, `og-cover.png` 소셜 미리보기, 홈 실시간 서버 상태 바 `serverStatus` 연동)
 - [완료] AI 품질·컨텍스트·평가 체계 #5~#7(소제목 기반 마크다운 섹션 RAG 청킹 + `profile.career` 주입 + 0점 무관 문서 링크 제외, 글·프로젝트 상세 `"이 내용에 대해 물어보기"` 컨텍스트 Q&A + DRAFT/비공개 차단, Flyway `V4__ai_feedback.sql` 답변·참고문서 기록 & 토큰 검증 👍/👎 피드백 API, 관리자 대시보드 모델별 만족도 비교표 & 질문·답변·참고문서 확장 평가 패널) — 백엔드 40/40 통과 · 프론트 빌드 통과
 - [완료] 자동화·신뢰성 1번 세트(GitHub Actions CI · Dependabot, 프론트 Vitest 챗봇 질문표 회귀 테스트 22건, 동적 백엔드 `/sitemap.xml` + Nginx 프록시 + 통합 테스트, 청크 새로고침 공존 `ErrorBoundary` + Cozy Buddy 404, `backup.sh` Healthchecks.io 선택 핑 & `OPERATIONS.md` Cloudflare Access 3경로·Docker UFW 주의사항 반영) — 백엔드 41/41 · 프론트 Vitest 22/22 · 빌드 통과
-- [진행 예정] 집 미니 PC(FIREBAT F2 · 64GB RAM) Proxmox에 Magnitude + Gemma/Qwen 설치 후 `.env` 연결 및 실서버 운영 점검
-- [미착수] 후속 과제(#8 관리자 전용 AI 비서, Spring Boot 4.1 마이그레이션, 메일 Phase 1~3 실제 연동)
+- [완료] 실서버 보안 하드닝 및 로컬 AI 전용 LXC 구축(`2026-12-22`, `131c6a3` · `3210744` · `b352b30` · `5eef66f`): Cloudflare Proxy(`Full strict`) + Cloudflare Access(3경로 OTP), `DOCKER-USER` Cloudflare 전용 방화벽(`homelab-cf-firewall.service`), Nginx `logrotate`, 관리자 계정명 변경, Proxmox `CT 101(ubuntu-ai01 · 192.168.123.103 · 12코어/28GB RAM/100GB SSD)` + Magnitude `0.3.48` + `Gemma 4 26B A4B (Q4_0 + MTP, 16K)`(`TTFT ~2.1s`, `~14.1 tok/s`, UFW `192.168.123.102` 전용 허용 + Bearer 키 + `AI_REASONING_EFFORT=none`) 실서버 SSE RAG 연동 완료
+- [완료] BW.lab 고도화 1~7번 & 코드 감사 일괄 반영(`2026-12-23`, `aac54a8..0a72ab8`, 총 13커밋):
+  - **AI RAG & 버디 고도화:** Hero→Drawer 무재호출 핸드오프, `AbortController` 중지 버튼, 공백 응답 가드, `pip` 의도 우선순위·서브스트링 오탐 방지, RAG 소제목 근거 배지(`citations[]`), 20문항 자동 벤치마크 스크립트([ai-benchmark.mjs](../infra/scripts/ai-benchmark.mjs))
+  - **#8 관리자 전용 Private Local AI 비서:** `/api/v1/admin/ai/**`(`parse-capture`, `weekly-review`, `draft-post`) 및 `/admin/assistant` 3탭(일정·TODO 추출, 주간 회고 초안, IT Lab 글 초안, 임시저장 덮어쓰기 가드, LLM 대기 중 DB 트랜잭션 점유 해제, Nginx `180s` 전용 타임아웃)
+  - **성능 · UI · 포트폴리오:** 버디 이미지 17종 WebP 변환(`882 KB → 129 KB`, **85.3% 절감**), 홈 24시간 실시간 AI 응답 지표(`24h 평균 X.Xs`), 버디 바닥 그림자 물리 동기화 + `lumo` 꼬리 발광 + `prefers-reduced-motion` 정렬, 포트폴리오용 [README.md](../README.md) 작성 및 Git 이력 공개 전환 보안 스캔 완료
+  - **보안 · 안정성 감사 반영:** `.env` 안전 파서(`read_env_var`, `source .env` 제거), Nginx 미등록 호스트 차단(`444`/`ssl_reject_handshake`), `@Lock(PESSIMISTIC_WRITE)` 로그인 잠금 경쟁 방지, `X-Forwarded-For` 폴백 제거, 프로토콜 상대 마크다운 링크 차단 — 백엔드 **45/45** · 프론트 Vitest **26/26** · 빌드 통과
+  - **노션 `HomeLab` 5대 폴더 체계 개편:** `01. 설계 및 명세` · `02. 실서버 운영 및 인프라` · `03. 게시글 콘텐츠 기획`(7편 발행 로드맵 및 예비 글) · `04. 코드 학습` · `05. 개발 마일스톤 아카이브`
+- [진행 예정] 실서버 `ubuntu-web01`에 최신 `main`(`0a72ab8`) 배포 (`git pull && ./infra/scripts/deploy.sh`), `03. 게시글 콘텐츠 기획` 예비 글 발행 및 `ai-benchmark.mjs` 실측
+- [미착수] 후속 과제(RAM 64GB + SSD 증설 후 대형 모델 비교, Spring Boot 4.1 마이그레이션, M7 Mailcow 메일서버 실습 VM `192.168.123.104` 및 메일 Phase 1~3 연동)
 
 ## 2.1 확정된 설계 결정사항
 - `post` / `project` 테이블·도메인·API·화면 분리 유지
