@@ -30,6 +30,8 @@ const MOCK_HOME: HomeData = {
     lastBackupAt: '2026-12-22T02:00:00',
     aiEnabled: false,
     aiStatus: 'STANDBY',
+    aiAvgLatencyMs24h: null,
+    aiSuccessCount24h: 0,
   },
 };
 

@@ -22,7 +22,7 @@ import {
   unlockAdminEntrance,
   type BuddyId,
 } from '../../content/buddies';
-import heroDeskBg from '../../assets/buddies/hero_cozy_desk_bg.jpg';
+import heroDeskBg from '../../assets/buddies/hero_cozy_desk_bg.webp';
 import {
   routeBuddy,
   streamBuddyAgent,
@@ -457,6 +457,7 @@ export function Hero({ headline }: HeroProps) {
               leadLine: meta.leadLine,
               answer: '',
               links: meta.links,
+              citations: meta.citations,
               model: meta.model,
               source: meta.source,
             });
@@ -1051,6 +1052,26 @@ export function Hero({ headline }: HeroProps) {
                   <p className="whitespace-pre-line text-xs leading-relaxed text-[#3A322C] sm:text-sm">
                     {agentReply.answer}
                   </p>
+                  {agentReply.citations && agentReply.citations.length > 0 && (
+                    <div className="space-y-1 border-t border-[#F1EAE0] pt-2">
+                      <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#5B8A68]">
+                        RAG 참고 근거
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {agentReply.citations.map((c) => (
+                          <Link
+                            key={`${c.to}-${c.section}`}
+                            to={c.to}
+                            className="inline-flex max-w-full items-center gap-1 rounded-full border border-[#CEE0D0] bg-[#EEF4EF]/85 px-2.5 py-0.5 text-[11px] font-medium text-[#3E5D42] transition-colors hover:border-[#5B8A68] hover:bg-white"
+                          >
+                            <span className="truncate">{c.title}</span>
+                            <span className="text-[#8C7E71]">›</span>
+                            <span className="truncate font-semibold">{c.section}</span>
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   {agentReply.links && agentReply.links.length > 0 && (
                     <div className="flex flex-wrap gap-1.5 pt-0.5">
                       {agentReply.links.map((item) => (
@@ -1091,6 +1112,7 @@ export function Hero({ headline }: HeroProps) {
                               leadLine: agentReply.leadLine,
                               answer: agentReply.answer,
                               links: agentReply.links,
+                              citations: agentReply.citations,
                               model: agentReply.model,
                               source: agentReply.source,
                               queryLogId: agentReply.queryLogId,

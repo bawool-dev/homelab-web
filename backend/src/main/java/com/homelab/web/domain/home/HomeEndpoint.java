@@ -1,6 +1,7 @@
 package com.homelab.web.domain.home;
 
 import com.homelab.web.domain.ai.AiProperties;
+import com.homelab.web.domain.ai.AiQueryLogRepository;
 import com.homelab.web.domain.post.PostRepository;
 import com.homelab.web.domain.post.PostStatus;
 import com.homelab.web.domain.profile.Profile;
@@ -36,6 +37,7 @@ public class HomeEndpoint {
     private final ProjectRepository projectRepository;
     private final PostRepository postRepository;
     private final AiProperties aiProperties;
+    private final AiQueryLogRepository aiQueryLogRepository;
     private final Clock clock;
     private final Path lastBackupMarkerPath;
 
@@ -44,6 +46,7 @@ public class HomeEndpoint {
             ProjectRepository projectRepository,
             PostRepository postRepository,
             AiProperties aiProperties,
+            AiQueryLogRepository aiQueryLogRepository,
             Clock clock,
             @Value("${app.log-dir:${LOG_DIR:./logs}}") String logDir
     ) {
@@ -51,6 +54,7 @@ public class HomeEndpoint {
         this.projectRepository = projectRepository;
         this.postRepository = postRepository;
         this.aiProperties = aiProperties;
+        this.aiQueryLogRepository = aiQueryLogRepository;
         this.clock = clock;
         this.lastBackupMarkerPath = Path.of(logDir, "last-backup.txt");
     }
@@ -89,12 +93,25 @@ public class HomeEndpoint {
                 .truncatedTo(ChronoUnit.SECONDS);
         LocalDateTime lastBackupAt = readLastBackupTimestamp();
         boolean aiEnabled = aiProperties.isEnabled();
+        LocalDateTime since24h = LocalDateTime.now(clock).minusHours(24);
+        long aiSuccessCount24h = 0L;
+        Long aiAvgLatencyMs24h = null;
+        List<Object[]> recentRows = aiQueryLogRepository.summarizeSince(since24h);
+        if (!recentRows.isEmpty()) {
+            Object[] row = recentRows.getFirst();
+            aiSuccessCount24h = row[1] != null ? ((Number) row[1]).longValue() : 0L;
+            if (aiSuccessCount24h > 0 && row[2] != null) {
+                aiAvgLatencyMs24h = Math.round(((Number) row[2]).doubleValue());
+            }
+        }
         return new HomeResponse.ServerStatus(
                 uptimeSeconds,
                 deployedAt,
                 lastBackupAt,
                 aiEnabled,
-                aiEnabled ? "LIVE" : "STANDBY"
+                aiEnabled ? "LIVE" : "STANDBY",
+                aiAvgLatencyMs24h,
+                aiSuccessCount24h
         );
     }
 

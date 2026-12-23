@@ -84,7 +84,9 @@ export function HomePage() {
       label: '로컬 AI 엔진',
       value: serverStatus
         ? serverStatus.aiEnabled
-          ? '사용 설정됨'
+          ? serverStatus.aiAvgLatencyMs24h != null && serverStatus.aiSuccessCount24h > 0
+            ? `활성 · 24h 평균 ${(serverStatus.aiAvgLatencyMs24h / 1000).toFixed(1)}s`
+            : '사용 설정됨'
           : '대기 중'
         : '-',
     },

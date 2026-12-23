@@ -23,7 +23,9 @@ public record HomeResponse(
             LocalDateTime deployedAt,
             LocalDateTime lastBackupAt,
             boolean aiEnabled,
-            String aiStatus
+            String aiStatus,
+            Long aiAvgLatencyMs24h,
+            long aiSuccessCount24h
     ) {
     }
 

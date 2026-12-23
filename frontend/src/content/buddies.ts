@@ -1,22 +1,22 @@
-import buggyMain from '../assets/buddies/buggy_main.png';
-import buggyAvatar from '../assets/buddies/buggy_avatar.png';
-import buggyRead from '../assets/buddies/buggy_read.png';
-import buggyAha from '../assets/buddies/buggy_aha.png';
-import buggyInspect from '../assets/buddies/buggy_inspect.png';
+import buggyMain from '../assets/buddies/buggy_main.webp';
+import buggyAvatar from '../assets/buddies/buggy_avatar.webp';
+import buggyRead from '../assets/buddies/buggy_read.webp';
+import buggyAha from '../assets/buddies/buggy_aha.webp';
+import buggyInspect from '../assets/buddies/buggy_inspect.webp';
 
-import lumoMain from '../assets/buddies/lumo_main.png';
-import lumoAvatar from '../assets/buddies/lumo_avatar.png';
-import lumoGlow from '../assets/buddies/lumo_glow.png';
-import lumoMug from '../assets/buddies/lumo_mug.png';
-import lumoStar from '../assets/buddies/lumo_star.png';
+import lumoMain from '../assets/buddies/lumo_main.webp';
+import lumoAvatar from '../assets/buddies/lumo_avatar.webp';
+import lumoGlow from '../assets/buddies/lumo_glow.webp';
+import lumoMug from '../assets/buddies/lumo_mug.webp';
+import lumoStar from '../assets/buddies/lumo_star.webp';
 
-import pipMain from '../assets/buddies/pip_main.png';
-import pipAvatar from '../assets/buddies/pip_avatar.png';
-import pipDash from '../assets/buddies/pip_dash.png';
-import pipCheck from '../assets/buddies/pip_check.png';
-import pipCelebrate from '../assets/buddies/pip_celebrate.png';
+import pipMain from '../assets/buddies/pip_main.webp';
+import pipAvatar from '../assets/buddies/pip_avatar.webp';
+import pipDash from '../assets/buddies/pip_dash.webp';
+import pipCheck from '../assets/buddies/pip_check.webp';
+import pipCelebrate from '../assets/buddies/pip_celebrate.webp';
 
-import deskScene from '../assets/buddies/desk_scene.png';
+import deskScene from '../assets/buddies/desk_scene.webp';
 
 export type BuddyId = 'buggy' | 'lumo' | 'pip';
 
@@ -198,6 +198,7 @@ export interface BuddyChatHandoff {
     leadLine?: string;
     answer: string;
     links?: Array<{ label: string; to: string; meta?: string }>;
+    citations?: Array<{ title: string; section: string; to: string; type: string }>;
     model?: string;
     source?: 'mock-router' | 'rag-api';
     queryLogId?: number;
