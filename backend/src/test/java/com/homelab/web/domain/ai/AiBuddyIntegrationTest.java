@@ -76,6 +76,9 @@ class AiBuddyIntegrationTest {
     private AiBuddyService aiBuddyService;
 
     @Autowired
+    private HomelabRagContextBuilder ragContextBuilder;
+
+    @Autowired
     private AiDailyQuotaLimiter quotaLimiter;
 
     @Autowired
@@ -534,6 +537,23 @@ class AiBuddyIntegrationTest {
         List<AiQueryLog> remaining = queryLogRepository.findAll();
         assertThat(remaining).hasSize(1);
         assertThat(remaining.getFirst().getQuestion()).isEqualTo("최근 질문");
+    }
+
+    @Test
+    @DisplayName("자유로운 일상 질문에서 영문 부분문자열(email->ai) 및 회화 단어(지금/시작/오늘) 오매칭 없이 버디가 자연스럽게 분배된다")
+    void freeFormQuestionsRouteWithoutSubstringOrFillerMisroutes() {
+        assertThat(ragContextBuilder.build("email 주소 알려줘", null).buddyId()).isEqualTo("lumo");
+        assertThat(ragContextBuilder.build("구글 클라우드 써봤어?", null).buddyId()).isEqualTo("buggy");
+        assertThat(ragContextBuilder.build("개발을 처음 시작한 계기가 뭐야?", null).buddyId()).isEqualTo("lumo");
+        assertThat(ragContextBuilder.build("지금까지 해온 작업 중 제일 기억에 남는 건?", null).buddyId()).isEqualTo("lumo");
+        assertThat(ragContextBuilder.build("자기소개 간단히 해줘", null).buddyId()).isEqualTo("lumo");
+        assertThat(ragContextBuilder.build("오늘 좀 우울하네", null).buddyId()).isEqualTo("lumo");
+        assertThat(ragContextBuilder.build("대표 프로젝트 3줄로 요약해 줘", null).buddyId()).isEqualTo("pip");
+        assertThat(ragContextBuilder.build("이 사이트는 어떻게 돌아가?", null).buddyId()).isEqualTo("buggy");
+
+        // 할루시네이션 방지 규칙이 시스템 프롬프트에 포함되는지 확인
+        String prompt = ragContextBuilder.build("Proxmox 메모리 설정 알려줘", "buggy").systemPrompt();
+        assertThat(prompt).contains("컨텍스트에 근거가 부족하면 캐릭터 형식");
     }
 
     @Test

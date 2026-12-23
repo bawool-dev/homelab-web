@@ -61,11 +61,11 @@ const ROUTE_RULES: Record<
       '네트워크', '공유기', '포트', '포트포워딩', '방화벽', 'ufw', 'cloudflare', '클라우드플레어',
       '도메인', 'dns', 'ssl', 'tls', 'https', '인증서', '보안', 'csrf', '쿠키', '세션', '백업',
       '복구', 'cron', '로그', '모니터링', '배포', '운영', '점검', '자동화', 'systemd', 'lxc',
-      '쿠버네티스', 'k8s', 'aws', 'eks', '클러스터', '장애', '로그인', '트래픽',
+      '쿠버네티스', 'k8s', 'aws', 'eks', '클러스터', '클라우드', '장애', '로그인', '트래픽',
       'ai', 'llm', 'rag', '벡터', '임베딩', 'ollama', '올라마', 'magnitude', 'gemma', '젬마',
       'qwen', '큐웬', '모델', '프롬프트', '아키텍처', '구조', '원리', '개념', '비교', '차이',
       '분석', '성능', '최적화', '부하', '메모리', 'ram', 'cpu', '문서', '가이드', '원인', '해결',
-      '어떻게', '방법', '왜',
+      '돌아가', '방법',
     ],
     reason: '기술 분석 · 디버깅 · 홈랩 인프라 질문',
     leadLines: [
@@ -76,13 +76,14 @@ const ROUTE_RULES: Record<
   },
   lumo: {
     keywords: [
-      '글쓰기', '글', '초안', '브레인스토밍', '아이디어', '기획', '구조화', '정리', '방향',
+      '글쓰기', '초안', '브레인스토밍', '아이디어', '기획', '구조화', '정리', '방향',
       '컨셉', '콘셉트', '디자인', 'ui', 'ux', '색상', '컬러', '폰트', '레이아웃', '시안',
       '스토리', '주제', '제목', '문구', '슬로건', '카피', '블로그', '포스팅', '회고', '에세이', '메모',
-      '소개', 'about', '프로필', '이력', '경력', '누구', '이름', '별명', '고민', '생각', '영감',
-      '느낌', '분위기', '어때', '추천', '조언', '진로', '커리어', '공부', '취미', '커피',
-      '면접', '어필', '강조', '확장', '개선', '브랜딩', '포인트', '장점', '특징',
-      '인사', '안녕', '반가워', '뭐해', '심심', '피곤', '힘들', '위로',
+      '소개', '자기소개', '개발자', 'about', '프로필', '이력', '경력', '누구', '이름', '별명',
+      '계기', '동기', '성장', '이직', '고민', '생각', '영감', '느낌', '분위기', '어때',
+      '추천', '조언', '진로', '커리어', '공부', '취미', '커피', '기억', '기분',
+      '면접', '어필', '강조', '확장', '개선', '브랜딩', '포인트', '장점', '강점', '특징',
+      '인사', '안녕', '반가워', '뭐해', '심심', '피곤', '힘들', '우울', '위로', '이메일', 'email', '연락',
     ],
     reason: '아이디어 · 글쓰기 · 디자인 · 고민 대화',
     leadLines: [
@@ -94,8 +95,7 @@ const ROUTE_RULES: Record<
   pip: {
     keywords: [
       '할 일', '할일', 'todo', '투두', '체크', '체크리스트', '일정', '스케줄', '계획', '플랜',
-      '3줄', '요약', '간단히', '짧게', '빨리', '바로', '지금', '오늘', '내일', '이번주',
-      '우선순위', '순서', '액션', '실행', '시작', '완료', '마감', '로드맵',
+      '3줄', '요약', '우선순위', '액션', '실행', '마감', '로드맵',
       '응원', '화이팅', '파이팅', '힘내', '가즈아', '해치우자',
     ],
     reason: '할 일 정리 · 빠른 요약 · 실행 체크리스트',
@@ -109,6 +109,18 @@ const ROUTE_RULES: Record<
 
 function pickOne<T>(arr: T[], seed: number): T {
   return arr[Math.abs(seed) % arr.length];
+}
+
+function isAsciiAlnumWord(kw: string): boolean {
+  return /^[a-z0-9]+$/.test(kw);
+}
+
+function matchesKeyword(text: string, kw: string): boolean {
+  if (!isAsciiAlnumWord(kw)) {
+    return text.includes(kw);
+  }
+  const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`).test(text);
 }
 
 /**
@@ -134,7 +146,7 @@ export function routeBuddy(query: string): BuddyRouteResult {
 
   (['buggy', 'lumo', 'pip'] as BuddyId[]).forEach((id) => {
     for (const kw of ROUTE_RULES[id].keywords) {
-      if (normalized.includes(kw)) {
+      if (matchesKeyword(normalized, kw)) {
         scores[id].score += kw.length >= 3 ? 2 : 1;
         scores[id].matches.push(kw);
       }

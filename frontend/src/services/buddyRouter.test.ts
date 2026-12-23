@@ -350,4 +350,17 @@ describe('buddyRouter 20-question chatbot regression suite', () => {
     expect(routeBuddy('BW.lab 프로젝트랑 IT Lab 핵심 내용만 딱 3줄로 요약해줘!').buddyId).toBe('pip');
     expect(routeBuddy('대표 프로젝트 3줄로 요약해 줘').buddyId).toBe('pip');
   });
+
+  it('Q23. 자유롭게 작성한 일반 질문에서 부분 문자열·회화 단어 오매칭 없이 자연스럽게 분배한다', () => {
+    // "email" 안의 "ai"가 buggy를 오매칭하지 않아야 함
+    expect(routeBuddy('email 주소 알려줘').buddyId).toBe('lumo');
+    // "구글" 안의 "글"이 lumo를 오매칭하지 않아야 함
+    expect(routeBuddy('구글 클라우드 써봤어?').buddyId).toBe('buggy');
+    // "지금", "시작", "오늘", "간단히" 같은 일상 단어가 pip을 오매칭하지 않아야 함
+    expect(routeBuddy('지금까지 해온 작업 중 제일 기억에 남는 건?').buddyId).toBe('lumo');
+    expect(routeBuddy('개발을 처음 시작한 계기가 뭐야?').buddyId).toBe('lumo');
+    expect(routeBuddy('자기소개 간단히 해줘').buddyId).toBe('lumo');
+    expect(routeBuddy('오늘 좀 우울하네').buddyId).toBe('lumo');
+    expect(routeBuddy('이력서 어떻게 정리하면 좋을까?').buddyId).toBe('lumo');
+  });
 });
