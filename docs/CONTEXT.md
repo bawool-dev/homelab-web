@@ -6,7 +6,7 @@
 - 배포: Proxmox VE(pve01) → Ubuntu Server VM → Docker Compose, Nginx, Let's Encrypt
 - 상세 기획서: 노션 '개인 홈랩 웹사이트 개발 요구사항 정의서' 참조
 
-## 2. 현재 진행 상태 (2026-12-23 기준)
+## 2. 현재 진행 상태 (2026-12-24 기준)
 - [완료] 요구사항 정의서 작성
 - [완료] M1-1 화면별 필요 항목 검토 및 4가지 설계 체크포인트 확정
 - [완료] M1-2 MariaDB 11.4 ERD 확정([ERD.md](ERD.md)) 및 Flyway 마이그레이션 SQL 작성(`backend/src/main/resources/db/migration/`)
@@ -38,8 +38,9 @@
   - **성능 · UI · 포트폴리오:** 버디 이미지 17종 WebP 변환(`882 KB → 129 KB`, **85.3% 절감**), 홈 24시간 실시간 AI 응답 지표(`24h 평균 X.Xs`), 버디 바닥 그림자 물리 동기화 + `lumo` 꼬리 발광 + `prefers-reduced-motion` 정렬, 포트폴리오용 [README.md](../README.md) 작성 및 Git 이력 공개 전환 보안 스캔 완료
   - **보안 · 안정성 감사 반영:** `.env` 안전 파서(`read_env_var`, `source .env` 제거), Nginx 미등록 호스트 차단(`444`/`ssl_reject_handshake`), `@Lock(PESSIMISTIC_WRITE)` 로그인 잠금 경쟁 방지, `X-Forwarded-For` 폴백 제거, 프로토콜 상대 마크다운 링크 차단 — 백엔드 **45/45** · 프론트 Vitest **26/26** · 빌드 통과
   - **노션 `HomeLab` 5대 폴더 체계 개편:** `01. 설계 및 명세` · `02. 실서버 운영 및 인프라` · `03. 게시글 콘텐츠 기획`(7편 발행 로드맵 및 예비 글) · `04. 코드 학습` · `05. 개발 마일스톤 아카이브`
-- [진행 예정] 실서버 `ubuntu-web01`에 최신 `main`(`0a72ab8`) 배포 (`git pull && ./infra/scripts/deploy.sh`), `03. 게시글 콘텐츠 기획` 예비 글 발행 및 `ai-benchmark.mjs` 실측
-- [미착수] 후속 과제(RAM 64GB + SSD 증설 후 대형 모델 비교, Spring Boot 4.1 마이그레이션, M7 Mailcow 메일서버 실습 VM `192.168.123.104` 및 메일 Phase 1~3 연동)
+- [완료] 실서버 `ubuntu-web01`에 최신 `main`(`61cb556`, 고도화 1~7번 전체) 배포 및 헬스체크·미등록 호스트 TLS 차단 검증 완료(`2026-12-23`), `CT 101` Magnitude `0.3.50` 자동 업데이트 `409 Conflict` 장애를 검증 버전 `0.3.48 (pinned)` 롤백·고정으로 해결 및 64GB RAM 증설 적용
+- [진행 예정] `CT 101` 메모리(`28 GiB → 48 GiB`)·디스크(`100 GiB → 200 GiB`) 증설, `03. 게시글 콘텐츠 기획` 예비 글 발행 및 `ai-benchmark.mjs` 실측 비교
+- [미착수] 후속 과제(64GB 환경 Q4 vs Q6/Q8·대형 MoE 모델 비교, Spring Boot 4.x 마이그레이션)
 
 ## 2.1 확정된 설계 결정사항
 - `post` / `project` 테이블·도메인·API·화면 분리 유지
