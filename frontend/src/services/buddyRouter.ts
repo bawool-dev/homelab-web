@@ -511,7 +511,28 @@ export async function streamBuddyAgent(
     // AI_DISABLED(503) or local LLM offline before any tokens -> gracefully fall back to mock-router below
   }
 
+  if (options?.signal?.aborted) {
+    return {
+      buddyId: baseRoute.buddyId,
+      route: baseRoute,
+      leadLine: '',
+      answer: '',
+      source: 'rag-api',
+      aborted: true,
+    };
+  }
+
   const fallback = await askBuddyAgentMock(query, forcedBuddyId, context, options?.lastBuddyId);
+  if (options?.signal?.aborted) {
+    return {
+      buddyId: baseRoute.buddyId,
+      route: baseRoute,
+      leadLine: '',
+      answer: '',
+      source: 'rag-api',
+      aborted: true,
+    };
+  }
   callbacks?.onMeta?.({
     buddyId: fallback.buddyId,
     leadLine: fallback.leadLine,

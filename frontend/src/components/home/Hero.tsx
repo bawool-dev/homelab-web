@@ -32,6 +32,7 @@ import {
   submitBuddyFeedback,
   type BuddyAgentResponse,
 } from '../../services/buddyRouter';
+import { copyTextToClipboard } from '../../utils/clipboard';
 import { BuddyMessageText } from '../common/BuddyMessageText';
 
 interface HeroProps {
@@ -495,6 +496,8 @@ export function Hero({ headline }: HeroProps) {
         },
       });
 
+      if (abortControllerRef.current !== controller) return;
+
       if (reply.aborted) {
         if (!reply.answer.trim()) {
           setAgentReply(null);
@@ -507,6 +510,7 @@ export function Hero({ headline }: HeroProps) {
 
       setAgentReply(reply);
     } catch {
+      if (abortControllerRef.current !== controller) return;
       setAgentReply((prev) =>
         prev?.answer.trim()
           ? prev
@@ -560,12 +564,10 @@ export function Hero({ headline }: HeroProps) {
 
   const handleCopyHeroReply = async () => {
     if (!agentReply?.answer.trim()) return;
-    try {
-      await navigator.clipboard.writeText(agentReply.answer);
+    const ok = await copyTextToClipboard(agentReply.answer);
+    if (ok) {
       setCopiedReply(true);
       window.setTimeout(() => setCopiedReply(false), 1800);
-    } catch {
-      // ignore clipboard errors
     }
   };
 

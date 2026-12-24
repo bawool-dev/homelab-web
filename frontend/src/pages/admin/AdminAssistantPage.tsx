@@ -22,6 +22,7 @@ import type {
   TodoPriority,
 } from '../../types/api';
 import { PageMeta } from '../../components/common/PageMeta';
+import { copyTextToClipboard } from '../../utils/clipboard';
 import { getLocalToday } from '../../utils/dateUtils';
 
 type AssistantTab = 'capture' | 'weekly' | 'post';
@@ -57,7 +58,7 @@ export function AdminAssistantPage() {
 
   const handleCaptureSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!captureText.trim() || captureLoading) return;
+    if (!captureText.trim() || captureLoading || batchSaving !== null || savingItemKey !== null) return;
     setCaptureLoading(true);
     setCaptureError(null);
     setSavedScheduleIdx({});
@@ -113,6 +114,10 @@ export function AdminAssistantPage() {
     if (!item || savedScheduleIdx[idx]) return false;
     if (!item.title.trim()) {
       setCaptureError('일정 제목을 입력해 주세요.');
+      return false;
+    }
+    if (item.endAt < item.startAt) {
+      setCaptureError(`「${item.title.trim()}」 종료 시각은 시작 시각 이후여야 합니다.`);
       return false;
     }
     const key = `sched-${idx}`;
@@ -223,12 +228,10 @@ export function AdminAssistantPage() {
   };
 
   const copyText = async (key: string, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
       setCopiedKey(key);
       window.setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1800);
-    } catch {
-      // ignore clipboard errors
     }
   };
 
@@ -422,7 +425,7 @@ export function AdminAssistantPage() {
               </p>
               <button
                 type="submit"
-                disabled={captureLoading || !captureText.trim()}
+                disabled={captureLoading || batchSaving !== null || savingItemKey !== null || !captureText.trim()}
                 className="inline-flex items-center gap-1.5 rounded-full bg-[#2B2520] px-5 py-2 text-xs font-semibold text-[#FAF7F2] transition-colors hover:bg-[#5B8A68] disabled:opacity-50"
               >
                 <Sparkles className="h-3.5 w-3.5" />
@@ -527,6 +530,7 @@ export function AdminAssistantPage() {
                                   updateScheduleField(idx, {
                                     startAt: nextStart,
                                     endAt: nextStart > s.endAt ? nextStart : s.endAt,
+                                    allDay: s.allDay && nextStart.endsWith('T00:00:00') ? true : false,
                                   });
                                 }}
                                 aria-label="시작 시각"
@@ -537,11 +541,13 @@ export function AdminAssistantPage() {
                                 type="datetime-local"
                                 disabled={locked}
                                 value={toDatetimeLocalInput(s.endAt)}
-                                onChange={(e) =>
+                                onChange={(e) => {
+                                  const nextEnd = fromDatetimeLocalInput(e.target.value, s.endAt);
                                   updateScheduleField(idx, {
-                                    endAt: fromDatetimeLocalInput(e.target.value, s.endAt),
-                                  })
-                                }
+                                    endAt: nextEnd,
+                                    allDay: s.allDay && nextEnd.endsWith('T23:59:59') ? true : false,
+                                  });
+                                }}
                                 aria-label="종료 시각"
                                 className="rounded-lg border border-[#E5DACB] bg-white px-2 py-1 text-[11px] text-[#2B2520] outline-none focus:border-[#5B8A68] disabled:bg-transparent disabled:border-transparent disabled:px-0"
                               />

@@ -32,6 +32,7 @@ import {
   type BuddyHistoryTurn,
   type BuddyLinkSuggestion,
 } from '../../services/buddyRouter';
+import { copyTextToClipboard } from '../../utils/clipboard';
 import { BuddyMessageText } from './BuddyMessageText';
 import { TinyBugTrioIcon } from './TinyBugTrioIcon';
 
@@ -239,6 +240,8 @@ export function BuddyChatDrawer() {
         },
       });
 
+      if (abortControllerRef.current !== controller) return;
+
       if (reply.aborted) {
         const hasPartial = reply.answer.trim().length > 0;
         setMessages((prev) =>
@@ -279,6 +282,7 @@ export function BuddyChatDrawer() {
         ),
       );
     } catch {
+      if (abortControllerRef.current !== controller) return;
       setMessages((prev) =>
         prev.map((m) => {
           if (m.id !== botMsgId) return m;
@@ -330,12 +334,10 @@ export function BuddyChatDrawer() {
 
   const handleCopyMessage = async (msgId: string, text: string) => {
     if (!text.trim()) return;
-    try {
-      await navigator.clipboard.writeText(text);
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
       setCopiedMsgId(msgId);
       window.setTimeout(() => setCopiedMsgId((prev) => (prev === msgId ? null : prev)), 1800);
-    } catch {
-      // ignore clipboard errors
     }
   };
 
@@ -627,8 +629,9 @@ export function BuddyChatDrawer() {
 
             {/* Message Thread */}
             <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
-              {messages.map((msg) => {
+              {messages.map((msg, msgIdx) => {
                 const msgBuddy = BUDDIES[msg.buddyId];
+                const isStreamingBubble = thinking && msgIdx === messages.length - 1;
                 if (msg.role === 'user') {
                   return (
                     <div key={msg.id} className="flex justify-end">
@@ -698,7 +701,7 @@ export function BuddyChatDrawer() {
                                 </div>
                               </div>
                             )}
-                            {!msg.synthetic && msg.text.trim().length > 0 && (
+                            {!msg.synthetic && !isStreamingBubble && msg.text.trim().length > 0 && (
                               <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#F1EAE0] pt-2">
                                 <button
                                   type="button"

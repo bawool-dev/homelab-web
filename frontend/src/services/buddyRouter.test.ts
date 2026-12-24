@@ -444,6 +444,26 @@ describe('buddyRouter 20-question chatbot regression suite', () => {
     ]);
   });
 
+  it('Q28. 오프라인 폴백(askBuddyAgentMock) 대기 도중 abort되면 onMeta/onDelta 호출 없이 aborted: true를 반환한다', async () => {
+    const controller = new AbortController();
+    vi.spyOn(publicApi, 'getProfile').mockImplementationOnce(async () => {
+      controller.abort();
+      return MOCK_PROFILE;
+    });
+
+    const onMeta = vi.fn();
+    const onDelta = vi.fn();
+    const res = await streamBuddyAgent('어떤 개발자인지 소개해 줘', {
+      signal: controller.signal,
+      callbacks: { onMeta, onDelta },
+    });
+
+    expect(res.aborted).toBe(true);
+    expect(res.answer).toBe('');
+    expect(onMeta).not.toHaveBeenCalled();
+    expect(onDelta).not.toHaveBeenCalled();
+  });
+
   it('Q24. 사용자가 응답 중지(AbortController)를 누르면 오프라인 폴백 없이 즉시 aborted: true로 종료한다', async () => {
     const controller = new AbortController();
     vi.spyOn(globalThis, 'fetch').mockImplementationOnce(async () => {
