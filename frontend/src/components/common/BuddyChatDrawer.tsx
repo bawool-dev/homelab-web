@@ -20,6 +20,7 @@ import {
   type BuddyHistoryTurn,
   type BuddyLinkSuggestion,
 } from '../../services/buddyRouter';
+import { BuddyMessageText } from './BuddyMessageText';
 import { TinyBugTrioIcon } from './TinyBugTrioIcon';
 
 interface ChatMessage {
@@ -136,7 +137,17 @@ export function BuddyChatDrawer() {
     if (!text || (!interruptCurrent && thinking)) return;
 
     const effectiveForcedBuddy = overrideBuddy ?? pinnedBuddyRef.current ?? undefined;
-    const targetBuddy = effectiveForcedBuddy ?? routeBuddy(text).buddyId;
+    // 직전 실제 답변 버디(합성 인사말 제외) — 주어 없는 짧은 꼬리 질문 시 자연스럽게 이어받기 위한 힌트
+    const lastRealBuddyMsg = [...messagesRef.current]
+      .reverse()
+      .find((m) => m.role === 'buddy' && !m.synthetic && !m.pending && m.text.trim().length > 0);
+    const lastRealBuddyId = lastRealBuddyMsg?.buddyId;
+    const predictedRoute = routeBuddy(text);
+    const targetBuddy =
+      effectiveForcedBuddy ??
+      (predictedRoute.confidence === 'default' && lastRealBuddyId
+        ? lastRealBuddyId
+        : predictedRoute.buddyId);
     const effectiveContext =
       overrideContext !== undefined ? overrideContext : docContextRef.current;
     // UI 안내/인사말(synthetic)과 대기 중 버블은 대화 이력에서 제외해 이전 버디 페르소나 고착을 방지
@@ -180,6 +191,7 @@ export function BuddyChatDrawer() {
     try {
       const reply = await streamBuddyAgent(text, {
         forcedBuddyId: effectiveForcedBuddy,
+        lastBuddyId: lastRealBuddyId,
         history: recentHistory,
         context: effectiveContext,
         signal: controller.signal,
@@ -603,7 +615,7 @@ export function BuddyChatDrawer() {
                                 “{msg.leadLine}”
                               </p>
                             )}
-                            <p className="whitespace-pre-line">{msg.text}</p>
+                            <BuddyMessageText text={msg.text} />
                             {msg.citations && msg.citations.length > 0 && (
                               <div className="mt-2.5 space-y-1 border-t border-[#F1EAE0] pt-2">
                                 <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#5B8A68]">

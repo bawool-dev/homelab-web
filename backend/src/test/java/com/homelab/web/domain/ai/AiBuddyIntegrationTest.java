@@ -716,6 +716,58 @@ class AiBuddyIntegrationTest {
     }
 
     @Test
+    @DisplayName("주어 없는 짧은 꼬리 질문은 직전 버디와 직전 질문의 RAG 문맥을 이어받고, 명시적 주제 전환 시 새 버디로 바뀐다")
+    void followUpQuestionPreservesLastBuddyAndRecoversRagFromLastUserTurn() {
+        Category category = categoryRepository.findAllByOrderBySortOrderAscIdAsc().getFirst();
+        Post post = postRepository.save(new Post(
+                category,
+                null,
+                "Docker Compose 무중단 배포 가이드",
+                "followup-rag-docker-test",
+                "컨테이너 배포 절차 정리",
+                "## 배포 핵심\nFOLLOWUP_RAG_MARKER_8821 단계로 Nginx를 안전하게 재기동합니다.",
+                PostStatus.PUBLISHED,
+                LocalDateTime.now(clock)
+        ));
+
+        try {
+            List<com.homelab.web.domain.ai.dto.AiChatRequest.AiHistoryTurn> history = List.of(
+                    new com.homelab.web.domain.ai.dto.AiChatRequest.AiHistoryTurn("user", "FOLLOWUP_RAG_MARKER_8821 배포 구조 알려줘"),
+                    new com.homelab.web.domain.ai.dto.AiChatRequest.AiHistoryTurn("assistant", "Nginx 재기동으로 안전하게 배포합니다.")
+            );
+
+            // 1) 주어 없는 짧은 꼬리 질문 -> 직전 버디(buggy) 유지 + 직전 질문 키워드로 RAG 문서 복구
+            HomelabRagContextBuilder.RagPromptBundle followUp = ragContextBuilder.build(
+                    "조금 더 자세히 설명해 줘",
+                    null,
+                    null,
+                    null,
+                    "buggy",
+                    history
+            );
+            assertThat(followUp.buddyId()).isEqualTo("buggy");
+            assertThat(followUp.autoRouteByLlm()).isTrue();
+            assertThat(followUp.systemPrompt()).contains("직전 답변 버디는 buggy입니다");
+            assertThat(followUp.systemPrompt()).contains("FOLLOWUP_RAG_MARKER_8821");
+            assertThat(followUp.links()).anyMatch(l -> "/lab/followup-rag-docker-test".equals(l.to()));
+
+            // 2) 직전 버디가 buggy여도 명시적 요약 요청이면 pip으로 즉시 전환
+            HomelabRagContextBuilder.RagPromptBundle switched = ragContextBuilder.build(
+                    "방금 내용 3줄로 요약해 줘",
+                    null,
+                    null,
+                    null,
+                    "buggy",
+                    history
+            );
+            assertThat(switched.buddyId()).isEqualTo("pip");
+            assertThat(switched.autoRouteByLlm()).isFalse();
+        } finally {
+            postRepository.deleteById(post.getId());
+        }
+    }
+
+    @Test
     @DisplayName("빈 메시지 또는 500자 초과 메시지는 400 VALIDATION_ERROR 반환")
     void invalidMessageRejected() throws Exception {
         aiProperties.setEnabled(true);

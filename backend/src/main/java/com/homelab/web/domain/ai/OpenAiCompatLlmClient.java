@@ -261,7 +261,7 @@ public class OpenAiCompatLlmClient {
             return systemPrompt;
         }
         StringBuilder sb = new StringBuilder(systemPrompt);
-        sb.append("\n\n=== 최근 대화 맥락 (참고용 — 이전 버디 말투/역할에 묶이지 말고 최신 질문의 주제에 맞는 버디를 새로 판단하세요) ===\n");
+        sb.append("\n\n=== 최근 대화 맥락 (참고용 — 앞 내용을 이어 묻는 후속 질문이면 맥락을 자연스럽게 잇고, 주제가 바뀌면 새 버디와 관점으로 답변하세요) ===\n");
         int included = 0;
         for (AiHistoryTurn turn : history) {
             if (turn == null || !StringUtils.hasText(turn.content())) {

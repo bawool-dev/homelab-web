@@ -24,7 +24,10 @@ public record AiChatRequest(
 
         @Size(max = 150, message = "컨텍스트 슬러그는 150자 이하로 입력해 주세요.")
         @Pattern(regexp = "^[a-z0-9-]+$", message = "컨텍스트 슬러그 형식이 올바르지 않습니다.")
-        String contextSlug
+        String contextSlug,
+
+        @Pattern(regexp = "^(buggy|lumo|pip)$", message = "지원하지 않는 버디입니다.")
+        String lastBuddyId
 ) {
     public record AiHistoryTurn(
             @NotBlank

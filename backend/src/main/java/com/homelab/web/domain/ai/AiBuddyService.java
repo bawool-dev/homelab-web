@@ -130,7 +130,9 @@ public class AiBuddyService {
                         request.message(),
                         request.buddyId(),
                         request.contextType(),
-                        request.contextSlug()
+                        request.contextSlug(),
+                        request.lastBuddyId(),
+                        request.history()
                 );
             } catch (RuntimeException ex) {
                 quotaLimiter.refund(clientIp, isAdmin, consumedDate);

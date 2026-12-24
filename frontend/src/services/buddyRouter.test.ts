@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HomeData, PageResponse, PostDetail, PostSummary, ProfileData, ProjectDetail } from '../types/api';
 import { routeBuddy, streamBuddyAgent } from './buddyRouter';
+import { parseInlineTokens } from '../components/common/BuddyMessageText';
 import { publicApi } from '../api/publicApi';
 
 const MOCK_HOME: HomeData = {
@@ -404,6 +405,32 @@ describe('buddyRouter 20-question chatbot regression suite', () => {
     expect(res.route.buddyId).toBe('lumo');
     expect(res.route.reason).toContain('아이디어');
     expect(res.route.matchedKeywords).toEqual([]);
+  });
+
+  it('Q27. 자동 모드에서 lastBuddyId를 요청 본문에 포함하고, 인라인 마크다운 강조(**텍스트**)와 코드(`code`)를 안전하게 토큰화한다', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ code: 'AI_DISABLED', message: '비활성화' }), {
+        status: 503,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    await streamBuddyAgent('조금 더 자세히 설명해 줘', { lastBuddyId: 'buggy' });
+    const reqInit = fetchSpy.mock.calls[0]?.[1];
+    const reqBody = JSON.parse(String(reqInit?.body ?? '{}')) as { lastBuddyId?: string | null };
+    expect(reqBody.lastBuddyId).toBe('buggy');
+
+    expect(parseInlineTokens('핵심은 **Proxmox VE**와 `docker compose`입니다.')).toEqual([
+      { type: 'text', value: '핵심은 ' },
+      { type: 'bold', value: 'Proxmox VE' },
+      { type: 'text', value: '와 ' },
+      { type: 'code', value: 'docker compose' },
+      { type: 'text', value: '입니다.' },
+    ]);
+    // 스트리밍 도중 닫히지 않은 **는 깨지지 않고 일반 텍스트로 안전 유지
+    expect(parseInlineTokens('스트리밍 중 **아직 닫히지 않음')).toEqual([
+      { type: 'text', value: '스트리밍 중 **아직 닫히지 않음' },
+    ]);
   });
 
   it('Q24. 사용자가 응답 중지(AbortController)를 누르면 오프라인 폴백 없이 즉시 aborted: true로 종료한다', async () => {

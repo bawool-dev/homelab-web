@@ -30,6 +30,7 @@ import {
   submitBuddyFeedback,
   type BuddyAgentResponse,
 } from '../../services/buddyRouter';
+import { BuddyMessageText } from '../common/BuddyMessageText';
 
 interface HeroProps {
   name?: string;
@@ -1090,9 +1091,10 @@ export function Hero({ headline }: HeroProps) {
                 </p>
 
                 <div className="mt-1.5 min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain pr-1.5">
-                  <p className="whitespace-pre-line text-xs leading-relaxed text-[#3A322C] sm:text-sm">
-                    {agentReply.answer}
-                  </p>
+                  <BuddyMessageText
+                    text={agentReply.answer}
+                    className="text-xs leading-relaxed text-[#3A322C] sm:text-sm"
+                  />
                   {agentReply.citations && agentReply.citations.length > 0 && (
                     <div className="space-y-1 border-t border-[#F1EAE0] pt-2">
                       <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#5B8A68]">

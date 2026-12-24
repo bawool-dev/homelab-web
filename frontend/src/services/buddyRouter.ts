@@ -234,6 +234,7 @@ export async function streamBuddyAgent(
   rawQuery: string,
   options?: {
     forcedBuddyId?: BuddyId;
+    lastBuddyId?: BuddyId;
     history?: BuddyHistoryTurn[];
     context?: BuddyChatContext | null;
     callbacks?: BuddyStreamCallbacks;
@@ -272,6 +273,7 @@ export async function streamBuddyAgent(
       body: JSON.stringify({
         message: query,
         buddyId: forcedBuddyId ?? null,
+        lastBuddyId: forcedBuddyId ? null : (options?.lastBuddyId ?? null),
         history: options?.history?.slice(-4) ?? [],
         contextType: context?.type ?? null,
         contextSlug: context?.slug ?? null,
