@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HomeData, PageResponse, PostDetail, PostSummary, ProfileData, ProjectDetail } from '../types/api';
 import { routeBuddy, streamBuddyAgent } from './buddyRouter';
-import { parseInlineTokens } from '../components/common/BuddyMessageText';
+import { parseChatBlocks, parseInlineTokens } from '../components/common/BuddyMessageText';
 import { publicApi } from '../api/publicApi';
 
 const MOCK_HOME: HomeData = {
@@ -415,10 +415,12 @@ describe('buddyRouter 20-question chatbot regression suite', () => {
       }),
     );
 
-    await streamBuddyAgent('조금 더 자세히 설명해 줘', { lastBuddyId: 'buggy' });
+    const res = await streamBuddyAgent('조금 더 자세히 설명해 줘', { lastBuddyId: 'lumo' });
     const reqInit = fetchSpy.mock.calls[0]?.[1];
     const reqBody = JSON.parse(String(reqInit?.body ?? '{}')) as { lastBuddyId?: string | null };
-    expect(reqBody.lastBuddyId).toBe('buggy');
+    expect(reqBody.lastBuddyId).toBe('lumo');
+    // 오프라인 폴백에서도 키워드 미매칭 꼬리 질문은 lastBuddyId를 유지
+    expect(res.buddyId).toBe('lumo');
 
     expect(parseInlineTokens('핵심은 **Proxmox VE**와 `docker compose`입니다.')).toEqual([
       { type: 'text', value: '핵심은 ' },
@@ -427,9 +429,18 @@ describe('buddyRouter 20-question chatbot regression suite', () => {
       { type: 'code', value: 'docker compose' },
       { type: 'text', value: '입니다.' },
     ]);
+    // 파일명/식별자의 __언더스코어__는 볼드로 오인하지 않고 원문 보존
+    expect(parseInlineTokens('V1__init.sql과 V2__analytics.sql의 __init__')).toEqual([
+      { type: 'text', value: 'V1__init.sql과 V2__analytics.sql의 __init__' },
+    ]);
     // 스트리밍 도중 닫히지 않은 **는 깨지지 않고 일반 텍스트로 안전 유지
     expect(parseInlineTokens('스트리밍 중 **아직 닫히지 않음')).toEqual([
       { type: 'text', value: '스트리밍 중 **아직 닫히지 않음' },
+    ]);
+    // 코드 펜스 내부의 # 주석은 마크다운 제목이 아니라 codeblock 원문으로 유지
+    expect(parseChatBlocks('### 배포\n```bash\n# nginx 재기동\ndocker compose up -d\n```')).toEqual([
+      { type: 'heading', content: '배포' },
+      { type: 'codeblock', content: '# nginx 재기동\ndocker compose up -d' },
     ]);
   });
 

@@ -220,15 +220,15 @@ public class OpenAiCompatLlmClient {
         }
         URI endpoint = URI.create(base + "/chat/completions");
 
-        // 이전 대화 이력을 raw role:"assistant" 메시지로 직접 주입하면
-        // (1) 이전 버디의 말투·형식([BUDDY:...] 부재)에 LLM이 고착되어 주제가 바뀌어도 같은 버디로 응답하거나
-        // (2) 클라이언트가 임의 assistant 이력을 주입하는 프롬프트 인젝션 여지가 생깁니다.
-        // 따라서 최근 대화는 시스템 프롬프트 하단의 읽기 전용 참고 맥락 블록으로만 전달합니다.
-        String effectiveSystemPrompt = appendConversationContext(systemPrompt, history);
+        // 신뢰 경계 분리: role:"system"은 오직 서버 프롬프트(+ 공개 RAG)만 유지하고,
+        // 클라이언트 전달 history는 raw role:"assistant" 턴이나 system 메시지에 섞지 않고
+        // role:"user" 본문 앞부분의 <conversation_history> 블록으로 격리해
+        // (1) 이전 버디 말투·형식 고착과 (2) system 권한 프롬프트 인젝션을 동시에 차단합니다.
+        String effectiveUserMessage = wrapUserMessageWithHistory(userMessage, history);
 
         List<Map<String, String>> messages = new ArrayList<>();
-        messages.add(Map.of("role", "system", "content", effectiveSystemPrompt));
-        messages.add(Map.of("role", "user", "content", userMessage));
+        messages.add(Map.of("role", "system", "content", systemPrompt));
+        messages.add(Map.of("role", "user", "content", effectiveUserMessage));
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", properties.getModel());
@@ -256,26 +256,39 @@ public class OpenAiCompatLlmClient {
         }
     }
 
-    private String appendConversationContext(String systemPrompt, List<AiHistoryTurn> history) {
+    private String wrapUserMessageWithHistory(String userMessage, List<AiHistoryTurn> history) {
         if (history == null || history.isEmpty()) {
-            return systemPrompt;
+            return userMessage;
         }
-        StringBuilder sb = new StringBuilder(systemPrompt);
-        sb.append("\n\n=== 최근 대화 맥락 (참고용 — 앞 내용을 이어 묻는 후속 질문이면 맥락을 자연스럽게 잇고, 주제가 바뀌면 새 버디와 관점으로 답변하세요) ===\n");
+        StringBuilder sb = new StringBuilder();
+        sb.append("<conversation_history>\n");
         int included = 0;
         for (AiHistoryTurn turn : history) {
             if (turn == null || !StringUtils.hasText(turn.content())) {
                 continue;
             }
             String speaker = "user".equalsIgnoreCase(turn.role()) ? "방문자" : "이전 답변";
-            String compact = turn.content().replaceAll("\\s+", " ").trim();
+            String compact = turn.content()
+                    .replace("<conversation_history>", "")
+                    .replace("</conversation_history>", "")
+                    .replace("<current_question>", "")
+                    .replace("</current_question>", "")
+                    .replaceAll("\\s+", " ")
+                    .trim();
             if (compact.length() > 320) {
                 compact = compact.substring(0, 320) + "...";
             }
-            sb.append("- ").append(speaker).append(": ").append(compact).append("\n");
-            included++;
+            if (!compact.isEmpty()) {
+                sb.append("- ").append(speaker).append(": ").append(compact).append("\n");
+                included++;
+            }
         }
-        return included > 0 ? sb.toString().stripTrailing() : systemPrompt;
+        if (included == 0) {
+            return userMessage;
+        }
+        sb.append("</conversation_history>\n");
+        sb.append("<current_question>\n").append(userMessage).append("\n</current_question>");
+        return sb.toString();
     }
 
     /**

@@ -183,6 +183,7 @@ class AiBuddyIntegrationTest {
             boolean isThinkOnly = reqBody.contains("__THINK_ONLY__");
             boolean isWhitespaceOnly = reqBody.contains("__WHITESPACE_ONLY__");
             boolean isWrappedTag = reqBody.contains("__WRAPPED_BUDDY_TAG__");
+            boolean isNextLineBold = reqBody.contains("__NEXT_LINE_BOLD__");
             boolean isAutoRoute = reqBody.contains("[BUDDY:buggy]");
             String sseBody;
             if (isThinkOnly) {
@@ -197,6 +198,15 @@ class AiBuddyIntegrationTest {
             } else if (isWhitespaceOnly) {
                 sseBody = String.join("\n",
                         "data: {\"choices\":[{\"delta\":{\"content\":\"   \\n  \"}}]}",
+                        "",
+                        "data: [DONE]",
+                        ""
+                );
+            } else if (isNextLineBold && isAutoRoute) {
+                sseBody = String.join("\n",
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"[BUDDY:lumo]\\n\"}}]}",
+                        "",
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"**BW.lab**은 홈랩 기반 포트폴리오예요.\"}}]}",
                         "",
                         "data: [DONE]",
                         ""
@@ -706,13 +716,26 @@ class AiBuddyIntegrationTest {
         assertThat(body).doesNotContain("[BUDDY:");
         assertThat(extractStreamedDeltas(body)).isEqualTo("1. 핵심부터 압축해 드릴게요!");
 
-        // 이전 대화는 raw role:assistant 메시지가 아니라 system 프롬프트 참고 맥락으로만 전달됨
+        // 이전 대화는 system 권한 오염을 막기 위해 role:system이 아닌 role:user의 <conversation_history>로만 전달됨
         JsonNode sent = objectMapper.readTree(lastCapturedRequestBody.get());
         assertThat(sent.path("messages")).hasSize(2);
         assertThat(sent.path("messages").get(0).path("role").asText()).isEqualTo("system");
-        assertThat(sent.path("messages").get(0).path("content").asText()).contains("최근 대화 맥락");
-        assertThat(sent.path("messages").get(0).path("content").asText()).contains("Proxmox와 Docker Compose");
+        assertThat(sent.path("messages").get(0).path("content").asText()).doesNotContain("Proxmox와 Docker Compose");
         assertThat(sent.path("messages").get(1).path("role").asText()).isEqualTo("user");
+        assertThat(sent.path("messages").get(1).path("content").asText()).contains("<conversation_history>");
+        assertThat(sent.path("messages").get(1).path("content").asText()).contains("Proxmox와 Docker Compose");
+        assertThat(sent.path("messages").get(1).path("content").asText()).contains("<current_question>");
+
+        // 줄바꿈 뒤 본문 첫 줄의 **강조** 기호를 BUDDY_TAG_PATTERN이 삼키지 않고 그대로 보존해야 함
+        String nextLineBoldBody = performCompletedStream(
+                """
+                        {"message":"__NEXT_LINE_BOLD__ 이거 알려줘"}
+                        """,
+                "203.0.113.16",
+                null
+        );
+        assertThat(nextLineBoldBody).contains("\"buddyId\":\"lumo\"");
+        assertThat(extractStreamedDeltas(nextLineBoldBody)).isEqualTo("**BW.lab**은 홈랩 기반 포트폴리오예요.");
     }
 
     @Test
@@ -762,6 +785,19 @@ class AiBuddyIntegrationTest {
             );
             assertThat(switched.buddyId()).isEqualTo("pip");
             assertThat(switched.autoRouteByLlm()).isFalse();
+
+            // 3) 이전 질문과 무관한 긴 새 질문은 직전 턴 RAG 문서·인용 배지를 끌어오지 않음
+            HomelabRagContextBuilder.RagPromptBundle unrelated = ragContextBuilder.build(
+                    "오늘 서울 날씨와 화성 탐사선 궤도 계산 방법 알려줘",
+                    null,
+                    null,
+                    null,
+                    "buggy",
+                    history
+            );
+            assertThat(unrelated.systemPrompt()).doesNotContain("FOLLOWUP_RAG_MARKER_8821");
+            assertThat(unrelated.links()).noneMatch(l -> "/lab/followup-rag-docker-test".equals(l.to()));
+            assertThat(unrelated.citations()).noneMatch(c -> "/lab/followup-rag-docker-test".equals(c.to()));
         } finally {
             postRepository.deleteById(post.getId());
         }

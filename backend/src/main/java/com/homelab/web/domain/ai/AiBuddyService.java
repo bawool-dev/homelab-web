@@ -45,8 +45,11 @@ import java.util.regex.Pattern;
 public class AiBuddyService {
 
     private static final Logger log = LoggerFactory.getLogger(AiBuddyService.class);
-    private static final Pattern BUDDY_TAG_PATTERN =
-            Pattern.compile("^\\s*(?:\\*\\*|\\*|`)?\\s*\\[BUDDY:(buggy|lumo|pip)]\\s*(?:\\*\\*|\\*|`)?\\s*", Pattern.CASE_INSENSITIVE);
+    // 여는/닫는 마크다운 래퍼(**, *, `)는 같은 줄에서 정확히 쌍으로만 매칭해 본문 첫 줄의 **·`·* 기호를 삼키지 않도록 보호
+    private static final Pattern BUDDY_TAG_PATTERN = Pattern.compile(
+            "^[\\t \\r\\n]*(?:(\\*\\*|\\*|`)\\[BUDDY:(buggy|lumo|pip)]\\1|\\[BUDDY:(buggy|lumo|pip)])[\\t \\r\\n]*",
+            Pattern.CASE_INSENSITIVE
+    );
     private static final int MAX_PREFIX_BUFFER = 32;
     private static final long HEARTBEAT_INTERVAL_SECONDS = 5L;
     private static final int QUERY_LOG_RETENTION_DAYS = 90;
@@ -199,7 +202,7 @@ public class AiBuddyService {
                                             && buffered.length() < MAX_PREFIX_BUFFER
                                             && !Character.isWhitespace(buffered.charAt(buffered.length() - 1));
                                     if (!awaitingClosingWrapper && matcher.reset().find()) {
-                                        String chosen = matcher.group(1).toLowerCase(Locale.ROOT);
+                                        String chosen = extractMatchedBuddy(matcher);
                                         String rest = buffered.substring(matcher.end());
                                         finalBuddy.set(chosen);
                                         sendMeta(emitter, emitterLock, chosen, bundle);
@@ -518,14 +521,41 @@ public class AiBuddyService {
 
     private boolean couldBeBuddyTagPrefix(String raw) {
         String stripped = raw.stripLeading();
-        while (stripped.startsWith("*") || stripped.startsWith("`")) {
-            stripped = stripped.substring(1).stripLeading();
+        if (stripped.isEmpty()) {
+            return true;
+        }
+        String wrapper = "";
+        if (stripped.startsWith("**")) {
+            wrapper = "**";
+            stripped = stripped.substring(2);
+        } else if (stripped.startsWith("*") || stripped.startsWith("`")) {
+            wrapper = stripped.substring(0, 1);
+            stripped = stripped.substring(1);
         }
         if (stripped.isEmpty()) {
             return true;
         }
         String upper = stripped.toUpperCase(Locale.ROOT);
-        return "[BUDDY:".startsWith(upper) || upper.startsWith("[BUDDY:");
+        if ("[BUDDY:".startsWith(upper)) {
+            return true;
+        }
+        if (!upper.startsWith("[BUDDY:")) {
+            return false;
+        }
+        int closeIdx = upper.indexOf(']');
+        if (closeIdx < 0) {
+            return true;
+        }
+        if (wrapper.isEmpty()) {
+            return true;
+        }
+        String afterBracket = stripped.substring(closeIdx + 1);
+        return wrapper.startsWith(afterBracket) || afterBracket.startsWith(wrapper);
+    }
+
+    private String extractMatchedBuddy(Matcher matcher) {
+        String group = matcher.group(2) != null ? matcher.group(2) : matcher.group(3);
+        return group.toLowerCase(Locale.ROOT);
     }
 
     private ParsedBuddyPrefix extractBuddyPrefix(String text, String fallbackBuddyId) {
@@ -534,7 +564,7 @@ public class AiBuddyService {
         }
         Matcher matcher = BUDDY_TAG_PATTERN.matcher(text);
         if (matcher.find()) {
-            String chosen = matcher.group(1).toLowerCase(Locale.ROOT);
+            String chosen = extractMatchedBuddy(matcher);
             String clean = text.substring(matcher.end()).trim();
             return new ParsedBuddyPrefix(chosen, clean);
         }

@@ -47,6 +47,12 @@ public class HomelabRagContextBuilder {
             "대표 프로젝트", "프로젝트 소개", "포트폴리오", "대표작", "만든 프로젝트", "작업물"
     );
 
+    private static final List<String> FOLLOW_UP_CUES = List.of(
+            "자세히", "더 알려", "더 설명", "그거", "그건", "그걸", "그게", "이거", "이건",
+            "방금", "아까", "이어서", "계속", "예시", "예를", "구체적", "다시", "요약", "핵심",
+            "정리", "다음", "왜"
+    );
+
     private static final int MAX_FOCUSED_CONTENT_CHARS = 2400;
     private static final int MAX_SECTION_CHARS = 750;
 
@@ -180,10 +186,13 @@ public class HomelabRagContextBuilder {
                 .limit(focusedProject != null ? 1 : 2)
                 .toList();
 
-        // "조금 더 자세히 설명해 줘" 같은 짧은 꼬리 질문으로 현재 문장 매칭이 0건이면 직전 사용자 질문의 키워드로 RAG 보조 검색
+        // "조금 더 자세히 설명해 줘" 같은 짧은 꼬리 질문으로 현재 문장 매칭이 0건일 때만 직전 사용자 질문의 키워드로 RAG 보조 검색
+        // (무관한 새 질문에 이전 턴 문서·인용 배지가 딸려 나오는 현상 방지)
         String lastUserMessage = findLastUserMessage(history);
+        boolean likelyFollowUp = isLikelyFollowUpQuery(userMessage, keywords);
         if (matchedPosts.isEmpty() && matchedProjects.isEmpty()
                 && focusedPost == null && focusedProject == null
+                && likelyFollowUp
                 && StringUtils.hasText(lastUserMessage)) {
             Set<String> followUpKeywords = new LinkedHashSet<>(keywords);
             followUpKeywords.addAll(extractKeywords(lastUserMessage));
@@ -207,7 +216,7 @@ public class HomelabRagContextBuilder {
         // "대표 프로젝트 소개" 등 포트폴리오 총괄 질문인데 키워드 직매칭이 없으면 featured 프로젝트 최대 2건 제공
         if (matchedProjects.isEmpty() && focusedProject == null
                 && (isPortfolioOverviewQuery(userMessage)
-                    || (matchedPosts.isEmpty() && StringUtils.hasText(lastUserMessage) && isPortfolioOverviewQuery(lastUserMessage)))) {
+                    || (likelyFollowUp && matchedPosts.isEmpty() && StringUtils.hasText(lastUserMessage) && isPortfolioOverviewQuery(lastUserMessage)))) {
             matchedProjects = visibleProjects.stream()
                     .filter(Project::isFeatured)
                     .limit(2)
@@ -411,6 +420,19 @@ public class HomelabRagContextBuilder {
         return ("buggy".equals(normalized) || "lumo".equals(normalized) || "pip".equals(normalized))
                 ? normalized
                 : null;
+    }
+
+    private boolean isLikelyFollowUpQuery(String userMessage, Set<String> keywords) {
+        if (!StringUtils.hasText(userMessage)) {
+            return false;
+        }
+        String normalized = userMessage.trim().toLowerCase(Locale.ROOT);
+        for (String cue : FOLLOW_UP_CUES) {
+            if (normalized.contains(cue)) {
+                return true;
+            }
+        }
+        return normalized.length() <= 16 && keywords.size() <= 2;
     }
 
     private String findLastUserMessage(List<AiHistoryTurn> history) {

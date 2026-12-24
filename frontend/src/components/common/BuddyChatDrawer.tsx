@@ -227,13 +227,15 @@ export function BuddyChatDrawer() {
       });
 
       if (reply.aborted) {
+        const hasPartial = reply.answer.trim().length > 0;
         setMessages((prev) =>
           prev.map((m) =>
             m.id === botMsgId
               ? {
                   ...m,
-                  text: reply.answer.trim() || '(응답을 중지했어요.)',
+                  text: hasPartial ? reply.answer.trim() : '(응답을 중지했어요.)',
                   pending: false,
+                  synthetic: hasPartial ? m.synthetic : true,
                 }
               : m,
           ),
@@ -265,17 +267,18 @@ export function BuddyChatDrawer() {
       );
     } catch {
       setMessages((prev) =>
-        prev.map((m) =>
-          m.id === botMsgId
-            ? {
-                ...m,
-                text: m.text.trim()
-                  ? `${m.text}\n\n(응답 처리 중 오류가 발생했어요.)`
-                  : '응답을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.',
-                pending: false,
-              }
-            : m,
-        ),
+        prev.map((m) => {
+          if (m.id !== botMsgId) return m;
+          const hasPartial = m.text.trim().length > 0;
+          return {
+            ...m,
+            text: hasPartial
+              ? `${m.text}\n\n(응답 처리 중 오류가 발생했어요.)`
+              : '응답을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.',
+            pending: false,
+            synthetic: hasPartial ? m.synthetic : true,
+          };
+        }),
       );
     } finally {
       if (abortControllerRef.current === controller) {

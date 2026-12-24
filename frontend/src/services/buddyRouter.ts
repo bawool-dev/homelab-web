@@ -503,6 +503,7 @@ export async function streamBuddyAgent(
         leadLine: partialReply.leadLine,
         answer: interruptedAnswer,
         links: partialReply.links,
+        citations: partialReply.citations,
         model: partialReply.model,
         source: 'rag-api',
       };
@@ -510,7 +511,7 @@ export async function streamBuddyAgent(
     // AI_DISABLED(503) or local LLM offline before any tokens -> gracefully fall back to mock-router below
   }
 
-  const fallback = await askBuddyAgentMock(query, forcedBuddyId, context);
+  const fallback = await askBuddyAgentMock(query, forcedBuddyId, context, options?.lastBuddyId);
   callbacks?.onMeta?.({
     buddyId: fallback.buddyId,
     leadLine: fallback.leadLine,
@@ -670,9 +671,10 @@ async function askBuddyAgentMock(
   rawQuery: string,
   forcedBuddyId?: BuddyId,
   context?: BuddyChatContext | null,
+  lastBuddyId?: BuddyId,
 ): Promise<BuddyAgentResponse> {
   const query = rawQuery.trim();
-  const route = forcedBuddyId
+  const baseRoute = forcedBuddyId
     ? {
         buddyId: forcedBuddyId,
         reason: `${forcedBuddyId} 직접 지정`,
@@ -680,6 +682,15 @@ async function askBuddyAgentMock(
         confidence: 'high' as const,
       }
     : routeBuddy(query);
+  const route =
+    !forcedBuddyId && baseRoute.confidence === 'default' && lastBuddyId
+      ? {
+          buddyId: lastBuddyId,
+          reason: ROUTE_RULES[lastBuddyId].reason,
+          matchedKeywords: [],
+          confidence: 'default' as const,
+        }
+      : baseRoute;
 
   const buddyId = route.buddyId;
   const q = query.toLowerCase();
