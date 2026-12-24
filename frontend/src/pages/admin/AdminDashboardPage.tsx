@@ -23,6 +23,7 @@ import { adminApi } from '../../api/adminApi';
 import { extractApiError } from '../../api/client';
 import type { DashboardData, DiaryMood } from '../../types/api';
 import { BUDDIES, type BuddyId } from '../../content/buddies';
+import { BuddyMessageText } from '../../components/common/BuddyMessageText';
 import { PageMeta } from '../../components/common/PageMeta';
 import { EmptyView, ErrorView, LoadingView } from '../../components/common/StateViews';
 import { formatDate } from '../../utils/format';
@@ -42,6 +43,12 @@ function isBuddyId(value: string): value is BuddyId {
 function formatDateTimeShort(iso: string): string {
   if (!iso) return '-';
   return iso.replace('T', ' ').slice(5, 16);
+}
+
+function formatModelShortName(raw: string): string {
+  if (!raw) return '-';
+  const lastSegment = raw.includes('/') ? raw.slice(raw.lastIndexOf('/') + 1) : raw;
+  return lastSegment.replace(/^hf:/i, '').replace(/\.gguf$/i, '');
 }
 
 export function AdminDashboardPage() {
@@ -337,13 +344,16 @@ export function AdminDashboardPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
             <span
-              className={`rounded-full border px-2.5 py-0.5 font-semibold ${
+              title={ai.currentModel}
+              className={`max-w-[240px] truncate rounded-full border px-2.5 py-0.5 font-semibold sm:max-w-[320px] ${
                 ai.enabled
                   ? 'border-[#CEE0D0] bg-[#EEF4EF] text-[#4F7253]'
                   : 'border-[#E2D6C5] bg-white text-[#8C7E71]'
               }`}
             >
-              {ai.enabled ? `LIVE · ${ai.currentModel}` : `OFF · ${ai.currentModel}`}
+              {ai.enabled
+                ? `LIVE · ${formatModelShortName(ai.currentModel)}`
+                : `OFF · ${formatModelShortName(ai.currentModel)}`}
             </span>
             <span className="inline-flex items-center gap-1 rounded-full border border-[#F5DF9F] bg-[#FEF7E2] px-2.5 py-0.5 font-semibold text-[#B37B12]">
               <ShieldCheck className="h-3 w-3" />
@@ -459,8 +469,11 @@ export function AdminDashboardPage() {
                       const satPct = rated > 0 ? Math.round((m.thumbsUpCount / rated) * 100) : null;
                       return (
                         <tr key={m.modelName} className="hover:bg-[#FAF8F3]/80">
-                          <td className="px-4 py-2.5 font-mono font-semibold text-[#2B2520]">
-                            {m.modelName}
+                          <td
+                            title={m.modelName}
+                            className="max-w-[220px] truncate px-4 py-2.5 font-mono font-semibold text-[#2B2520]"
+                          >
+                            <span>{formatModelShortName(m.modelName)}</span>
                             {m.modelName === ai.currentModel && (
                               <span className="ml-2 rounded-full bg-[#EEF4EF] px-2 py-0.5 text-[10px] text-[#4F7253]">
                                 현재
@@ -641,7 +654,7 @@ export function AdminDashboardPage() {
                 <option value="ALL">모든 모델</option>
                 {ai.modelStats.map((m) => (
                   <option key={m.modelName} value={m.modelName}>
-                    {m.modelName}
+                    {formatModelShortName(m.modelName)}
                   </option>
                 ))}
               </select>
@@ -706,7 +719,12 @@ export function AdminDashboardPage() {
                             <ThumbsDown className="h-2.5 w-2.5" /> DOWN
                           </span>
                         )}
-                        <span className="hidden sm:inline">{q.modelName}</span>
+                        <span
+                          title={q.modelName}
+                          className="hidden max-w-[160px] truncate sm:inline"
+                        >
+                          {formatModelShortName(q.modelName)}
+                        </span>
                         <span
                           className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                             q.status === 'SUCCESS'
@@ -740,13 +758,16 @@ export function AdminDashboardPage() {
                         </div>
 
                         <div>
-                          <p className="font-mono text-[10px] font-semibold uppercase tracking-wide text-[#8C7E71]">
-                            AI 답변 ({q.modelName})
+                          <p
+                            title={q.modelName}
+                            className="font-mono text-[10px] font-semibold uppercase tracking-wide text-[#8C7E71]"
+                          >
+                            AI 답변 ({formatModelShortName(q.modelName)})
                           </p>
                           {q.answer ? (
-                            <p className="mt-1 whitespace-pre-wrap rounded-2xl border border-[#E8DFD3] bg-white p-3.5 leading-relaxed text-[#3A322C]">
-                              {q.answer}
-                            </p>
+                            <div className="mt-1 rounded-2xl border border-[#E8DFD3] bg-white p-3.5 leading-relaxed text-[#3A322C]">
+                              <BuddyMessageText text={q.answer} />
+                            </div>
                           ) : (
                             <p className="mt-1 text-[#9B8E80]">
                               기록된 답변이 없습니다. (오류·차단 또는 이전 버전 로그)

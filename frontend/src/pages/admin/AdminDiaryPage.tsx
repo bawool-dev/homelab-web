@@ -1,4 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   BookOpen,
   ChevronLeft,
@@ -40,6 +41,11 @@ function findMoodMeta(mood: DiaryMood | null) {
 }
 
 export function AdminDiaryPage() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const pendingSelectDiaryIdRef = useRef<number | null>(
+    (location.state as { selectDiaryId?: number } | null)?.selectDiaryId ?? null,
+  );
   const [month, setMonth] = useState(getLocalMonth);
   const [searchInput, setSearchInput] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
@@ -141,8 +147,23 @@ export function AdminDiaryPage() {
 
   // 첫 진입 시 신규 임시저장본이 있다면 자동 복원
   useEffect(() => {
+    if (pendingSelectDiaryIdRef.current !== null) return;
     applyEditorState(null, false);
   }, [applyEditorState]);
+
+  // AI 비서에서 오늘 기존 다이어리로 이어붙이기 넘어온 경우 자동 선택 및 임시저장본 복원
+  useEffect(() => {
+    const targetId = pendingSelectDiaryIdRef.current;
+    if (targetId === null || loading) return;
+    const matched = diaries.find((item) => item.id === targetId);
+    pendingSelectDiaryIdRef.current = null;
+    navigate(location.pathname, { replace: true, state: null });
+    if (matched) {
+      applyEditorState(matched, false);
+    } else {
+      applyEditorState(null, false);
+    }
+  }, [diaries, loading, applyEditorState, navigate, location.pathname]);
 
   useEffect(() => {
     if (!dirty) return;

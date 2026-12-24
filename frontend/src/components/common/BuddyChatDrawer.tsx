@@ -1,7 +1,19 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, FileText, Send, Sparkles, Square, ThumbsDown, ThumbsUp, X } from 'lucide-react';
+import {
+  ArrowRight,
+  Check,
+  Copy,
+  FileText,
+  RotateCcw,
+  Send,
+  Sparkles,
+  Square,
+  ThumbsDown,
+  ThumbsUp,
+  X,
+} from 'lucide-react';
 import {
   AUTO_QUICK_QUESTIONS,
   BUDDIES,
@@ -64,6 +76,7 @@ export function BuddyChatDrawer() {
   const [input, setInput] = useState('');
   const [thinking, setThinking] = useState(false);
   const [thinkingStep, setThinkingStep] = useState(0);
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome-buggy',
@@ -292,6 +305,40 @@ export function BuddyChatDrawer() {
     abortControllerRef.current?.abort();
   };
 
+  const resetConversation = () => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setThinking(false);
+    setInput('');
+    setCopiedMsgId(null);
+    setPinnedBuddy(null);
+    pinnedBuddyRef.current = null;
+    setDocContext(null);
+    docContextRef.current = null;
+    setActiveBuddy('buggy');
+    setMessages([
+      {
+        id: `welcome-buggy-${Date.now()}`,
+        role: 'buddy',
+        buddyId: 'buggy',
+        text: BUDDIES.buggy.ragGreeting,
+        synthetic: true,
+      },
+    ]);
+    window.setTimeout(() => inputRef.current?.focus(), 60);
+  };
+
+  const handleCopyMessage = async (msgId: string, text: string) => {
+    if (!text.trim()) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedMsgId(msgId);
+      window.setTimeout(() => setCopiedMsgId((prev) => (prev === msgId ? null : prev)), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
   const handleFeedback = async (msgId: string, feedback: 'UP' | 'DOWN') => {
     const target = messages.find((m) => m.id === msgId);
     if (!target || !target.queryLogId || !target.feedbackToken || target.feedbackPending) {
@@ -502,14 +549,25 @@ export function BuddyChatDrawer() {
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  aria-label="대화창 닫기"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#6E6257] transition-colors hover:bg-[#F4EFE6] hover:text-[#2B2520]"
-                >
-                  <X className="h-4 w-4" />
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={resetConversation}
+                    aria-label="새 대화 시작"
+                    title="새 대화 시작"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#6E6257] transition-colors hover:bg-[#F4EFE6] hover:text-[#2B2520]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOpen(false)}
+                    aria-label="대화창 닫기"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#6E6257] transition-colors hover:bg-[#F4EFE6] hover:text-[#2B2520]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
 
               {/* Switch between Auto or pinned buggy / lumo / pip */}
@@ -640,40 +698,63 @@ export function BuddyChatDrawer() {
                                 </div>
                               </div>
                             )}
-                            {msg.source === 'rag-api' && msg.queryLogId && msg.feedbackToken && (
-                              <div className="mt-2.5 flex items-center justify-end gap-1 border-t border-[#F1EAE0] pt-2">
+                            {!msg.synthetic && msg.text.trim().length > 0 && (
+                              <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#F1EAE0] pt-2">
                                 <button
                                   type="button"
-                                  disabled={msg.feedbackPending}
-                                  onClick={() => void handleFeedback(msg.id, 'UP')}
-                                  aria-label="도움이 되었어요"
-                                  title="도움이 되었어요"
-                                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors disabled:opacity-50 ${
-                                    msg.feedback === 'UP'
-                                      ? 'border-[#7A9E7E] bg-[#EEF4EF] text-[#4F7253]'
-                                      : 'border-[#E8DFD3] bg-[#FAF8F3] text-[#7A6E63] hover:border-[#7A9E7E] hover:text-[#4F7253]'
-                                  }`}
+                                  onClick={() => void handleCopyMessage(msg.id, msg.text)}
+                                  aria-label="답변 복사"
+                                  title="답변 복사"
+                                  className="inline-flex items-center gap-1 rounded-full border border-[#E8DFD3] bg-[#FAF8F3] px-2 py-0.5 text-[10px] font-semibold text-[#7A6E63] transition-colors hover:border-[#2B2520] hover:text-[#2B2520]"
                                 >
-                                  <ThumbsUp className="h-3 w-3" />
+                                  {copiedMsgId === msg.id ? (
+                                    <>
+                                      <Check className="h-3 w-3 text-[#4F7253]" />
+                                      <span className="text-[#4F7253]">복사됨</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy className="h-3 w-3" />
+                                      <span>복사</span>
+                                    </>
+                                  )}
                                 </button>
-                                <button
-                                  type="button"
-                                  disabled={msg.feedbackPending}
-                                  onClick={() => void handleFeedback(msg.id, 'DOWN')}
-                                  aria-label="아쉬워요"
-                                  title="아쉬워요"
-                                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors disabled:opacity-50 ${
-                                    msg.feedback === 'DOWN'
-                                      ? 'border-[#E06D53] bg-[#FCEEE9] text-[#B84734]'
-                                      : 'border-[#E8DFD3] bg-[#FAF8F3] text-[#7A6E63] hover:border-[#E06D53] hover:text-[#B84734]'
-                                  }`}
-                                >
-                                  <ThumbsDown className="h-3 w-3" />
-                                </button>
-                                {msg.feedback && (
-                                  <span className="ml-0.5 text-[10px] font-medium text-[#8C7E71]">
-                                    {msg.feedback === 'UP' ? '고마워요!' : '개선할게요!'}
-                                  </span>
+                                {msg.source === 'rag-api' && msg.queryLogId && msg.feedbackToken && (
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      disabled={msg.feedbackPending}
+                                      onClick={() => void handleFeedback(msg.id, 'UP')}
+                                      aria-label="도움이 되었어요"
+                                      title="도움이 되었어요"
+                                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors disabled:opacity-50 ${
+                                        msg.feedback === 'UP'
+                                          ? 'border-[#7A9E7E] bg-[#EEF4EF] text-[#4F7253]'
+                                          : 'border-[#E8DFD3] bg-[#FAF8F3] text-[#7A6E63] hover:border-[#7A9E7E] hover:text-[#4F7253]'
+                                      }`}
+                                    >
+                                      <ThumbsUp className="h-3 w-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={msg.feedbackPending}
+                                      onClick={() => void handleFeedback(msg.id, 'DOWN')}
+                                      aria-label="아쉬워요"
+                                      title="아쉬워요"
+                                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors disabled:opacity-50 ${
+                                        msg.feedback === 'DOWN'
+                                          ? 'border-[#E06D53] bg-[#FCEEE9] text-[#B84734]'
+                                          : 'border-[#E8DFD3] bg-[#FAF8F3] text-[#7A6E63] hover:border-[#E06D53] hover:text-[#B84734]'
+                                      }`}
+                                    >
+                                      <ThumbsDown className="h-3 w-3" />
+                                    </button>
+                                    {msg.feedback && (
+                                      <span className="ml-0.5 text-[10px] font-medium text-[#8C7E71]">
+                                        {msg.feedback === 'UP' ? '고마워요!' : '개선할게요!'}
+                                      </span>
+                                    )}
+                                  </div>
                                 )}
                               </div>
                             )}

@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowRight,
+  Check,
+  Copy,
   KeyRound,
   MessageCircle,
   RotateCcw,
@@ -154,6 +156,7 @@ export function Hero({ headline }: HeroProps) {
   const [agentReply, setAgentReply] = useState<BuddyAgentResponse | null>(null);
   const [replyFeedback, setReplyFeedback] = useState<'UP' | 'DOWN' | null>(null);
   const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
+  const [copiedReply, setCopiedReply] = useState(false);
   const abortControllerRef = useRef<AbortController | null>(null);
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 640 : false,
@@ -446,6 +449,7 @@ export function Hero({ headline }: HeroProps) {
     setStageMode('responding');
     setAgentReply(null);
     setReplyFeedback(null);
+    setCopiedReply(false);
 
     try {
       const reply = await streamBuddyAgent(text, {
@@ -537,6 +541,7 @@ export function Hero({ headline }: HeroProps) {
     abortControllerRef.current = null;
     setAgentReply(null);
     setReplyFeedback(null);
+    setCopiedReply(false);
     setQuestion('');
     setThinking(false);
     setStreaming(false);
@@ -551,6 +556,17 @@ export function Hero({ headline }: HeroProps) {
       setReplyFeedback(feedback);
     }
     setFeedbackSubmitting(false);
+  };
+
+  const handleCopyHeroReply = async () => {
+    if (!agentReply?.answer.trim()) return;
+    try {
+      await navigator.clipboard.writeText(agentReply.answer);
+      setCopiedReply(true);
+      window.setTimeout(() => setCopiedReply(false), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
   };
 
   // Compute exact display coordinates & scale for each buddy across the 3 states!
@@ -1170,6 +1186,28 @@ export function Hero({ headline }: HeroProps) {
                     >
                       <MessageCircle className="h-3 w-3" />
                       <span>채팅으로 이어가기</span>
+                    </button>
+                  )}
+
+                  {!streaming && agentReply.answer.trim().length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyHeroReply()}
+                      aria-label="답변 복사"
+                      title="답변 복사"
+                      className="inline-flex items-center gap-1 rounded-full border border-[#E5DACB] bg-[#FAF8F3] px-2.5 py-1 text-[11px] font-semibold text-[#6E6257] transition-colors hover:border-[#2B2520] hover:text-[#2B2520]"
+                    >
+                      {copiedReply ? (
+                        <>
+                          <Check className="h-3 w-3 text-[#4F7253]" />
+                          <span className="text-[#4F7253]">복사됨</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" />
+                          <span className="hidden sm:inline">복사</span>
+                        </>
+                      )}
                     </button>
                   )}
 

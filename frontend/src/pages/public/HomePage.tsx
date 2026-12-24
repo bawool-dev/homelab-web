@@ -498,13 +498,13 @@ export function HomePage() {
                 type="button"
                 onClick={() =>
                   openBuddyChat({
-                    buddyId: 'lumo',
+                    buddyId: 'buggy',
                     initialPrompt: '주로 사용하는 기술 스택이 궁금해요',
                   })
                 }
-                className="rounded-full border border-[#E5DACB] bg-[#FAF7F2] px-3 py-1.5 text-xs font-semibold text-[#4A4038] transition-colors hover:border-[#D99B26] hover:text-[#B37B12]"
+                className="rounded-full border border-[#E5DACB] bg-[#FAF7F2] px-3 py-1.5 text-xs font-semibold text-[#4A4038] transition-colors hover:border-[#5B8A68] hover:text-[#4F7253]"
               >
-                lumo에게 물어보기
+                buggy에게 스택 물어보기
               </button>
             </div>
 

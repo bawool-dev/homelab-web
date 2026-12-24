@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
+  ArrowRight,
   BookOpen,
   CalendarPlus,
   Check,
@@ -18,6 +19,7 @@ import type {
   AdminAiCaptureResult,
   AdminAiPostDraftResult,
   AdminAiWeeklyReviewResult,
+  TodoPriority,
 } from '../../types/api';
 import { PageMeta } from '../../components/common/PageMeta';
 import { getLocalToday } from '../../utils/dateUtils';
@@ -36,12 +38,14 @@ export function AdminAssistantPage() {
   const [savedScheduleIdx, setSavedScheduleIdx] = useState<Record<number, boolean>>({});
   const [savedTodoIdx, setSavedTodoIdx] = useState<Record<number, boolean>>({});
   const [savingItemKey, setSavingItemKey] = useState<string | null>(null);
+  const [batchSaving, setBatchSaving] = useState<'schedules' | 'todos' | null>(null);
 
   // 2) 주간 회고 초안
   const [reviewDays, setReviewDays] = useState(7);
   const [reviewLoading, setReviewLoading] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewResult, setReviewResult] = useState<AdminAiWeeklyReviewResult | null>(null);
+  const [openingDiary, setOpeningDiary] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // 3) 트러블슈팅 글 초안
@@ -68,45 +72,121 @@ export function AdminAssistantPage() {
     }
   };
 
-  const handleSaveSchedule = async (idx: number) => {
+  const toDatetimeLocalInput = (iso: string): string => {
+    if (!iso) return '';
+    return iso.replace(' ', 'T').slice(0, 16);
+  };
+
+  const fromDatetimeLocalInput = (val: string, fallback: string): string => {
+    if (!val) return fallback;
+    return val.length === 16 ? `${val}:00` : val;
+  };
+
+  const updateScheduleField = (
+    idx: number,
+    patch: Partial<AdminAiCaptureResult['schedules'][number]>,
+  ) => {
+    setCaptureResult((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        schedules: prev.schedules.map((s, i) => (i === idx ? { ...s, ...patch } : s)),
+      };
+    });
+  };
+
+  const updateTodoField = (
+    idx: number,
+    patch: Partial<AdminAiCaptureResult['todos'][number]>,
+  ) => {
+    setCaptureResult((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        todos: prev.todos.map((t, i) => (i === idx ? { ...t, ...patch } : t)),
+      };
+    });
+  };
+
+  const handleSaveSchedule = async (idx: number): Promise<boolean> => {
     const item = captureResult?.schedules[idx];
-    if (!item || savedScheduleIdx[idx]) return;
+    if (!item || savedScheduleIdx[idx]) return false;
+    if (!item.title.trim()) {
+      setCaptureError('일정 제목을 입력해 주세요.');
+      return false;
+    }
     const key = `sched-${idx}`;
     setSavingItemKey(key);
     setCaptureError(null);
     try {
       await adminApi.createSchedule({
-        title: item.title,
+        title: item.title.trim(),
         startAt: item.startAt,
         endAt: item.endAt,
         allDay: item.allDay,
-        memo: item.memo,
+        memo: item.memo?.trim() || null,
       });
       setSavedScheduleIdx((prev) => ({ ...prev, [idx]: true }));
+      return true;
     } catch (err) {
       setCaptureError(extractApiError(err).message);
+      return false;
     } finally {
       setSavingItemKey(null);
     }
   };
 
-  const handleSaveTodo = async (idx: number) => {
+  const handleSaveTodo = async (idx: number): Promise<boolean> => {
     const item = captureResult?.todos[idx];
-    if (!item || savedTodoIdx[idx]) return;
+    if (!item || savedTodoIdx[idx]) return false;
+    if (!item.title.trim()) {
+      setCaptureError('할 일 제목을 입력해 주세요.');
+      return false;
+    }
     const key = `todo-${idx}`;
     setSavingItemKey(key);
     setCaptureError(null);
     try {
       await adminApi.createTodo({
-        title: item.title,
-        dueDate: item.dueDate,
+        title: item.title.trim(),
+        dueDate: item.dueDate || null,
         priority: item.priority,
       });
       setSavedTodoIdx((prev) => ({ ...prev, [idx]: true }));
+      return true;
     } catch (err) {
       setCaptureError(extractApiError(err).message);
+      return false;
     } finally {
       setSavingItemKey(null);
+    }
+  };
+
+  const handleSaveAllSchedules = async () => {
+    if (!captureResult || batchSaving) return;
+    setBatchSaving('schedules');
+    try {
+      for (let i = 0; i < captureResult.schedules.length; i++) {
+        if (savedScheduleIdx[i]) continue;
+        const ok = await handleSaveSchedule(i);
+        if (!ok) break;
+      }
+    } finally {
+      setBatchSaving(null);
+    }
+  };
+
+  const handleSaveAllTodos = async () => {
+    if (!captureResult || batchSaving) return;
+    setBatchSaving('todos');
+    try {
+      for (let i = 0; i < captureResult.todos.length; i++) {
+        if (savedTodoIdx[i]) continue;
+        const ok = await handleSaveTodo(i);
+        if (!ok) break;
+      }
+    } finally {
+      setBatchSaving(null);
     }
   };
 
@@ -165,28 +245,71 @@ export function AdminAssistantPage() {
     return `post-${stamp}-${Math.floor(100 + Math.random() * 900)}`;
   };
 
-  const sendReviewToDiary = () => {
-    if (!reviewResult) return;
+  const sendReviewToDiary = async () => {
+    if (!reviewResult || openingDiary) return;
+    setOpeningDiary(true);
+    setReviewError(null);
+    const today = getLocalToday();
     try {
-      if (
-        sessionStorage.getItem('bwlab_draft_diary_new') &&
-        !window.confirm('이미 작성 중인 새 다이어리 임시 저장본이 있습니다. AI 회고 초안으로 덮어쓸까요?')
-      ) {
+      let existingToday: { id: number; entryDate: string; title: string; content: string; mood: string | null } | null = null;
+      try {
+        const monthDiaries = await adminApi.getDiaries({ month: today.slice(0, 7) });
+        existingToday = monthDiaries.find((d) => d.entryDate === today) ?? null;
+      } catch {
+        // 목록 조회 실패 시 신규 초안 흐름으로 폴백
+      }
+
+      if (existingToday) {
+        const key = `bwlab_draft_diary_${existingToday.id}`;
+        try {
+          if (
+            sessionStorage.getItem(key) &&
+            !window.confirm('오늘 다이어리에 작성 중인 임시 저장본이 있습니다. AI 주간 회고를 덮어쓸까요?')
+          ) {
+            return;
+          }
+          const combinedContent = existingToday.content.trim()
+            ? `${existingToday.content.trimEnd()}\n\n---\n\n${reviewResult.markdown}`
+            : reviewResult.markdown;
+          sessionStorage.setItem(
+            key,
+            JSON.stringify({
+              entryDate: existingToday.entryDate,
+              title: existingToday.title,
+              content: combinedContent,
+              mood: existingToday.mood ?? 'CALM',
+            }),
+          );
+        } catch {
+          // ignore storage errors
+        }
+        navigate('/admin/diary', { state: { selectDiaryId: existingToday.id } });
         return;
       }
-      sessionStorage.setItem(
-        'bwlab_draft_diary_new',
-        JSON.stringify({
-          entryDate: getLocalToday(),
-          title: `주간 회고 (${reviewResult.fromDate} ~ ${reviewResult.toDate})`,
-          content: reviewResult.markdown,
-          mood: 'CALM',
-        }),
-      );
-    } catch {
-      // ignore storage errors
+
+      try {
+        if (
+          sessionStorage.getItem('bwlab_draft_diary_new') &&
+          !window.confirm('이미 작성 중인 새 다이어리 임시 저장본이 있습니다. AI 회고 초안으로 덮어쓸까요?')
+        ) {
+          return;
+        }
+        sessionStorage.setItem(
+          'bwlab_draft_diary_new',
+          JSON.stringify({
+            entryDate: today,
+            title: `주간 회고 (${reviewResult.fromDate} ~ ${reviewResult.toDate})`,
+            content: reviewResult.markdown,
+            mood: 'CALM',
+          }),
+        );
+      } catch {
+        // ignore storage errors
+      }
+      navigate('/admin/diary');
+    } finally {
+      setOpeningDiary(false);
     }
-    navigate('/admin/diary');
   };
 
   const sendDraftToPostEditor = () => {
@@ -325,96 +448,243 @@ export function AdminAssistantPage() {
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 {/* Schedules */}
                 <div className="cozy-card rounded-3xl p-5">
-                  <h2 className="flex items-center gap-2 font-display text-base font-extrabold text-[#2B2520]">
-                    <CalendarPlus className="h-4 w-4 text-[#5B8A68]" />
-                    <span>추출된 일정 ({captureResult.schedules.length}건)</span>
-                  </h2>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="flex items-center gap-2 font-display text-base font-extrabold text-[#2B2520]">
+                      <CalendarPlus className="h-4 w-4 text-[#5B8A68]" />
+                      <span>추출된 일정 ({captureResult.schedules.length}건)</span>
+                    </h2>
+                    <div className="flex items-center gap-2">
+                      {Object.values(savedScheduleIdx).some(Boolean) && (
+                        <Link
+                          to="/admin/schedule"
+                          className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#4F7253] hover:underline"
+                        >
+                          <span>일정 보기</span>
+                          <ArrowRight className="h-3 w-3" />
+                        </Link>
+                      )}
+                      {captureResult.schedules.filter((_, i) => !savedScheduleIdx[i]).length > 1 && (
+                        <button
+                          type="button"
+                          disabled={batchSaving !== null || savingItemKey !== null}
+                          onClick={() => void handleSaveAllSchedules()}
+                          className="rounded-full border border-[#CEE0D0] bg-[#EEF4EF] px-2.5 py-1 text-[11px] font-semibold text-[#4F7253] transition-colors hover:bg-[#5B8A68] hover:text-white disabled:opacity-50"
+                        >
+                          {batchSaving === 'schedules' ? '일괄 등록 중...' : '모두 등록'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
                   {captureResult.schedules.length === 0 ? (
                     <p className="mt-3 text-xs text-[#8C7E71]">추출된 일정이 없습니다.</p>
                   ) : (
                     <ul className="mt-3 space-y-2.5">
-                      {captureResult.schedules.map((s, idx) => (
-                        <li
-                          key={`${s.title}-${idx}`}
-                          className="flex items-start justify-between gap-3 rounded-2xl border border-[#EFE7DA] bg-[#FAF8F3] p-3.5 text-xs"
-                        >
-                          <div className="min-w-0 space-y-1">
-                            <p className="font-bold text-[#2B2520]">{s.title}</p>
-                            <p className="font-mono text-[11px] text-[#6E6257]">
-                              {s.startAt.replace('T', ' ').slice(0, 16)} ~{' '}
-                              {s.endAt.replace('T', ' ').slice(0, 16)}
-                              {s.allDay && ' (종일)'}
-                            </p>
-                            {s.memo && <p className="text-[11px] text-[#7A6E63]">{s.memo}</p>}
-                          </div>
-                          <button
-                            type="button"
-                            disabled={savedScheduleIdx[idx] || savingItemKey === `sched-${idx}`}
-                            onClick={() => void handleSaveSchedule(idx)}
-                            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors ${
-                              savedScheduleIdx[idx]
-                                ? 'bg-[#EEF4EF] text-[#4F7253]'
-                                : 'bg-[#2B2520] text-[#FAF7F2] hover:bg-[#5B8A68]'
-                            } disabled:opacity-60`}
+                      {captureResult.schedules.map((s, idx) => {
+                        const saved = Boolean(savedScheduleIdx[idx]);
+                        const locked = saved || batchSaving !== null;
+                        return (
+                          <li
+                            key={idx}
+                            className="space-y-2 rounded-2xl border border-[#EFE7DA] bg-[#FAF8F3] p-3.5 text-xs"
                           >
-                            {savedScheduleIdx[idx] ? (
-                              <>
-                                <CheckCircle2 className="h-3.5 w-3.5" />
-                                <span>등록됨</span>
-                              </>
-                            ) : (
-                              <span>일정 등록</span>
-                            )}
-                          </button>
-                        </li>
-                      ))}
+                            <div className="flex items-start justify-between gap-2.5">
+                              <input
+                                type="text"
+                                maxLength={120}
+                                disabled={locked}
+                                value={s.title}
+                                onChange={(e) => updateScheduleField(idx, { title: e.target.value })}
+                                aria-label="일정 제목"
+                                className="min-w-0 flex-1 rounded-xl border border-[#E5DACB] bg-white px-2.5 py-1.5 text-xs font-bold text-[#2B2520] outline-none focus:border-[#5B8A68] disabled:bg-transparent disabled:border-transparent disabled:px-0"
+                              />
+                              <button
+                                type="button"
+                                disabled={saved || savingItemKey === `sched-${idx}` || batchSaving !== null}
+                                onClick={() => void handleSaveSchedule(idx)}
+                                className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors ${
+                                  saved
+                                    ? 'bg-[#EEF4EF] text-[#4F7253]'
+                                    : 'bg-[#2B2520] text-[#FAF7F2] hover:bg-[#5B8A68]'
+                                } disabled:opacity-60`}
+                              >
+                                {saved ? (
+                                  <>
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                    <span>등록됨</span>
+                                  </>
+                                ) : (
+                                  <span>일정 등록</span>
+                                )}
+                              </button>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-[#6E6257]">
+                              <input
+                                type="datetime-local"
+                                disabled={locked}
+                                value={toDatetimeLocalInput(s.startAt)}
+                                onChange={(e) => {
+                                  const nextStart = fromDatetimeLocalInput(e.target.value, s.startAt);
+                                  updateScheduleField(idx, {
+                                    startAt: nextStart,
+                                    endAt: nextStart > s.endAt ? nextStart : s.endAt,
+                                  });
+                                }}
+                                aria-label="시작 시각"
+                                className="rounded-lg border border-[#E5DACB] bg-white px-2 py-1 text-[11px] text-[#2B2520] outline-none focus:border-[#5B8A68] disabled:bg-transparent disabled:border-transparent disabled:px-0"
+                              />
+                              <span>~</span>
+                              <input
+                                type="datetime-local"
+                                disabled={locked}
+                                value={toDatetimeLocalInput(s.endAt)}
+                                onChange={(e) =>
+                                  updateScheduleField(idx, {
+                                    endAt: fromDatetimeLocalInput(e.target.value, s.endAt),
+                                  })
+                                }
+                                aria-label="종료 시각"
+                                className="rounded-lg border border-[#E5DACB] bg-white px-2 py-1 text-[11px] text-[#2B2520] outline-none focus:border-[#5B8A68] disabled:bg-transparent disabled:border-transparent disabled:px-0"
+                              />
+                              <label className="ml-1 inline-flex items-center gap-1 font-sans text-[11px] font-medium text-[#6E6257]">
+                                <input
+                                  type="checkbox"
+                                  disabled={locked}
+                                  checked={s.allDay}
+                                  onChange={(e) => {
+                                    const checked = e.target.checked;
+                                    if (checked) {
+                                      const startDay = s.startAt.slice(0, 10);
+                                      const endDay = s.endAt.slice(0, 10) >= startDay ? s.endAt.slice(0, 10) : startDay;
+                                      updateScheduleField(idx, {
+                                        allDay: true,
+                                        startAt: `${startDay}T00:00:00`,
+                                        endAt: `${endDay}T23:59:59`,
+                                      });
+                                    } else {
+                                      updateScheduleField(idx, { allDay: false });
+                                    }
+                                  }}
+                                  className="rounded border-[#D8CBB9] text-[#5B8A68]"
+                                />
+                                종일
+                              </label>
+                            </div>
+                            <input
+                              type="text"
+                              maxLength={500}
+                              disabled={locked}
+                              value={s.memo ?? ''}
+                              onChange={(e) => updateScheduleField(idx, { memo: e.target.value || null })}
+                              placeholder="메모 (선택)"
+                              aria-label="일정 메모"
+                              className="w-full rounded-lg border border-[#ECE4D8] bg-white/80 px-2.5 py-1 text-[11px] text-[#6E6257] placeholder-[#A89B8E] outline-none focus:border-[#5B8A68] disabled:bg-transparent disabled:border-transparent disabled:px-0"
+                            />
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </div>
 
                 {/* Todos */}
                 <div className="cozy-card rounded-3xl p-5">
-                  <h2 className="flex items-center gap-2 font-display text-base font-extrabold text-[#2B2520]">
-                    <ListTodo className="h-4 w-4 text-[#D45B46]" />
-                    <span>추출된 할 일 ({captureResult.todos.length}건)</span>
-                  </h2>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="flex items-center gap-2 font-display text-base font-extrabold text-[#2B2520]">
+                      <ListTodo className="h-4 w-4 text-[#D45B46]" />
+                      <span>추출된 할 일 ({captureResult.todos.length}건)</span>
+                    </h2>
+                    <div className="flex items-center gap-2">
+                      {Object.values(savedTodoIdx).some(Boolean) && (
+                        <Link
+                          to="/admin/todos"
+                          className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#B84734] hover:underline"
+                        >
+                          <span>할 일 보기</span>
+                          <ArrowRight className="h-3 w-3" />
+                        </Link>
+                      )}
+                      {captureResult.todos.filter((_, i) => !savedTodoIdx[i]).length > 1 && (
+                        <button
+                          type="button"
+                          disabled={batchSaving !== null || savingItemKey !== null}
+                          onClick={() => void handleSaveAllTodos()}
+                          className="rounded-full border border-[#F3C8BC] bg-[#FCEEE9] px-2.5 py-1 text-[11px] font-semibold text-[#B84734] transition-colors hover:bg-[#D45B46] hover:text-white disabled:opacity-50"
+                        >
+                          {batchSaving === 'todos' ? '일괄 등록 중...' : '모두 등록'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
                   {captureResult.todos.length === 0 ? (
                     <p className="mt-3 text-xs text-[#8C7E71]">추출된 할 일이 없습니다.</p>
                   ) : (
                     <ul className="mt-3 space-y-2.5">
-                      {captureResult.todos.map((t, idx) => (
-                        <li
-                          key={`${t.title}-${idx}`}
-                          className="flex items-start justify-between gap-3 rounded-2xl border border-[#EFE7DA] bg-[#FAF8F3] p-3.5 text-xs"
-                        >
-                          <div className="min-w-0 space-y-1">
-                            <p className="font-bold text-[#2B2520]">{t.title}</p>
-                            <div className="flex items-center gap-2 font-mono text-[11px] text-[#6E6257]">
-                              <span>우선순위 {t.priority}</span>
-                              {t.dueDate && <span>· 마감 {t.dueDate}</span>}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={savedTodoIdx[idx] || savingItemKey === `todo-${idx}`}
-                            onClick={() => void handleSaveTodo(idx)}
-                            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors ${
-                              savedTodoIdx[idx]
-                                ? 'bg-[#EEF4EF] text-[#4F7253]'
-                                : 'bg-[#2B2520] text-[#FAF7F2] hover:bg-[#D45B46]'
-                            } disabled:opacity-60`}
+                      {captureResult.todos.map((t, idx) => {
+                        const saved = Boolean(savedTodoIdx[idx]);
+                        const locked = saved || batchSaving !== null;
+                        return (
+                          <li
+                            key={idx}
+                            className="space-y-2 rounded-2xl border border-[#EFE7DA] bg-[#FAF8F3] p-3.5 text-xs"
                           >
-                            {savedTodoIdx[idx] ? (
-                              <>
-                                <CheckCircle2 className="h-3.5 w-3.5" />
-                                <span>등록됨</span>
-                              </>
-                            ) : (
-                              <span>할 일 등록</span>
-                            )}
-                          </button>
-                        </li>
-                      ))}
+                            <div className="flex items-start justify-between gap-2.5">
+                              <input
+                                type="text"
+                                maxLength={150}
+                                disabled={locked}
+                                value={t.title}
+                                onChange={(e) => updateTodoField(idx, { title: e.target.value })}
+                                aria-label="할 일 제목"
+                                className="min-w-0 flex-1 rounded-xl border border-[#E5DACB] bg-white px-2.5 py-1.5 text-xs font-bold text-[#2B2520] outline-none focus:border-[#D45B46] disabled:bg-transparent disabled:border-transparent disabled:px-0"
+                              />
+                              <button
+                                type="button"
+                                disabled={saved || savingItemKey === `todo-${idx}` || batchSaving !== null}
+                                onClick={() => void handleSaveTodo(idx)}
+                                className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors ${
+                                  saved
+                                    ? 'bg-[#EEF4EF] text-[#4F7253]'
+                                    : 'bg-[#2B2520] text-[#FAF7F2] hover:bg-[#D45B46]'
+                                } disabled:opacity-60`}
+                              >
+                                {saved ? (
+                                  <>
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                    <span>등록됨</span>
+                                  </>
+                                ) : (
+                                  <span>할 일 등록</span>
+                                )}
+                              </button>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-[#6E6257]">
+                              <select
+                                disabled={locked}
+                                value={t.priority}
+                                onChange={(e) =>
+                                  updateTodoField(idx, { priority: e.target.value as TodoPriority })
+                                }
+                                aria-label="우선순위"
+                                className="rounded-lg border border-[#E5DACB] bg-white px-2 py-1 text-[11px] font-semibold text-[#2B2520] outline-none focus:border-[#D45B46] disabled:bg-transparent disabled:border-transparent"
+                              >
+                                <option value="HIGH">HIGH (긴급)</option>
+                                <option value="MEDIUM">MEDIUM (보통)</option>
+                                <option value="LOW">LOW (여유)</option>
+                              </select>
+                              <input
+                                type="date"
+                                disabled={locked}
+                                value={t.dueDate ?? ''}
+                                onChange={(e) =>
+                                  updateTodoField(idx, { dueDate: e.target.value || null })
+                                }
+                                aria-label="마감일"
+                                className="rounded-lg border border-[#E5DACB] bg-white px-2 py-1 text-[11px] text-[#2B2520] outline-none focus:border-[#D45B46] disabled:bg-transparent disabled:border-transparent"
+                              />
+                            </div>
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </div>
@@ -487,11 +757,12 @@ export function AdminAssistantPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={sendReviewToDiary}
-                    className="inline-flex items-center gap-1 rounded-full bg-[#5B8A68] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#436B4E]"
+                    disabled={openingDiary}
+                    onClick={() => void sendReviewToDiary()}
+                    className="inline-flex items-center gap-1 rounded-full bg-[#5B8A68] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#436B4E] disabled:opacity-60"
                   >
                     <BookOpen className="h-3.5 w-3.5" />
-                    <span>오늘 다이어리로 열기</span>
+                    <span>{openingDiary ? '다이어리 확인 중...' : '오늘 다이어리로 열기'}</span>
                   </button>
                 </div>
               </div>
