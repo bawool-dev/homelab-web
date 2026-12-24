@@ -217,7 +217,13 @@ export function ProjectListPage() {
               })}
             </div>
 
-            <Pagination meta={result.page} onChangePage={(nextPage) => setFilter(type, nextPage)} />
+            <Pagination
+              meta={result.page}
+              onChangePage={(nextPage) => {
+                setFilter(type, nextPage);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
           </>
         )}
       </div>

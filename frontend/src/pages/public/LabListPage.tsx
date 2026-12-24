@@ -239,7 +239,13 @@ export function LabListPage() {
               ))}
             </div>
 
-            <Pagination meta={result.page} onChangePage={(nextPage) => updateParams({ page: nextPage })} />
+            <Pagination
+              meta={result.page}
+              onChangePage={(nextPage) => {
+                updateParams({ page: nextPage });
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
           </>
         )}
       </div>

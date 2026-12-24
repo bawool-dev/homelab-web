@@ -689,7 +689,8 @@ export function BuddyChatDrawer() {
                 ref={scrollRef}
                 onScroll={handleThreadScroll}
                 onWheel={(e) => {
-                  if (e.deltaY < 0) {
+                  const el = scrollRef.current;
+                  if (e.deltaY < 0 && el && el.scrollHeight > el.clientHeight + 8) {
                     userScrolledUpRef.current = true;
                   }
                 }}
