@@ -24,6 +24,7 @@ import {
 } from '../../content/buddies';
 import heroDeskBg from '../../assets/buddies/hero_cozy_desk_bg.webp';
 import {
+  getBuddyRouteReason,
   routeBuddy,
   streamBuddyAgent,
   submitBuddyFeedback,
@@ -451,9 +452,18 @@ export function Hero({ headline }: HeroProps) {
         callbacks: {
           onMeta: (meta) => {
             if (controller.signal.aborted) return;
+            const resolvedRoute =
+              meta.buddyId === initialRoute.buddyId
+                ? initialRoute
+                : {
+                    buddyId: meta.buddyId,
+                    reason: getBuddyRouteReason(meta.buddyId),
+                    matchedKeywords: [],
+                    confidence: 'high' as const,
+                  };
             setAgentReply({
               buddyId: meta.buddyId,
-              route: { ...initialRoute, buddyId: meta.buddyId },
+              route: resolvedRoute,
               leadLine: meta.leadLine,
               answer: '',
               links: meta.links,

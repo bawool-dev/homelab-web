@@ -79,6 +79,7 @@ public class HomelabRagContextBuilder {
             // 소개 · 경력 · 계기 · 협업 · 고민 · 일상 대화 · 커리어/어필
             "소개", "자기소개", "개발자", "about", "프로필", "이력", "경력", "누구", "이름", "별명",
             "계기", "동기", "성장", "이직", "협업", "성격", "가치관", "철학", "목표", "왜 직접", "직접 운영",
+            "만든 이유", "구축 이유", "운영 이유", "시작한 이유", "만든 계기", "개발 계기",
             "고민", "생각", "영감", "느낌", "분위기", "어때", "추천", "조언", "진로", "커리어", "공부", "취미",
             "커피", "기억", "기분", "면접", "어필", "강조", "확장", "개선", "브랜딩", "포인트", "장점", "강점", "특징",
             "인사", "안녕", "반가워", "뭐해", "심심", "피곤", "힘들", "힘든", "우울", "위로", "이메일", "email", "연락"
@@ -341,22 +342,23 @@ public class HomelabRagContextBuilder {
             return new RouteDecision(heuristicFallbackBuddy(normalized), true);
         }
 
-        // 상위 2명 이상이 동점이면 LLM이 문맥을 보고 [BUDDY:...]를 직접 선택하도록 위임
-        int topCount = (buggyScore == maxScore ? 1 : 0)
-                + (lumoScore == maxScore ? 1 : 0)
-                + (pipScore == maxScore ? 1 : 0);
-        if (topCount > 1) {
-            String fallback = buggyScore == maxScore ? "buggy" : (lumoScore == maxScore ? "lumo" : "pip");
-            return new RouteDecision(fallback, true);
+        // 상위 2명 이상이 동점이거나, 약한 키워드 1~2개만 걸려 확신이 낮은 질문(maxScore < 3 또는 1·2위 차 < 2)은
+        // 로컬 LLM(Gemma 4)이 '이번 질문의 실제 의도'를 보고 [BUDDY:...]로 직접 선택하도록 위임합니다.
+        int[] sorted = new int[]{buggyScore, lumoScore, pipScore};
+        java.util.Arrays.sort(sorted);
+        int secondMaxScore = sorted[1];
+
+        String fallback;
+        if (buggyScore == maxScore) {
+            fallback = "buggy";
+        } else if (lumoScore == maxScore) {
+            fallback = "lumo";
+        } else {
+            fallback = "pip";
         }
 
-        if (buggyScore == maxScore) {
-            return new RouteDecision("buggy", false);
-        }
-        if (lumoScore == maxScore) {
-            return new RouteDecision("lumo", false);
-        }
-        return new RouteDecision("pip", false);
+        boolean clearWinner = maxScore >= 3 && (maxScore - secondMaxScore) >= 2;
+        return new RouteDecision(fallback, !clearWinner);
     }
 
     private String heuristicFallbackBuddy(String normalized) {
@@ -729,11 +731,12 @@ public class HomelabRagContextBuilder {
     private String autoRoutingSystemInstruction() {
         return ACCURACY_GUARDRAIL + """
 
-                [버디 자동 선택 규칙]
-                질문(오타·구어체 포함)의 핵심 의도에 가장 알맞은 버디 1명을 골라 응답 맨 첫 줄에 `[BUDDY:buggy]`, `[BUDDY:lumo]`, `[BUDDY:pip]` 중 하나만 출력하고 줄바꿈한 뒤 답변하세요.
-                - buggy (기술 분석·인프라·트러블슈팅): 개발·코드·에러·장애 해결·홈랩 서버·운영·배포·네트워크·보안·로컬 AI 원리. 이모지 없이 확인된 근거·원인·해결 중심으로 차분하고 논리적인 엔지니어 해요체로 답변.
-                - lumo (개발자 소개·기획·디자인·면접 어필): 개발자 소개·경력·강점·홈랩 계기·UI/UX·글쓰기·아이디어·면접 어필·고민 상담. 부드러운 공감과 확인된 배경·포인트를 따뜻한 해요체로 정리.
-                - pip (요약·체크리스트·실행 리더): 3줄 요약·핵심 압축·할 일/일정·우선순위·실행 단계·응원. 서론 없이 확인된 핵심만 짧은 번호/불릿으로 경쾌하게 정리.
+                [버디 자동 선택 규칙 — 반드시 준수]
+                이전 대화에서 어떤 버디가 답했는지와 무관하게, 반드시 '이번 최신 질문'(오타·구어체 포함)의 핵심 의도에 가장 알맞은 버디 1명을 새로 고르세요.
+                응답 맨 첫 줄에 마크다운 기호(백틱·별표 등) 없이 [BUDDY:buggy], [BUDDY:lumo], [BUDDY:pip] 중 하나만 그대로 출력하고 줄바꿈한 뒤 답변을 시작하세요.
+                - [BUDDY:buggy] (기술 분석·인프라·트러블슈팅): 개발·코드·에러·장애 해결·홈랩 서버·운영·배포·네트워크·보안·로컬 AI 원리. 이모지 없이 확인된 근거·원인·해결 중심으로 차분하고 논리적인 엔지니어 해요체로 답변.
+                - [BUDDY:lumo] (개발자 소개·기획·디자인·면접 어필·고민): 개발자 소개·경력·강점·홈랩을 만든 계기/이유·UI/UX·글쓰기·아이디어·면접 어필·고민 상담·일상 대화. 부드러운 공감과 확인된 배경·포인트를 따뜻한 해요체로 정리.
+                - [BUDDY:pip] (요약·체크리스트·실행 리더): 3줄 요약·핵심 압축·할 일/일정·우선순위·실행 단계·응원. 서론 없이 확인된 핵심만 짧은 번호/불릿으로 경쾌하게 정리.
                 """;
     }
 

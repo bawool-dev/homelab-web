@@ -46,8 +46,8 @@ public class AiBuddyService {
 
     private static final Logger log = LoggerFactory.getLogger(AiBuddyService.class);
     private static final Pattern BUDDY_TAG_PATTERN =
-            Pattern.compile("^\\s*\\[BUDDY:(buggy|lumo|pip)]\\s*", Pattern.CASE_INSENSITIVE);
-    private static final int MAX_PREFIX_BUFFER = 24;
+            Pattern.compile("^\\s*(?:\\*\\*|\\*|`)?\\s*\\[BUDDY:(buggy|lumo|pip)]\\s*(?:\\*\\*|\\*|`)?\\s*", Pattern.CASE_INSENSITIVE);
+    private static final int MAX_PREFIX_BUFFER = 32;
     private static final long HEARTBEAT_INTERVAL_SECONDS = 5L;
     private static final int QUERY_LOG_RETENTION_DAYS = 90;
     private static final int MAX_STORED_ANSWER_CHARS = 2000;
@@ -189,14 +189,14 @@ public class AiBuddyService {
                                     }
                                     prefixBuffer.append(delta);
                                     String buffered = prefixBuffer.toString();
-                                    String trimmedLeading = buffered.stripLeading();
-
-                                    boolean maybeTag = trimmedLeading.isEmpty()
-                                            || ("[BUDDY:".startsWith(trimmedLeading.toUpperCase(Locale.ROOT)))
-                                            || trimmedLeading.toUpperCase(Locale.ROOT).startsWith("[BUDDY:");
+                                    boolean maybeTag = couldBeBuddyTagPrefix(buffered);
 
                                     Matcher matcher = BUDDY_TAG_PATTERN.matcher(buffered);
-                                    if (matcher.find()) {
+                                    boolean awaitingClosingWrapper = matcher.find()
+                                            && matcher.end() == buffered.length()
+                                            && buffered.length() < MAX_PREFIX_BUFFER
+                                            && !Character.isWhitespace(buffered.charAt(buffered.length() - 1));
+                                    if (!awaitingClosingWrapper && matcher.reset().find()) {
                                         String chosen = matcher.group(1).toLowerCase(Locale.ROOT);
                                         String rest = buffered.substring(matcher.end());
                                         finalBuddy.set(chosen);
@@ -206,7 +206,7 @@ public class AiBuddyService {
                                             emitDelta(emitter, emitterLock, rest, answerAccumulator, firstDeltaSent);
                                         }
                                         prefixBuffer.setLength(0);
-                                    } else if (!maybeTag || buffered.length() >= MAX_PREFIX_BUFFER) {
+                                    } else if (!awaitingClosingWrapper && (!maybeTag || buffered.length() >= MAX_PREFIX_BUFFER)) {
                                         sendMeta(emitter, emitterLock, bundle.buddyId(), bundle);
                                         metaSent.set(true);
                                         if (!buffered.isEmpty()) {
@@ -512,6 +512,18 @@ public class AiBuddyService {
         } catch (IOException | IllegalStateException ioEx) {
             throw new StreamClientDisconnectedException(ioEx);
         }
+    }
+
+    private boolean couldBeBuddyTagPrefix(String raw) {
+        String stripped = raw.stripLeading();
+        while (stripped.startsWith("*") || stripped.startsWith("`")) {
+            stripped = stripped.substring(1).stripLeading();
+        }
+        if (stripped.isEmpty()) {
+            return true;
+        }
+        String upper = stripped.toUpperCase(Locale.ROOT);
+        return "[BUDDY:".startsWith(upper) || upper.startsWith("[BUDDY:");
     }
 
     private ParsedBuddyPrefix extractBuddyPrefix(String text, String fallbackBuddyId) {

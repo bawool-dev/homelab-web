@@ -93,6 +93,7 @@ const ROUTE_RULES: Record<
       '캐릭터', '버디',
       '소개', '자기소개', '개발자', 'about', '프로필', '이력', '경력', '누구', '이름', '별명',
       '계기', '동기', '성장', '이직', '협업', '성격', '가치관', '철학', '목표', '왜 직접', '직접 운영',
+      '만든 이유', '구축 이유', '운영 이유', '시작한 이유', '만든 계기', '개발 계기',
       '고민', '생각', '영감', '느낌', '분위기', '어때', '추천', '조언', '진로', '커리어', '공부', '취미',
       '커피', '기억', '기분', '면접', '어필', '강조', '확장', '개선', '브랜딩', '포인트', '장점', '강점', '특징',
       '인사', '안녕', '반가워', '뭐해', '심심', '피곤', '힘들', '힘든', '우울', '위로', '이메일', 'email', '연락',
@@ -122,6 +123,22 @@ const ROUTE_RULES: Record<
 
 function pickOne<T>(arr: T[], seed: number): T {
   return arr[Math.abs(seed) % arr.length];
+}
+
+export function getBuddyRouteReason(buddyId: BuddyId): string {
+  return ROUTE_RULES[buddyId].reason;
+}
+
+function buildResolvedRoute(baseRoute: BuddyRouteResult, resolvedBuddyId: BuddyId): BuddyRouteResult {
+  if (resolvedBuddyId === baseRoute.buddyId) {
+    return baseRoute;
+  }
+  return {
+    buddyId: resolvedBuddyId,
+    reason: ROUTE_RULES[resolvedBuddyId].reason,
+    matchedKeywords: [],
+    confidence: 'high',
+  };
 }
 
 const PIP_STRONG_HINTS = new Set([
@@ -424,7 +441,7 @@ export async function streamBuddyAgent(
       if (!streamError && answer.trim().length > 0) {
         return {
           buddyId,
-          route: { ...baseRoute, buddyId },
+          route: buildResolvedRoute(baseRoute, buddyId),
           leadLine,
           answer: answer.trim(),
           links,
@@ -441,7 +458,7 @@ export async function streamBuddyAgent(
         callbacks?.onDelta?.('', interruptedAnswer);
         return {
           buddyId,
-          route: { ...baseRoute, buddyId },
+          route: buildResolvedRoute(baseRoute, buddyId),
           leadLine,
           answer: interruptedAnswer,
           links,
@@ -456,7 +473,7 @@ export async function streamBuddyAgent(
       if (partialReply && partialReply.answer.trim().length > 0) {
         return {
           buddyId: partialReply.buddyId,
-          route: { ...baseRoute, buddyId: partialReply.buddyId },
+          route: buildResolvedRoute(baseRoute, partialReply.buddyId),
           leadLine: partialReply.leadLine,
           answer: partialReply.answer.trim(),
           links: partialReply.links,
@@ -480,7 +497,7 @@ export async function streamBuddyAgent(
       callbacks?.onDelta?.('', interruptedAnswer);
       return {
         buddyId: partialReply.buddyId,
-        route: { ...baseRoute, buddyId: partialReply.buddyId },
+        route: buildResolvedRoute(baseRoute, partialReply.buddyId),
         leadLine: partialReply.leadLine,
         answer: interruptedAnswer,
         links: partialReply.links,

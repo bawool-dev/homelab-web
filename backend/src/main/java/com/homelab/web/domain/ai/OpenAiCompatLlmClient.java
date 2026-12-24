@@ -220,13 +220,14 @@ public class OpenAiCompatLlmClient {
         }
         URI endpoint = URI.create(base + "/chat/completions");
 
+        // 이전 대화 이력을 raw role:"assistant" 메시지로 직접 주입하면
+        // (1) 이전 버디의 말투·형식([BUDDY:...] 부재)에 LLM이 고착되어 주제가 바뀌어도 같은 버디로 응답하거나
+        // (2) 클라이언트가 임의 assistant 이력을 주입하는 프롬프트 인젝션 여지가 생깁니다.
+        // 따라서 최근 대화는 시스템 프롬프트 하단의 읽기 전용 참고 맥락 블록으로만 전달합니다.
+        String effectiveSystemPrompt = appendConversationContext(systemPrompt, history);
+
         List<Map<String, String>> messages = new ArrayList<>();
-        messages.add(Map.of("role", "system", "content", systemPrompt));
-        if (history != null) {
-            for (AiHistoryTurn turn : history) {
-                messages.add(Map.of("role", turn.role(), "content", turn.content()));
-            }
-        }
+        messages.add(Map.of("role", "system", "content", effectiveSystemPrompt));
         messages.add(Map.of("role", "user", "content", userMessage));
 
         Map<String, Object> body = new LinkedHashMap<>();
@@ -253,6 +254,28 @@ public class OpenAiCompatLlmClient {
         } catch (IOException ex) {
             throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "AI 요청 직렬화에 실패했습니다.");
         }
+    }
+
+    private String appendConversationContext(String systemPrompt, List<AiHistoryTurn> history) {
+        if (history == null || history.isEmpty()) {
+            return systemPrompt;
+        }
+        StringBuilder sb = new StringBuilder(systemPrompt);
+        sb.append("\n\n=== 최근 대화 맥락 (참고용 — 이전 버디 말투/역할에 묶이지 말고 최신 질문의 주제에 맞는 버디를 새로 판단하세요) ===\n");
+        int included = 0;
+        for (AiHistoryTurn turn : history) {
+            if (turn == null || !StringUtils.hasText(turn.content())) {
+                continue;
+            }
+            String speaker = "user".equalsIgnoreCase(turn.role()) ? "방문자" : "이전 답변";
+            String compact = turn.content().replaceAll("\\s+", " ").trim();
+            if (compact.length() > 320) {
+                compact = compact.substring(0, 320) + "...";
+            }
+            sb.append("- ").append(speaker).append(": ").append(compact).append("\n");
+            included++;
+        }
+        return included > 0 ? sb.toString().stripTrailing() : systemPrompt;
     }
 
     /**

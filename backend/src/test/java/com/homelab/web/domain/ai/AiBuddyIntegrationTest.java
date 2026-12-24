@@ -182,6 +182,7 @@ class AiBuddyIntegrationTest {
 
             boolean isThinkOnly = reqBody.contains("__THINK_ONLY__");
             boolean isWhitespaceOnly = reqBody.contains("__WHITESPACE_ONLY__");
+            boolean isWrappedTag = reqBody.contains("__WRAPPED_BUDDY_TAG__");
             boolean isAutoRoute = reqBody.contains("[BUDDY:buggy]");
             String sseBody;
             if (isThinkOnly) {
@@ -196,6 +197,17 @@ class AiBuddyIntegrationTest {
             } else if (isWhitespaceOnly) {
                 sseBody = String.join("\n",
                         "data: {\"choices\":[{\"delta\":{\"content\":\"   \\n  \"}}]}",
+                        "",
+                        "data: [DONE]",
+                        ""
+                );
+            } else if (isWrappedTag && isAutoRoute) {
+                sseBody = String.join("\n",
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"**[BUD\"}}]}",
+                        "",
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"DY:pip]**\\n\"}}]}",
+                        "",
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"1. 핵심부터 압축해 드릴게요!\"}}]}",
                         "",
                         "data: [DONE]",
                         ""
@@ -658,10 +670,49 @@ class AiBuddyIntegrationTest {
         assertThat(ragContextBuilder.build("번들 크기 어떻게 줄였어?", null).buddyId()).isEqualTo("buggy");
         assertThat(ragContextBuilder.build("캐릭터 3마리 아이디어 어디서 얻었어?", null).buddyId()).isEqualTo("lumo");
         assertThat(ragContextBuilder.build("협업 스타일이 어때?", null).buddyId()).isEqualTo("lumo");
+        assertThat(ragContextBuilder.build("홈랩 만든 이유가 뭐야?", null).buddyId()).isEqualTo("lumo");
+
+        // 약한 키워드 1~2개만 걸린 애매한 질문은 LLM 1-pass 자동 라우팅에 위임해 주제 전환을 유연하게 처리
+        assertThat(ragContextBuilder.build("홈랩 만든 이유가 뭐야?", null).autoRouteByLlm()).isTrue();
+        // 명확한 단일 도메인 고득점 질문은 즉시 확정 라우팅
+        assertThat(ragContextBuilder.build("오늘 할 일 3줄 요약해 줘", null).autoRouteByLlm()).isFalse();
 
         // 할루시네이션 방지 규칙이 시스템 프롬프트에 포함되는지 확인
         String prompt = ragContextBuilder.build("Proxmox 메모리 설정 알려줘", "buggy").systemPrompt();
         assertThat(prompt).contains("컨텍스트에 근거가 부족하면 캐릭터 형식");
+    }
+
+    @Test
+    @DisplayName("멀티턴 이력이 있어도 raw assistant 메시지로 고착되지 않으며 마크다운으로 감싼 [BUDDY:...] 태그도 정상 전환한다")
+    void multiTurnHistoryDoesNotLockBuddyAndParsesWrappedBuddyTag() throws Exception {
+        aiProperties.setEnabled(true);
+
+        String body = performCompletedStream(
+                """
+                        {
+                          "message":"__WRAPPED_BUDDY_TAG__ 이거 뭐부터 시작하면 돼?",
+                          "history":[
+                            {"role":"user","content":"이 사이트는 어떻게 돌아가?"},
+                            {"role":"assistant","content":"buggy예요! Proxmox와 Docker Compose로 운영 중입니다."}
+                          ]
+                        }
+                        """,
+                "203.0.113.15",
+                null
+        );
+
+        assertThat(body).contains("event:meta");
+        assertThat(body).contains("\"buddyId\":\"pip\"");
+        assertThat(body).doesNotContain("[BUDDY:");
+        assertThat(extractStreamedDeltas(body)).isEqualTo("1. 핵심부터 압축해 드릴게요!");
+
+        // 이전 대화는 raw role:assistant 메시지가 아니라 system 프롬프트 참고 맥락으로만 전달됨
+        JsonNode sent = objectMapper.readTree(lastCapturedRequestBody.get());
+        assertThat(sent.path("messages")).hasSize(2);
+        assertThat(sent.path("messages").get(0).path("role").asText()).isEqualTo("system");
+        assertThat(sent.path("messages").get(0).path("content").asText()).contains("최근 대화 맥락");
+        assertThat(sent.path("messages").get(0).path("content").asText()).contains("Proxmox와 Docker Compose");
+        assertThat(sent.path("messages").get(1).path("role").asText()).isEqualTo("user");
     }
 
     @Test

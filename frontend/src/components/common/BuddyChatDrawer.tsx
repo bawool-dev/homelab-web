@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowRight, FileText, Send, Sparkles, Square, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import {
+  AUTO_QUICK_QUESTIONS,
   BUDDIES,
   BUDDY_LIST,
   OPEN_BUDDY_CHAT_EVENT,
@@ -12,6 +13,7 @@ import {
 } from '../../content/buddies';
 import {
   getAiEnabledStatus,
+  routeBuddy,
   streamBuddyAgent,
   submitBuddyFeedback,
   type BuddyCitation,
@@ -35,6 +37,7 @@ interface ChatMessage {
   feedback?: 'UP' | 'DOWN';
   feedbackPending?: boolean;
   pending?: boolean;
+  synthetic?: boolean;
 }
 
 const CONTEXT_QUICK_PROMPTS: Record<'POST' | 'PROJECT', string[]> = {
@@ -66,6 +69,7 @@ export function BuddyChatDrawer() {
       role: 'buddy',
       buddyId: 'buggy',
       text: BUDDIES.buggy.ragGreeting,
+      synthetic: true,
     },
   ]);
 
@@ -132,12 +136,13 @@ export function BuddyChatDrawer() {
     if (!text || (!interruptCurrent && thinking)) return;
 
     const effectiveForcedBuddy = overrideBuddy ?? pinnedBuddyRef.current ?? undefined;
-    const targetBuddy = effectiveForcedBuddy ?? activeBuddy;
+    const targetBuddy = effectiveForcedBuddy ?? routeBuddy(text).buddyId;
     const effectiveContext =
       overrideContext !== undefined ? overrideContext : docContextRef.current;
+    // UI 안내/인사말(synthetic)과 대기 중 버블은 대화 이력에서 제외해 이전 버디 페르소나 고착을 방지
     const recentHistory: BuddyHistoryTurn[] = messagesRef.current
+      .filter((m) => !m.synthetic && !m.pending && m.text.trim().length > 0)
       .slice(-4)
-      .filter((m) => m.text.trim().length > 0)
       .map((m) => ({
         role: m.role === 'user' ? 'user' : 'assistant',
         content: m.text.slice(0, 750),
@@ -147,11 +152,16 @@ export function BuddyChatDrawer() {
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
-    const botMsgId = `b-${Date.now()}`;
+    const now = Date.now();
+    const userMsgId = `u-${now}`;
+    const botMsgId = `b-${now}`;
+    if (!effectiveForcedBuddy) {
+      setActiveBuddy(targetBuddy);
+    }
     setMessages((prev) => [
       ...prev,
       {
-        id: `u-${Date.now()}`,
+        id: userMsgId,
         role: 'user',
         buddyId: targetBuddy,
         text,
@@ -179,17 +189,19 @@ export function BuddyChatDrawer() {
             setActiveBuddy(meta.buddyId);
             setMessages((prev) =>
               prev.map((m) =>
-                m.id === botMsgId
-                  ? {
-                      ...m,
-                      buddyId: meta.buddyId,
-                      leadLine: meta.leadLine,
-                      links: meta.links,
-                      citations: meta.citations,
-                      model: meta.model,
-                      source: meta.source,
-                    }
-                  : m,
+                m.id === userMsgId
+                  ? { ...m, buddyId: meta.buddyId }
+                  : m.id === botMsgId
+                    ? {
+                        ...m,
+                        buddyId: meta.buddyId,
+                        leadLine: meta.leadLine,
+                        links: meta.links,
+                        citations: meta.citations,
+                        model: meta.model,
+                        source: meta.source,
+                      }
+                    : m,
               ),
             );
           },
@@ -220,21 +232,23 @@ export function BuddyChatDrawer() {
       setActiveBuddy(reply.buddyId);
       setMessages((prev) =>
         prev.map((m) =>
-          m.id === botMsgId
-            ? {
-                ...m,
-                buddyId: reply.buddyId,
-                leadLine: reply.leadLine,
-                text: reply.answer,
-                links: reply.links,
-                citations: reply.citations,
-                model: reply.model,
-                source: reply.source,
-                queryLogId: reply.queryLogId,
-                feedbackToken: reply.feedbackToken,
-                pending: false,
-              }
-            : m,
+          m.id === userMsgId
+            ? { ...m, buddyId: reply.buddyId }
+            : m.id === botMsgId
+              ? {
+                  ...m,
+                  buddyId: reply.buddyId,
+                  leadLine: reply.leadLine,
+                  text: reply.answer,
+                  links: reply.links,
+                  citations: reply.citations,
+                  model: reply.model,
+                  source: reply.source,
+                  queryLogId: reply.queryLogId,
+                  feedbackToken: reply.feedbackToken,
+                  pending: false,
+                }
+              : m,
         ),
       );
     } catch {
@@ -351,6 +365,7 @@ export function BuddyChatDrawer() {
             role: 'buddy',
             buddyId: nextBuddy,
             text: `「${nextContext.title}」 내용을 펼쳐 두고 기다리고 있어요! 궁금한 부분을 바로 물어보세요.`,
+            synthetic: true,
           },
         ]);
       } else {
@@ -364,6 +379,7 @@ export function BuddyChatDrawer() {
               role: 'buddy',
               buddyId: nextBuddy,
               text: BUDDIES[nextBuddy].ragGreeting,
+              synthetic: true,
             },
           ];
         });
@@ -392,6 +408,7 @@ export function BuddyChatDrawer() {
         role: 'buddy',
         buddyId: nextId,
         text: BUDDIES[nextId].ragGreeting,
+        synthetic: true,
       },
     ]);
   };
@@ -681,7 +698,9 @@ export function BuddyChatDrawer() {
                   ? aiEnabled
                     ? CONTEXT_QUICK_PROMPTS[docContext.type]
                     : [docContext.type === 'POST' ? '이 글 핵심만 요약해 줘' : '이 프로젝트 핵심만 요약해 줘']
-                  : buddy.quickQuestions
+                  : pinnedBuddy
+                    ? buddy.quickQuestions
+                    : AUTO_QUICK_QUESTIONS
                 ).map((q) => (
                   <button
                     key={q}

@@ -130,8 +130,8 @@ export const BUDDIES: Record<BuddyId, BuddyProfile> = {
     ragGreeting:
       '좋은 생각이야, 이렇게 묶어보면 어떨까? 따뜻한 아이디어 지킴이 lumo야 ✨ 글쓰기, 브레인스토밍, 기획 구조화나 일상 생각 정리를 도와줄게.',
     quickQuestions: [
-      '어떤 개발자인지 핵심만 알려줘',
-      '주로 사용하는 기술 스택은 뭐야?',
+      '어떤 개발자인지 소개해 줘',
+      '개발자 경력과 강점이 궁금해',
       '홈랩을 직접 운영하게 된 계기가 궁금해',
     ],
   },
@@ -173,14 +173,21 @@ export const BUDDIES: Record<BuddyId, BuddyProfile> = {
     ragGreeting:
       '좋아! 지금 바로 해치우자! 에너지 넘치는 행동대장 pip이야! 할 일 정리, 일정 체크, 3줄 요약이나 프로젝트 구경까지 빠르게 도와줄게!',
     quickQuestions: [
-      '대표 프로젝트 하나만 소개해 줘',
-      '로컬 AI는 어떤 구조로 연동했어?',
-      '최근에 개선한 성능·안정성 작업 알려줘',
+      '대표 프로젝트 3줄로 요약해 줘',
+      '배포 전 체크리스트 알려줘',
+      '성능 최적화 핵심만 3줄 요약해 줘',
     ],
   },
 };
 
 export const BUDDY_LIST: BuddyProfile[] = [BUDDIES.buggy, BUDDIES.lumo, BUDDIES.pip];
+
+/** Balanced 3-buddy starter questions used when Chat Drawer is in Auto mode */
+export const AUTO_QUICK_QUESTIONS: string[] = [
+  '이 사이트는 어떻게 돌아가?',
+  '어떤 개발자인지 소개해 줘',
+  '대표 프로젝트 3줄로 요약해 줘',
+];
 
 /** Custom browser event name to open the AI RAG Buddy drawer from anywhere */
 export const OPEN_BUDDY_CHAT_EVENT = 'bwlab:open-buddy-chat';

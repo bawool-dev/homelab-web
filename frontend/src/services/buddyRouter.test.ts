@@ -371,6 +371,39 @@ describe('buddyRouter 20-question chatbot regression suite', () => {
     expect(routeBuddy('도커 트러블슈팅 핵심만 3줄 요약해 줘').buddyId).toBe('pip');
     expect(routeBuddy('배포 전 체크리스트 알려줘').buddyId).toBe('pip');
     expect(routeBuddy('이 글 핵심만 3줄로 정리해 줘').buddyId).toBe('pip');
+    expect(routeBuddy('홈랩 만든 이유가 뭐야?').buddyId).toBe('lumo');
+  });
+
+  it('Q26. 서버 SSE meta에서 다른 버디로 전환되면 route.reason과 matchedKeywords도 전환된 버디 기준으로 동기화된다', async () => {
+    const encoder = new TextEncoder();
+    const ssePayload = [
+      'event:meta',
+      'data:{"buddyId":"lumo","leadLine":"따뜻하게 흐름부터 정리해 볼게요 ✨","links":[]}',
+      '',
+      'event:delta',
+      'data:{"text":"홈랩을 직접 운영하며 경험을 쌓고 싶었어요."}',
+      '',
+      'event:done',
+      'data:{"done":true,"queryLogId":101,"feedbackToken":"tok-switch-101"}',
+      '',
+    ].join('\n');
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode(ssePayload));
+        controller.close();
+      },
+    });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
+    );
+
+    // 프론트 사전 라우팅은 buggy이지만 서버 LLM이 lumo로 전환한 경우
+    const res = await streamBuddyAgent('홈랩 서버 이야기가 궁금해');
+    expect(res.buddyId).toBe('lumo');
+    expect(res.route.buddyId).toBe('lumo');
+    expect(res.route.reason).toContain('아이디어');
+    expect(res.route.matchedKeywords).toEqual([]);
   });
 
   it('Q24. 사용자가 응답 중지(AbortController)를 누르면 오프라인 폴백 없이 즉시 aborted: true로 종료한다', async () => {
