@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { ArrowUpRight, FolderGit2, MessageCircle } from 'lucide-react';
@@ -25,8 +25,10 @@ export function ProjectListPage() {
   const [result, setResult] = useState<PageResponse<ProjectSummary> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const reqSeqRef = useRef(0);
 
   const load = () => {
+    const seq = ++reqSeqRef.current;
     setLoading(true);
     setError(null);
     publicApi
@@ -35,9 +37,19 @@ export function ProjectListPage() {
         page,
         size: 20,
       })
-      .then(setResult)
-      .catch((err) => setError(extractApiError(err).message))
-      .finally(() => setLoading(false));
+      .then((res) => {
+        if (seq !== reqSeqRef.current) return;
+        setResult(res);
+      })
+      .catch((err) => {
+        if (seq !== reqSeqRef.current) return;
+        setError(extractApiError(err).message);
+      })
+      .finally(() => {
+        if (seq === reqSeqRef.current) {
+          setLoading(false);
+        }
+      });
   };
 
   useEffect(() => {

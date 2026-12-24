@@ -201,7 +201,7 @@ export function AdminLayout() {
             </button>
           </div>
         </div>
-        <nav className="flex gap-1.5 overflow-x-auto border-t border-[#E8DFD3]/70 px-3 py-2">
+        <nav className="flex gap-1.5 overflow-x-auto border-t border-[#E8DFD3]/70 px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {ALL_ADMIN_MENUS.map(({ to, label, end }) => (
             <NavLink
               key={to}

@@ -1,5 +1,5 @@
-import { lazy, Suspense } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { lazy, Suspense, useEffect } from 'react';
+import { Route, Routes, useLocation } from 'react-router-dom';
 import { PublicLayout } from './components/layout/PublicLayout';
 import { LoadingView, NotFoundPage } from './components/common/StateViews';
 import { HomePage } from './pages/public/HomePage';
@@ -34,41 +34,52 @@ function RouteFallback() {
   );
 }
 
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+}
+
 export function App() {
   return (
-    <Suspense fallback={<RouteFallback />}>
-      <Routes>
-        {/* 공개 6화면 + 404 */}
-        <Route element={<PublicLayout />}>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/about" element={<AboutPage />} />
-          <Route path="/lab" element={<LabListPage />} />
-          <Route path="/lab/:slug" element={<LabDetailPage />} />
-          <Route path="/projects" element={<ProjectListPage />} />
-          <Route path="/projects/:slug" element={<ProjectDetailPage />} />
-          <Route path="*" element={<NotFoundPage />} />
-        </Route>
+    <>
+      <ScrollToTop />
+      <Suspense fallback={<RouteFallback />}>
+        <Routes>
+          {/* 공개 6화면 + 404 */}
+          <Route element={<PublicLayout />}>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/about" element={<AboutPage />} />
+            <Route path="/lab" element={<LabListPage />} />
+            <Route path="/lab/:slug" element={<LabDetailPage />} />
+            <Route path="/projects" element={<ProjectListPage />} />
+            <Route path="/projects/:slug" element={<ProjectDetailPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
 
-        {/* 관리자 로그인 */}
-        <Route path="/admin/login" element={<AdminLoginPage />} />
+          {/* 관리자 로그인 */}
+          <Route path="/admin/login" element={<AdminLoginPage />} />
 
-        {/* 관리자 보호 영역 (AdminLayout 내부 인증 가드) */}
-        <Route path="/admin" element={<AdminLayout />}>
-          <Route index element={<AdminDashboardPage />} />
-          <Route path="posts" element={<AdminPostListPage />} />
-          <Route path="posts/new" element={<AdminPostFormPage />} />
-          <Route path="posts/:id/edit" element={<AdminPostFormPage />} />
-          <Route path="projects" element={<AdminProjectListPage />} />
-          <Route path="projects/new" element={<AdminProjectFormPage />} />
-          <Route path="projects/:id/edit" element={<AdminProjectFormPage />} />
-          <Route path="profile" element={<AdminProfilePage />} />
-          <Route path="media" element={<AdminMediaPage />} />
-          <Route path="diary" element={<AdminDiaryPage />} />
-          <Route path="schedule" element={<AdminSchedulePage />} />
-          <Route path="todos" element={<AdminTodoPage />} />
-          <Route path="assistant" element={<AdminAssistantPage />} />
-        </Route>
-      </Routes>
-    </Suspense>
+          {/* 관리자 보호 영역 (AdminLayout 내부 인증 가드) */}
+          <Route path="/admin" element={<AdminLayout />}>
+            <Route index element={<AdminDashboardPage />} />
+            <Route path="posts" element={<AdminPostListPage />} />
+            <Route path="posts/new" element={<AdminPostFormPage />} />
+            <Route path="posts/:id/edit" element={<AdminPostFormPage />} />
+            <Route path="projects" element={<AdminProjectListPage />} />
+            <Route path="projects/new" element={<AdminProjectFormPage />} />
+            <Route path="projects/:id/edit" element={<AdminProjectFormPage />} />
+            <Route path="profile" element={<AdminProfilePage />} />
+            <Route path="media" element={<AdminMediaPage />} />
+            <Route path="diary" element={<AdminDiaryPage />} />
+            <Route path="schedule" element={<AdminSchedulePage />} />
+            <Route path="todos" element={<AdminTodoPage />} />
+            <Route path="assistant" element={<AdminAssistantPage />} />
+          </Route>
+        </Routes>
+      </Suspense>
+    </>
   );
 }

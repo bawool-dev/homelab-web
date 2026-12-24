@@ -1108,7 +1108,7 @@ export function Hero({ headline }: HeroProps) {
                   “{agentReply.leadLine}”
                 </p>
 
-                <div className="mt-1.5 min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain pr-1.5">
+                <div className="mt-1.5 min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain pr-1.5 [overflow-anchor:none]">
                   <BuddyMessageText
                     text={agentReply.answer}
                     className="text-xs leading-relaxed text-[#3A322C] sm:text-sm"

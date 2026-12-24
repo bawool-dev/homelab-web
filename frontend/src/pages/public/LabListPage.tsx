@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { ArrowUpRight, MessageCircle, Search, X } from 'lucide-react';
@@ -22,6 +22,7 @@ export function LabListPage() {
   const [result, setResult] = useState<PageResponse<PostSummary> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const reqSeqRef = useRef(0);
 
   useEffect(() => {
     setSearchInput(query);
@@ -32,6 +33,7 @@ export function LabListPage() {
   }, []);
 
   const loadPosts = () => {
+    const seq = ++reqSeqRef.current;
     setLoading(true);
     setError(null);
     publicApi
@@ -41,9 +43,19 @@ export function LabListPage() {
         page,
         size: 10,
       })
-      .then(setResult)
-      .catch((err) => setError(extractApiError(err).message))
-      .finally(() => setLoading(false));
+      .then((res) => {
+        if (seq !== reqSeqRef.current) return;
+        setResult(res);
+      })
+      .catch((err) => {
+        if (seq !== reqSeqRef.current) return;
+        setError(extractApiError(err).message);
+      })
+      .finally(() => {
+        if (seq === reqSeqRef.current) {
+          setLoading(false);
+        }
+      });
   };
 
   useEffect(() => {

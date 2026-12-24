@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  ArrowDown,
   ArrowRight,
   Check,
   Copy,
@@ -78,6 +79,7 @@ export function BuddyChatDrawer() {
   const [thinking, setThinking] = useState(false);
   const [thinkingStep, setThinkingStep] = useState(0);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome-buggy',
@@ -89,6 +91,8 @@ export function BuddyChatDrawer() {
   ]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const userScrolledUpRef = useRef(false);
+  const lastScrollTopRef = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const docContextRef = useRef<BuddyChatContext | null>(null);
   const pinnedBuddyRef = useRef<BuddyId | null>(null);
@@ -180,6 +184,8 @@ export function BuddyChatDrawer() {
     const now = Date.now();
     const userMsgId = `u-${now}`;
     const botMsgId = `b-${now}`;
+    userScrolledUpRef.current = false;
+    setShowScrollToBottom(false);
     if (!effectiveForcedBuddy) {
       setActiveBuddy(targetBuddy);
     }
@@ -315,6 +321,8 @@ export function BuddyChatDrawer() {
     setThinking(false);
     setInput('');
     setCopiedMsgId(null);
+    userScrolledUpRef.current = false;
+    setShowScrollToBottom(false);
     setPinnedBuddy(null);
     pinnedBuddyRef.current = null;
     setDocContext(null);
@@ -455,10 +463,58 @@ export function BuddyChatDrawer() {
   }, [activeBuddy, thinking]);
 
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    if (!open) return;
+    userScrolledUpRef.current = false;
+    setShowScrollToBottom(false);
+    const frame = window.requestAnimationFrame(() => {
+      const el = scrollRef.current;
+      if (!el) return;
+      el.scrollTop = el.scrollHeight;
+      lastScrollTopRef.current = el.scrollTop;
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [open]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (!userScrolledUpRef.current) {
+      el.scrollTop = el.scrollHeight;
+      lastScrollTopRef.current = el.scrollTop;
+    } else {
+      const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+      setShowScrollToBottom(distanceFromBottom > 24);
     }
-  }, [messages, thinking, open]);
+  }, [messages, thinking]);
+
+  const handleThreadScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const scrolledUp = el.scrollTop < lastScrollTopRef.current - 2;
+    lastScrollTopRef.current = el.scrollTop;
+
+    if (scrolledUp) {
+      userScrolledUpRef.current = true;
+      setShowScrollToBottom(distanceFromBottom > 16);
+      return;
+    }
+    if (distanceFromBottom <= 8) {
+      userScrolledUpRef.current = false;
+      setShowScrollToBottom(false);
+    } else if (userScrolledUpRef.current) {
+      setShowScrollToBottom(true);
+    }
+  };
+
+  const scrollToBottom = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    userScrolledUpRef.current = false;
+    setShowScrollToBottom(false);
+    el.scrollTop = el.scrollHeight;
+    lastScrollTopRef.current = el.scrollTop;
+  };
 
   const switchBuddy = (nextId: BuddyId | null) => {
     setPinnedBuddy(nextId);
@@ -628,7 +684,25 @@ export function BuddyChatDrawer() {
             </div>
 
             {/* Message Thread */}
-            <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
+            <div className="relative flex min-h-0 flex-1 flex-col">
+              <div
+                ref={scrollRef}
+                onScroll={handleThreadScroll}
+                onWheel={(e) => {
+                  if (e.deltaY < 0) {
+                    userScrolledUpRef.current = true;
+                  }
+                }}
+                onTouchMove={() => {
+                  const el = scrollRef.current;
+                  if (!el) return;
+                  const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+                  if (distanceFromBottom > 12) {
+                    userScrolledUpRef.current = true;
+                  }
+                }}
+                className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4 [overflow-anchor:none]"
+              >
               {messages.map((msg, msgIdx) => {
                 const msgBuddy = BUDDIES[msg.buddyId];
                 const isStreamingBubble = thinking && msgIdx === messages.length - 1;
@@ -788,6 +862,19 @@ export function BuddyChatDrawer() {
                   </div>
                 );
               })}
+              </div>
+
+              {showScrollToBottom && (
+                <button
+                  type="button"
+                  onClick={scrollToBottom}
+                  aria-label="맨 아래로 이동"
+                  className="absolute bottom-3 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1 rounded-full border border-[#DFD4C4] bg-white/95 px-3 py-1 text-[11px] font-semibold text-[#4A4038] shadow-md backdrop-blur-sm transition-colors hover:border-[#2B2520] hover:text-[#2B2520]"
+                >
+                  <ArrowDown className="h-3 w-3" />
+                  <span>최신 내용 보기</span>
+                </button>
+              )}
             </div>
 
             {/* Quick Prompt Chips (clean scrollbar-free horizontal row) */}

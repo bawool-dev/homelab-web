@@ -28,6 +28,10 @@ export function PublicLayout() {
     return () => window.removeEventListener(ADMIN_UNLOCK_EVENT, handleUnlock);
   }, []);
 
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [location.pathname]);
+
   return (
     <div className="flex min-h-screen flex-col bg-[#FAF8F3] text-[#2B2520]">
       {/* Warm, Practical Sticky Top Bar */}
