@@ -56,6 +56,7 @@
   - **대시보드·비서실 애니메이션 & 반말 페르소나:** 대시보드 인터랙티브 컴패니언([LouisCompanionBanner.tsx](../frontend/src/components/admin/LouisCompanionBanner.tsx) — 오늘 일정/할 일/다이어리 기반 실시간 멘트·쓰다듬기·간식 주기·파티클), 로그인·사이드바·비서실 애니메이션 및 친근한 반말·애교·간식 페르소나 적용
   - **루이 일반 AI 자유 대화 SSE 스트리밍(`POST /api/v1/admin/ai/chat/stream`):** 공개 3버디(RAG 전용)와 달리 코딩·인프라·번역·일상 질문까지 자유 답변 지원, 선택적 비공개 기록 참고(`includePersonalContext`), `LouisHistoryTurn`(1,500자) 및 `주인님`/`루이` 화자·줄바꿈 보존, 공개 `ai_query_log` 완전 격리, Nginx `/api/v1/admin/ai/` 스트리밍 버퍼링 해제, 4차 감사 5건 일괄 보완 — 백엔드 **47/47** · 프론트 Vitest **34/34** · 빌드 통과
   - **실서버 배포 & 24h 야간 안정성 검증 개시(`2026-12-25 22:34 KST`):** `ubuntu-web01` 최신 `3068d26` 반영 완료(`homelab-nginx`/`homelab-app`/`homelab-db`/`uptime-kuma` 전 컨테이너 `healthy`, 메모리 `1.3Gi / 3.8Gi`, `Swap 268Ki`)
+- [진행 예정] **Cloudflare Workers 서버 휴식·점검 자동 안내 페이지 (`HTTP 503 + Retry-After`)** 및 **버디 캐릭터 기반 커스텀 에러 페이지(`404` · `500/502/503` · `ErrorBoundary`) 일괄 고도화**
 - [진행 예정] `CT 101` 64GB 환경 리소스 조정 및 `ai-benchmark.mjs` 실측 비교, **`06. 가상화 전산실 및 통합 관제` Phase 1~4 구축**
 - [미착수] 후속 과제(64GB 환경 Q4 vs Q6/Q8·대형 MoE 모델 비교, VLAN 50 CORP 확장, Spring Boot 4.x 마이그레이션)
 
