@@ -54,6 +54,93 @@ function createInitialSnapshot(): HeroBuddySnapshot {
   };
 }
 
+function isValidBuddyId(id: unknown): id is BuddyId {
+  return id === 'buggy' || id === 'lumo' || id === 'pip';
+}
+
+function isValidFeedback(val: unknown): val is 'UP' | 'DOWN' {
+  return val === 'UP' || val === 'DOWN';
+}
+
+function sanitizeAgentReply(raw: unknown): BuddyAgentResponse | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const candidate = raw as Partial<BuddyAgentResponse>;
+  if (typeof candidate.answer !== 'string' || !candidate.answer.trim()) {
+    return null;
+  }
+  const buddyId: BuddyId = isValidBuddyId(candidate.buddyId) ? candidate.buddyId : 'buggy';
+  const rawRoute = candidate.route;
+  const safeRoute =
+    rawRoute &&
+    typeof rawRoute === 'object' &&
+    isValidBuddyId(rawRoute.buddyId) &&
+    typeof rawRoute.reason === 'string' &&
+    Array.isArray(rawRoute.matchedKeywords)
+      ? {
+          buddyId: rawRoute.buddyId,
+          reason: rawRoute.reason,
+          matchedKeywords: rawRoute.matchedKeywords.filter((k): k is string => typeof k === 'string'),
+          confidence:
+            rawRoute.confidence === 'high' || rawRoute.confidence === 'medium' || rawRoute.confidence === 'default'
+              ? rawRoute.confidence
+              : ('high' as const),
+        }
+      : {
+          buddyId,
+          reason: getBuddyRouteReason(buddyId),
+          matchedKeywords: [] as string[],
+          confidence: 'high' as const,
+        };
+
+  return {
+    buddyId,
+    route: safeRoute,
+    leadLine: typeof candidate.leadLine === 'string' ? candidate.leadLine : '',
+    answer: candidate.answer,
+    links: Array.isArray(candidate.links) ? candidate.links : undefined,
+    citations: Array.isArray(candidate.citations) ? candidate.citations : undefined,
+    model: typeof candidate.model === 'string' ? candidate.model : undefined,
+    source: candidate.source === 'mock-router' ? 'mock-router' : 'rag-api',
+    queryLogId: typeof candidate.queryLogId === 'number' ? candidate.queryLogId : undefined,
+    feedbackToken: typeof candidate.feedbackToken === 'string' ? candidate.feedbackToken : undefined,
+  };
+}
+
+function sanitizeTurns(raw: unknown): BuddyChatHandoff[] {
+  if (!Array.isArray(raw)) return [];
+  const valid: BuddyChatHandoff[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const candidate = item as Partial<BuddyChatHandoff>;
+    if (
+      typeof candidate.question === 'string' &&
+      candidate.reply &&
+      typeof candidate.reply === 'object' &&
+      isValidBuddyId(candidate.reply.buddyId) &&
+      typeof candidate.reply.answer === 'string' &&
+      candidate.reply.answer.trim().length > 0
+    ) {
+      valid.push({
+        question: candidate.question,
+        reply: {
+          buddyId: candidate.reply.buddyId,
+          leadLine: typeof candidate.reply.leadLine === 'string' ? candidate.reply.leadLine : undefined,
+          answer: candidate.reply.answer,
+          links: Array.isArray(candidate.reply.links) ? candidate.reply.links : undefined,
+          citations: Array.isArray(candidate.reply.citations) ? candidate.reply.citations : undefined,
+          model: typeof candidate.reply.model === 'string' ? candidate.reply.model : undefined,
+          source: candidate.reply.source === 'mock-router' ? 'mock-router' : 'rag-api',
+          queryLogId: typeof candidate.reply.queryLogId === 'number' ? candidate.reply.queryLogId : undefined,
+          feedbackToken:
+            typeof candidate.reply.feedbackToken === 'string' ? candidate.reply.feedbackToken : undefined,
+          feedback: isValidFeedback(candidate.reply.feedback) ? candidate.reply.feedback : undefined,
+        },
+      });
+    }
+  }
+  return valid.slice(-8);
+}
+
 function loadPersistedSnapshot(): HeroBuddySnapshot {
   const base = createInitialSnapshot();
   if (typeof window === 'undefined') return base;
@@ -61,10 +148,11 @@ function loadPersistedSnapshot(): HeroBuddySnapshot {
     const raw = window.sessionStorage.getItem(STORAGE_KEY);
     if (!raw) return base;
     const parsed = JSON.parse(raw) as Partial<PersistedHeroSession>;
-    if (!parsed.agentReply || !parsed.agentReply.answer?.trim()) {
+    const safeReply = sanitizeAgentReply(parsed.agentReply);
+    if (!safeReply) {
       return base;
     }
-    const turns = Array.isArray(parsed.heroTurns) ? parsed.heroTurns.slice(-8) : [];
+    const turns = sanitizeTurns(parsed.heroTurns);
     const totalTurns =
       typeof parsed.totalTurns === 'number' && parsed.totalTurns >= turns.length
         ? parsed.totalTurns
@@ -73,16 +161,16 @@ function loadPersistedSnapshot(): HeroBuddySnapshot {
       ...base,
       stageMode: 'responding',
       submittedQuestion: typeof parsed.submittedQuestion === 'string' ? parsed.submittedQuestion : '',
-      submittedBuddyId: parsed.submittedBuddyId ?? parsed.agentReply.buddyId,
-      previousBuddyId: parsed.previousBuddyId ?? null,
+      submittedBuddyId: isValidBuddyId(parsed.submittedBuddyId) ? parsed.submittedBuddyId : safeReply.buddyId,
+      previousBuddyId: isValidBuddyId(parsed.previousBuddyId) ? parsed.previousBuddyId : null,
       activeTurnNumber:
         typeof parsed.activeTurnNumber === 'number' && parsed.activeTurnNumber > 0
           ? parsed.activeTurnNumber
           : Math.max(1, totalTurns),
-      agentReply: parsed.agentReply,
+      agentReply: safeReply,
       heroTurns: turns,
       totalTurns,
-      replyFeedback: parsed.replyFeedback ?? null,
+      replyFeedback: isValidFeedback(parsed.replyFeedback) ? parsed.replyFeedback : null,
     };
   } catch {
     return base;
@@ -91,6 +179,8 @@ function loadPersistedSnapshot(): HeroBuddySnapshot {
 
 function persistSnapshot(snap: HeroBuddySnapshot) {
   if (typeof window === 'undefined') return;
+  // 스트리밍·생각 중 미완성 상태로는 sessionStorage를 덮어쓰거나 삭제하지 않음
+  if (snap.thinking || snap.streaming) return;
   try {
     if (snap.stageMode !== 'responding' || !snap.agentReply?.answer.trim()) {
       window.sessionStorage.removeItem(STORAGE_KEY);
@@ -133,6 +223,14 @@ function subscribe(listener: () => void) {
 
 export function getHeroBuddySnapshot(): HeroBuddySnapshot {
   return snapshot;
+}
+
+export function hydrateHeroStoreFromStorage(): HeroBuddySnapshot {
+  activeController?.abort();
+  activeController = null;
+  const loaded = loadPersistedSnapshot();
+  emit(loaded, false);
+  return loaded;
 }
 
 export function useHeroBuddyStore(): HeroBuddySnapshot {
@@ -191,8 +289,9 @@ export async function submitHeroPrompt(rawText: string): Promise<void> {
   });
 
   const buildUpdatedTurns = (finalReply: BuddyAgentResponse) => {
+    const latestTurns = snapshot.heroTurns;
     if (!finalReply.answer.trim()) {
-      return { heroTurns: priorTurns, totalTurns: priorTotalTurns };
+      return { heroTurns: latestTurns, totalTurns: priorTotalTurns };
     }
     const completedTurn: BuddyChatHandoff = {
       question: text,
@@ -209,7 +308,7 @@ export async function submitHeroPrompt(rawText: string): Promise<void> {
       },
     };
     return {
-      heroTurns: [...priorTurns, completedTurn].slice(-8),
+      heroTurns: [...latestTurns, completedTurn].slice(-8),
       totalTurns: priorTotalTurns + 1,
     };
   };
@@ -268,35 +367,37 @@ export async function submitHeroPrompt(rawText: string): Promise<void> {
 
     if (reply.aborted) {
       if (!reply.answer.trim()) {
-        if (lastTurn) {
+        const latestTurns = snapshot.heroTurns;
+        const latestLastTurn = latestTurns.length > 0 ? latestTurns[latestTurns.length - 1] : null;
+        if (latestLastTurn) {
           emit(
             {
               ...snapshot,
               stageMode: 'responding',
-              submittedQuestion: lastTurn.question,
-              submittedBuddyId: lastTurn.reply.buddyId,
+              submittedQuestion: latestLastTurn.question,
+              submittedBuddyId: latestLastTurn.reply.buddyId,
               activeTurnNumber: priorTotalTurns,
               previousBuddyId:
-                priorTurns.length >= 2 ? priorTurns[priorTurns.length - 2].reply.buddyId : null,
-              replyFeedback: lastTurn.reply.feedback ?? null,
+                latestTurns.length >= 2 ? latestTurns[latestTurns.length - 2].reply.buddyId : null,
+              replyFeedback: latestLastTurn.reply.feedback ?? null,
               thinking: false,
               streaming: false,
               agentReply: {
-                buddyId: lastTurn.reply.buddyId,
+                buddyId: latestLastTurn.reply.buddyId,
                 route: {
-                  buddyId: lastTurn.reply.buddyId,
-                  reason: getBuddyRouteReason(lastTurn.reply.buddyId),
+                  buddyId: latestLastTurn.reply.buddyId,
+                  reason: getBuddyRouteReason(latestLastTurn.reply.buddyId),
                   matchedKeywords: [],
                   confidence: 'high',
                 },
-                leadLine: lastTurn.reply.leadLine ?? '',
-                answer: lastTurn.reply.answer,
-                links: lastTurn.reply.links,
-                citations: lastTurn.reply.citations,
-                model: lastTurn.reply.model,
-                source: lastTurn.reply.source ?? 'rag-api',
-                queryLogId: lastTurn.reply.queryLogId,
-                feedbackToken: lastTurn.reply.feedbackToken,
+                leadLine: latestLastTurn.reply.leadLine ?? '',
+                answer: latestLastTurn.reply.answer,
+                links: latestLastTurn.reply.links,
+                citations: latestLastTurn.reply.citations,
+                model: latestLastTurn.reply.model,
+                source: latestLastTurn.reply.source ?? 'rag-api',
+                queryLogId: latestLastTurn.reply.queryLogId,
+                feedbackToken: latestLastTurn.reply.feedbackToken,
               },
             },
             true,
@@ -388,7 +489,7 @@ export async function submitHeroFeedback(feedback: 'UP' | 'DOWN'): Promise<void>
           replyFeedback: isStillActive ? feedback : snapshot.replyFeedback,
           heroTurns: updatedTurns,
         },
-        true,
+        !snapshot.thinking && !snapshot.streaming,
       );
       return;
     }

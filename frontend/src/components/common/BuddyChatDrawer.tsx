@@ -100,19 +100,22 @@ function loadDrawerSession(): PersistedDrawerState {
     const raw = window.sessionStorage.getItem(DRAWER_STORAGE_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<PersistedDrawerState>;
-    const validMessages = Array.isArray(parsed.messages)
-      ? parsed.messages.filter(
-          (m): m is ChatMessage =>
-            Boolean(m) &&
-            typeof m.id === 'string' &&
-            (m.role === 'user' || m.role === 'buddy') &&
-            typeof m.text === 'string' &&
-            !m.pending,
-        )
-      : [];
-    if (validMessages.length === 0) return fallback;
     const validBuddy = (id: unknown): id is BuddyId =>
       id === 'buggy' || id === 'lumo' || id === 'pip';
+    const validMessages = Array.isArray(parsed.messages)
+      ? parsed.messages
+          .filter(
+            (m): m is ChatMessage =>
+              Boolean(m) &&
+              typeof m.id === 'string' &&
+              (m.role === 'user' || m.role === 'buddy') &&
+              validBuddy(m.buddyId) &&
+              typeof m.text === 'string' &&
+              !m.pending,
+          )
+          .map((m) => ({ ...m, feedbackPending: false }))
+      : [];
+    if (validMessages.length === 0) return fallback;
     return {
       activeBuddy: validBuddy(parsed.activeBuddy) ? parsed.activeBuddy : 'buggy',
       pinnedBuddy: validBuddy(parsed.pinnedBuddy) ? parsed.pinnedBuddy : null,
@@ -171,7 +174,10 @@ export function BuddyChatDrawer() {
   useEffect(() => {
     if (thinking || typeof window === 'undefined') return;
     try {
-      const completed = messages.filter((m) => !m.pending).slice(-40);
+      const completed = messages
+        .filter((m) => !m.pending)
+        .slice(-40)
+        .map(({ feedbackPending: _ignored, ...rest }) => rest);
       const hasRealConversation = completed.some((m) => !m.synthetic);
       if (!hasRealConversation) {
         window.sessionStorage.removeItem(DRAWER_STORAGE_KEY);
