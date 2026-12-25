@@ -50,6 +50,12 @@
   - **관리자 스튜디오 고도화:** 대시보드 AI 평가 8건 페이지네이션(`ff971e7`), 모바일 관리자 2열 그룹 드로어 메뉴(`AdminLayout` `backdrop-blur` 딤드 분리, `d2cbf7d`, `5d783c4`), 일정 캘린더 TODO 마감·다이어리 기분 통합 & 클릭 바로 조회(`AdminSchedulePage` ↔ `AdminDiaryPage` / `AdminTodoPage`)
   - **RAG 속도 최적화:** 전체 문서·소제목 스캔은 100% 유지하면서 경력·자기소개 전문 조건부 주입, 상위 섹션 압축(`520자`), 대표 프로젝트 2건 보충으로 CPU Prefill TTFT 단축(`b657f3d`, `6500e0c`) — 백엔드 **47/47** · 프론트 Vitest **30/30** · 빌드 통과
   - **실서버 배포 & 콘텐츠 발행:** `ubuntu-web01` 최신 배포 완료, IT Lab 6편 추가 발행(총 7편: 초기 배포 · VM/LXC 격리 · 로컬 AI 방어기 · 코드 감사 버그 5선 · HTTPS/TLS 실전 · 프론트 최적화 · 64GB+MoE 트레이드오프), `homelab-web` 대표 프로젝트(`og-cover.png` 썸네일 포함) 및 프로필 최신화 완료
+- [완료] 히어로/채팅 세션 보존 & 관리자 전용 포메라니안 AI 비서 `루이(Louis)` 구축 및 야간 무중단 운영 테스트 개시(`2026-12-25`, `1f08161..3068d26`):
+  - **세션 보존 & 안정성:** 히어로 외부 스토어([heroBuddyStore.ts](../frontend/src/services/heroBuddyStore.ts)) + `sessionStorage`로 SPA 페이지·탭 이동 중 백그라운드 스트리밍 유지, `BuddyChatDrawer` 세션 보존, 스키마 검증·피드백 레이스 가드 및 Vitest 회귀 테스트 추가 (프론트 **34/34**)
+  - **관리자 전용 포메라니안 `루이(Louis)` 캐릭터 & 노트북 이스터에그:** 시안 C 기반 투명 전신 스프라이트(`admin_pom_main.webp`, 20 KB) + 라벤더 원형 아바타(`admin_pom_avatar.webp`, 12 KB) 제작, 히어로·푸터 `Studio Admin` 칩 완전 제거 → `pip → lumo → buggy` 클릭 시에만 히어로 책상 노트북 화면이 켜지며 루이가 움직이는 이스터에그 구현(새로고침 시 화면 꺼짐 유지, `<a href="/admin/login">` 풀 이동으로 Cloudflare Access 호환)
+  - **대시보드·비서실 애니메이션 & 반말 페르소나:** 대시보드 인터랙티브 컴패니언([LouisCompanionBanner.tsx](../frontend/src/components/admin/LouisCompanionBanner.tsx) — 오늘 일정/할 일/다이어리 기반 실시간 멘트·쓰다듬기·간식 주기·파티클), 로그인·사이드바·비서실 애니메이션 및 친근한 반말·애교·간식 페르소나 적용
+  - **루이 일반 AI 자유 대화 SSE 스트리밍(`POST /api/v1/admin/ai/chat/stream`):** 공개 3버디(RAG 전용)와 달리 코딩·인프라·번역·일상 질문까지 자유 답변 지원, 선택적 비공개 기록 참고(`includePersonalContext`), `LouisHistoryTurn`(1,500자) 및 `주인님`/`루이` 화자·줄바꿈 보존, 공개 `ai_query_log` 완전 격리, Nginx `/api/v1/admin/ai/` 스트리밍 버퍼링 해제, 4차 감사 5건 일괄 보완 — 백엔드 **47/47** · 프론트 Vitest **34/34** · 빌드 통과
+  - **실서버 배포 & 24h 야간 안정성 검증 개시(`2026-12-25 22:34 KST`):** `ubuntu-web01` 최신 `3068d26` 반영 완료(`homelab-nginx`/`homelab-app`/`homelab-db`/`uptime-kuma` 전 컨테이너 `healthy`, 메모리 `1.3Gi / 3.8Gi`, `Swap 268Ki`)
 - [진행 예정] `CT 101` 64GB 환경 리소스 조정 및 `ai-benchmark.mjs` 실측 비교, **`06. 가상화 전산실 및 통합 관제` Phase 1~4 구축**
 - [미착수] 후속 과제(64GB 환경 Q4 vs Q6/Q8·대형 MoE 모델 비교, VLAN 50 CORP 확장, Spring Boot 4.x 마이그레이션)
 
