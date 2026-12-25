@@ -899,12 +899,19 @@ class AiBuddyIntegrationTest {
             assertThat(systemPrompt).contains("ZFS_ARC_MAX_TUNING_KEY_991");
             assertThat(systemPrompt).doesNotContain("경력 및 이력:");
 
-            // 1-2) 개발자 경력·소개 질문에서는 경력 및 이력 전문을 정상 주입
+            // 1-2) 개발자 경력·실무 경험 질문에서는 경력 전문 주입, 기술 선택 '이유' 질문에서는 경력 과주입 방지
             HomelabRagContextBuilder.RagPromptBundle careerBundle = ragContextBuilder.build(
-                    "개발자 경력과 강점 소개해줘",
+                    "실무 경험이 어떻게 돼?",
                     null
             );
             assertThat(careerBundle.systemPrompt()).contains("경력 및 이력:");
+
+            HomelabRagContextBuilder.RagPromptBundle techWhyBundle = ragContextBuilder.build(
+                    "ZFS_ARC_MAX_TUNING_KEY_991 방식을 선택한 이유가 뭐야?",
+                    null
+            );
+            assertThat(techWhyBundle.systemPrompt()).contains("ZFS_ARC_MAX_TUNING_KEY_991");
+            assertThat(techWhyBundle.systemPrompt()).doesNotContain("경력 및 이력:");
 
             JsonNode meta = extractEventJson(body, "meta");
             assertThat(meta.path("links").toString()).contains("/lab/rag-deep-section-test");

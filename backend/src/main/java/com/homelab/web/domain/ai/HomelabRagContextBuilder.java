@@ -55,12 +55,14 @@ public class HomelabRagContextBuilder {
 
     private static final List<String> PROFILE_DETAIL_CUES = List.of(
             "개발자", "소개", "자기소개", "경력", "이력", "강점", "장점", "역량",
+            "실무", "경험", "회사", "채용", "어필", "연차", "커리어", "직무", "전공",
             "프로필", "누구", "면접", "이직", "협업", "이메일", "연락", "계기",
-            "이유", "철학", "목표", "about", "bw", "성장"
+            "만든 이유", "운영 이유", "구축 이유", "시작한 이유", "직접 운영",
+            "철학", "목표", "about", "bw", "성장"
     );
 
     private static final int MAX_FOCUSED_CONTENT_CHARS = 1800;
-    private static final int MAX_SECTION_CHARS = 480;
+    private static final int MAX_SECTION_CHARS = 520;
 
     private static final List<String> BUGGY_HINTS = List.of(
             // 개발 · 에러 · 디버깅 · 백엔드/프론트
@@ -188,19 +190,25 @@ public class HomelabRagContextBuilder {
                 .limit(focusedPost != null ? 1 : 2)
                 .toList();
 
+        boolean portfolioOverview = isPortfolioOverviewQuery(userMessage);
+        int projectLimit = (focusedProject == null && (portfolioOverview || matchedPosts.isEmpty())) ? 2 : 1;
         List<ScoredProject> matchedProjects = visibleProjects.stream()
                 .filter(pr -> !pr.getSlug().equals(focusedProjectSlug))
                 .map(pr -> scoreProject(pr, keywords))
                 .filter(sp -> sp.score() > 0)
                 .sorted(Comparator.comparingInt(ScoredProject::score).reversed()
                         .thenComparing(sp -> sp.project().isFeatured(), Comparator.reverseOrder()))
-                .limit(1)
+                .limit(projectLimit)
                 .toList();
 
         // "조금 더 자세히 설명해 줘" 같은 짧은 꼬리 질문으로 현재 문장 매칭이 0건일 때만 직전 사용자 질문의 키워드로 RAG 보조 검색
         // (무관한 새 질문에 이전 턴 문서·인용 배지가 딸려 나오는 현상 방지)
         String lastUserMessage = findLastUserMessage(history);
         boolean likelyFollowUp = isLikelyFollowUpQuery(userMessage, keywords);
+        boolean followUpPortfolioOverview = likelyFollowUp
+                && matchedPosts.isEmpty()
+                && StringUtils.hasText(lastUserMessage)
+                && isPortfolioOverviewQuery(lastUserMessage);
         if (matchedPosts.isEmpty() && matchedProjects.isEmpty()
                 && focusedPost == null && focusedProject == null
                 && likelyFollowUp
@@ -214,25 +222,35 @@ public class HomelabRagContextBuilder {
                         .sorted(Comparator.comparingInt(ScoredPost::score).reversed())
                         .limit(2)
                         .toList();
+                int followUpProjectLimit = (followUpPortfolioOverview || matchedPosts.isEmpty()) ? 2 : 1;
                 matchedProjects = visibleProjects.stream()
                         .map(pr -> scoreProject(pr, followUpKeywords))
                         .filter(sp -> sp.score() > 0)
                         .sorted(Comparator.comparingInt(ScoredProject::score).reversed()
                                 .thenComparing(sp -> sp.project().isFeatured(), Comparator.reverseOrder()))
-                        .limit(1)
+                        .limit(followUpProjectLimit)
                         .toList();
             }
         }
 
-        // "대표 프로젝트 소개" 등 포트폴리오 총괄 질문인데 키워드 직매칭이 없으면 featured 프로젝트 최대 2건(각 핵심 1섹션) 제공
-        if (matchedProjects.isEmpty() && focusedProject == null
-                && (isPortfolioOverviewQuery(userMessage)
-                    || (likelyFollowUp && matchedPosts.isEmpty() && StringUtils.hasText(lastUserMessage) && isPortfolioOverviewQuery(lastUserMessage)))) {
-            matchedProjects = visibleProjects.stream()
-                    .filter(Project::isFeatured)
-                    .limit(2)
-                    .map(pr -> new ScoredProject(pr, 1, selectTopSections(splitMarkdownSections(pr.getContent()), keywords, 1)))
-                    .toList();
+        // "대표 프로젝트 소개/요약" 등 포트폴리오 총괄 질문에서는 직매칭이 0~1건뿐이어도 featured 프로젝트를 최대 2건까지 보충 제공
+        if (focusedProject == null && matchedProjects.size() < 2 && (portfolioOverview || followUpPortfolioOverview)) {
+            Set<String> existingSlugs = new LinkedHashSet<>();
+            List<ScoredProject> merged = new ArrayList<>(matchedProjects);
+            for (ScoredProject sp : matchedProjects) {
+                existingSlugs.add(sp.project().getSlug());
+            }
+            for (Project pr : visibleProjects) {
+                if (merged.size() >= 2) break;
+                if (!pr.isFeatured() || existingSlugs.contains(pr.getSlug())) continue;
+                merged.add(new ScoredProject(
+                        pr,
+                        1,
+                        selectTopSections(splitMarkdownSections(pr.getContent()), keywords, 1)
+                ));
+                existingSlugs.add(pr.getSlug());
+            }
+            matchedProjects = merged;
         }
 
         Map<String, AiLinkSuggestion> linkMap = new LinkedHashMap<>();
@@ -321,10 +339,10 @@ public class HomelabRagContextBuilder {
             ctx.append("\n");
         }
 
-        // 3) 매칭된 공개 프로젝트 (관련 섹션 중심; 포스트도 함께 매칭되면 1섹션으로 압축)
+        // 3) 매칭된 공개 프로젝트 (관련 섹션 중심; 포스트 동시 매칭 또는 2건 나란히 주입 시 각 1섹션으로 압축)
         if (!matchedProjects.isEmpty()) {
             ctx.append("[관련 공개 프로젝트]\n");
-            int projectSectionCap = matchedPosts.isEmpty() ? 2 : 1;
+            int projectSectionCap = (matchedPosts.isEmpty() && matchedProjects.size() == 1) ? 2 : 1;
             for (ScoredProject sp : matchedProjects) {
                 Project project = sp.project();
                 String path = "/projects/" + project.getSlug();
