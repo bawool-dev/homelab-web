@@ -465,7 +465,7 @@ public class HomelabRagContextBuilder {
         for (String hint : hints) {
             if (containsHint(text, hint)) {
                 if (PIP_STRONG_HINTS.contains(hint)) {
-                    score += 4;
+                    score += 5;
                 } else {
                     score += hint.length() >= 3 ? 2 : 1;
                 }

@@ -170,6 +170,8 @@ export function Hero({ headline }: HeroProps) {
   const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
   const [copiedReply, setCopiedReply] = useState(false);
   const heroTurnsRef = useRef<BuddyChatHandoff[]>([]);
+  const totalTurnsRef = useRef<number>(0);
+  const activeQueryLogIdRef = useRef<number | undefined>(undefined);
   const abortControllerRef = useRef<AbortController | null>(null);
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 640 : false,
@@ -210,6 +212,10 @@ export function Hero({ headline }: HeroProps) {
   useEffect(() => {
     stageModeRef.current = stageMode;
   }, [stageMode]);
+
+  useEffect(() => {
+    activeQueryLogIdRef.current = agentReply?.queryLogId;
+  }, [agentReply?.queryLogId]);
 
   // Autonomous roaming loop (runs ONLY in 'idle' mode; pauses when off-screen or prefers-reduced-motion; updates DOM directly)
   const isIdleStage = stageMode === 'idle';
@@ -472,9 +478,11 @@ export function Hero({ headline }: HeroProps) {
     setStreaming(false);
     setAgentReply(null);
     heroTurnsRef.current = [];
+    totalTurnsRef.current = 0;
     setHeroTurns([]);
     setPreviousBuddyId(null);
     setActiveTurnNumber(0);
+    setReplyFeedback(null);
     setSubmittedQuestion('');
     setSubmittedBuddyId(null);
     setStageMode('idle');
@@ -527,6 +535,7 @@ export function Hero({ headline }: HeroProps) {
     abortControllerRef.current = controller;
 
     const priorTurns = heroTurnsRef.current;
+    const priorTotalTurns = totalTurnsRef.current;
     const lastTurn = priorTurns.length > 0 ? priorTurns[priorTurns.length - 1] : null;
     const lastHeroBuddyId = lastTurn?.reply.buddyId;
     const rawRoute = routeBuddy(text);
@@ -548,7 +557,7 @@ export function Hero({ headline }: HeroProps) {
     setSubmittedQuestion(text);
     setSubmittedBuddyId(initialRoute.buddyId);
     setPreviousBuddyId(lastHeroBuddyId ?? null);
-    setActiveTurnNumber(priorTurns.length + 1);
+    setActiveTurnNumber(priorTotalTurns + 1);
     setQuestion('');
     setThinking(true);
     setStreaming(true);
@@ -556,6 +565,28 @@ export function Hero({ headline }: HeroProps) {
     setAgentReply(null);
     setReplyFeedback(null);
     setCopiedReply(false);
+
+    const commitHeroTurn = (finalReply: BuddyAgentResponse) => {
+      if (!finalReply.answer.trim()) return;
+      const completedTurn: BuddyChatHandoff = {
+        question: text,
+        reply: {
+          buddyId: finalReply.buddyId,
+          leadLine: finalReply.leadLine,
+          answer: finalReply.answer,
+          links: finalReply.links,
+          citations: finalReply.citations,
+          model: finalReply.model,
+          source: finalReply.source,
+          queryLogId: finalReply.queryLogId,
+          feedbackToken: finalReply.feedbackToken,
+        },
+      };
+      const updatedTurns = [...priorTurns, completedTurn].slice(-8);
+      heroTurnsRef.current = updatedTurns;
+      totalTurnsRef.current = priorTotalTurns + 1;
+      setHeroTurns(updatedTurns);
+    };
 
     try {
       const reply = await streamBuddyAgent(text, {
@@ -610,8 +641,9 @@ export function Hero({ headline }: HeroProps) {
           if (lastTurn) {
             setSubmittedQuestion(lastTurn.question);
             setSubmittedBuddyId(lastTurn.reply.buddyId);
-            setActiveTurnNumber(priorTurns.length);
+            setActiveTurnNumber(priorTotalTurns);
             setPreviousBuddyId(priorTurns.length >= 2 ? priorTurns[priorTurns.length - 2].reply.buddyId : null);
+            setReplyFeedback(lastTurn.reply.feedback ?? null);
             setAgentReply({
               buddyId: lastTurn.reply.buddyId,
               route: {
@@ -631,34 +663,18 @@ export function Hero({ headline }: HeroProps) {
             });
           } else {
             setAgentReply(null);
+            setActiveTurnNumber(0);
             setStageMode('idle');
           }
         } else {
           setAgentReply(reply);
+          commitHeroTurn(reply);
         }
         return;
       }
 
       setAgentReply(reply);
-      if (reply.answer.trim()) {
-        const completedTurn: BuddyChatHandoff = {
-          question: text,
-          reply: {
-            buddyId: reply.buddyId,
-            leadLine: reply.leadLine,
-            answer: reply.answer,
-            links: reply.links,
-            citations: reply.citations,
-            model: reply.model,
-            source: reply.source,
-            queryLogId: reply.queryLogId,
-            feedbackToken: reply.feedbackToken,
-          },
-        };
-        const updatedTurns = [...priorTurns, completedTurn].slice(-8);
-        heroTurnsRef.current = updatedTurns;
-        setHeroTurns(updatedTurns);
-      }
+      commitHeroTurn(reply);
     } catch {
       if (abortControllerRef.current !== controller) return;
       setAgentReply((prev) =>
@@ -695,6 +711,7 @@ export function Hero({ headline }: HeroProps) {
     abortControllerRef.current = null;
     setAgentReply(null);
     heroTurnsRef.current = [];
+    totalTurnsRef.current = 0;
     setHeroTurns([]);
     setPreviousBuddyId(null);
     setActiveTurnNumber(0);
@@ -710,12 +727,16 @@ export function Hero({ headline }: HeroProps) {
 
   const handleHeroFeedback = async (feedback: 'UP' | 'DOWN') => {
     if (!agentReply?.queryLogId || !agentReply.feedbackToken || feedbackSubmitting) return;
+    const targetQueryLogId = agentReply.queryLogId;
+    const targetFeedbackToken = agentReply.feedbackToken;
     setFeedbackSubmitting(true);
-    const ok = await submitBuddyFeedback(agentReply.queryLogId, agentReply.feedbackToken, feedback);
+    const ok = await submitBuddyFeedback(targetQueryLogId, targetFeedbackToken, feedback);
     if (ok) {
-      setReplyFeedback(feedback);
-      const updatedTurns = heroTurnsRef.current.map((turn, idx, arr) =>
-        idx === arr.length - 1
+      if (activeQueryLogIdRef.current === targetQueryLogId) {
+        setReplyFeedback(feedback);
+      }
+      const updatedTurns = heroTurnsRef.current.map((turn) =>
+        turn.reply.queryLogId === targetQueryLogId
           ? { ...turn, reply: { ...turn.reply, feedback } }
           : turn,
       );

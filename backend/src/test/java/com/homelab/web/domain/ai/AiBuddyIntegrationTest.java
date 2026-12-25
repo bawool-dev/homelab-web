@@ -827,6 +827,13 @@ class AiBuddyIntegrationTest {
             );
             assertThat(motiveQuery.buddyId()).isEqualTo("lumo");
             assertThat(motiveQuery.autoRouteByLlm()).isFalse();
+
+            HomelabRagContextBuilder.RagPromptBundle pipOverviewQuery = ragContextBuilder.build(
+                    "이 사이트 운영 방식 한눈에 정리해줘",
+                    null
+            );
+            assertThat(pipOverviewQuery.buddyId()).isEqualTo("pip");
+            assertThat(pipOverviewQuery.autoRouteByLlm()).isFalse();
         } finally {
             postRepository.deleteById(post.getId());
         }

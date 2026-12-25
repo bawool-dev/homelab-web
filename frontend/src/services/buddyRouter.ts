@@ -187,7 +187,7 @@ export function routeBuddy(query: string): BuddyRouteResult {
   (['buggy', 'lumo', 'pip'] as BuddyId[]).forEach((id) => {
     for (const kw of ROUTE_RULES[id].keywords) {
       if (matchesKeyword(normalized, kw)) {
-        const weight = id === 'pip' && PIP_STRONG_HINTS.has(kw) ? 4 : kw.length >= 3 ? 2 : 1;
+        const weight = id === 'pip' && PIP_STRONG_HINTS.has(kw) ? 5 : kw.length >= 3 ? 2 : 1;
         scores[id].score += weight;
         scores[id].matches.push(kw);
       }
