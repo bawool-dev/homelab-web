@@ -69,19 +69,16 @@ const CONTEXT_QUICK_PROMPTS: Record<'POST' | 'PROJECT', string[]> = {
   ],
 };
 
-export function BuddyChatDrawer() {
-  const location = useLocation();
-  const [open, setOpen] = useState(false);
-  const [activeBuddy, setActiveBuddy] = useState<BuddyId>('buggy');
-  const [pinnedBuddy, setPinnedBuddy] = useState<BuddyId | null>(null);
-  const [docContext, setDocContext] = useState<BuddyChatContext | null>(null);
-  const [aiEnabled, setAiEnabled] = useState(false);
-  const [input, setInput] = useState('');
-  const [thinking, setThinking] = useState(false);
-  const [thinkingStep, setThinkingStep] = useState(0);
-  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
-  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([
+const DRAWER_STORAGE_KEY = 'bwlab:buddy-drawer:v1';
+
+interface PersistedDrawerState {
+  activeBuddy: BuddyId;
+  pinnedBuddy: BuddyId | null;
+  messages: ChatMessage[];
+}
+
+function createWelcomeMessages(): ChatMessage[] {
+  return [
     {
       id: 'welcome-buggy',
       role: 'buddy',
@@ -89,7 +86,57 @@ export function BuddyChatDrawer() {
       text: BUDDIES.buggy.ragGreeting,
       synthetic: true,
     },
-  ]);
+  ];
+}
+
+function loadDrawerSession(): PersistedDrawerState {
+  const fallback: PersistedDrawerState = {
+    activeBuddy: 'buggy',
+    pinnedBuddy: null,
+    messages: createWelcomeMessages(),
+  };
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const raw = window.sessionStorage.getItem(DRAWER_STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<PersistedDrawerState>;
+    const validMessages = Array.isArray(parsed.messages)
+      ? parsed.messages.filter(
+          (m): m is ChatMessage =>
+            Boolean(m) &&
+            typeof m.id === 'string' &&
+            (m.role === 'user' || m.role === 'buddy') &&
+            typeof m.text === 'string' &&
+            !m.pending,
+        )
+      : [];
+    if (validMessages.length === 0) return fallback;
+    const validBuddy = (id: unknown): id is BuddyId =>
+      id === 'buggy' || id === 'lumo' || id === 'pip';
+    return {
+      activeBuddy: validBuddy(parsed.activeBuddy) ? parsed.activeBuddy : 'buggy',
+      pinnedBuddy: validBuddy(parsed.pinnedBuddy) ? parsed.pinnedBuddy : null,
+      messages: validMessages.slice(-40),
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+export function BuddyChatDrawer() {
+  const location = useLocation();
+  const [initialSession] = useState<PersistedDrawerState>(() => loadDrawerSession());
+  const [open, setOpen] = useState(false);
+  const [activeBuddy, setActiveBuddy] = useState<BuddyId>(initialSession.activeBuddy);
+  const [pinnedBuddy, setPinnedBuddy] = useState<BuddyId | null>(initialSession.pinnedBuddy);
+  const [docContext, setDocContext] = useState<BuddyChatContext | null>(null);
+  const [aiEnabled, setAiEnabled] = useState(false);
+  const [input, setInput] = useState('');
+  const [thinking, setThinking] = useState(false);
+  const [thinkingStep, setThinkingStep] = useState(0);
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
+  const [messages, setMessages] = useState<ChatMessage[]>(initialSession.messages);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
@@ -119,6 +166,27 @@ export function BuddyChatDrawer() {
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
+
+  // 완료된 대화 이력을 sessionStorage에 유지 (새로고침 · 모바일 백그라운드 탭 복귀 · /admin 왕복 시 대화 보존)
+  useEffect(() => {
+    if (thinking || typeof window === 'undefined') return;
+    try {
+      const completed = messages.filter((m) => !m.pending).slice(-40);
+      const hasRealConversation = completed.some((m) => !m.synthetic);
+      if (!hasRealConversation) {
+        window.sessionStorage.removeItem(DRAWER_STORAGE_KEY);
+        return;
+      }
+      const payload: PersistedDrawerState = {
+        activeBuddy,
+        pinnedBuddy,
+        messages: completed,
+      };
+      window.sessionStorage.setItem(DRAWER_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // sessionStorage unavailable
+    }
+  }, [messages, activeBuddy, pinnedBuddy, thinking]);
 
   useEffect(() => {
     return () => {
@@ -336,6 +404,11 @@ export function BuddyChatDrawer() {
     setDocContext(null);
     docContextRef.current = null;
     setActiveBuddy('buggy');
+    try {
+      window.sessionStorage.removeItem(DRAWER_STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
     setMessages([
       {
         id: `welcome-buggy-${Date.now()}`,
