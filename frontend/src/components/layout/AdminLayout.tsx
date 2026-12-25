@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../hooks/AuthContext';
-import { DESK_SCENE_IMAGE } from '../../content/buddies';
+import { ADMIN_BUDDY } from '../../content/buddies';
 import { LoadingView } from '../common/StateViews';
 import { TinyBugTrioIcon } from '../common/TinyBugTrioIcon';
 
@@ -32,7 +32,7 @@ const PERSONAL_MENUS = [
   { to: '/admin/diary', label: '다이어리', icon: BookOpen, end: false },
   { to: '/admin/schedule', label: '일정 관리', icon: CalendarDays, end: false },
   { to: '/admin/todos', label: '할 일 (TODO)', icon: CheckSquare, end: false },
-  { to: '/admin/assistant', label: 'AI 비서', icon: Sparkles, end: false },
+  { to: '/admin/assistant', label: '루이 AI 비서', icon: Sparkles, end: false },
 ];
 
 const ALL_ADMIN_MENUS = [...CMS_MENUS, ...PERSONAL_MENUS];
@@ -170,18 +170,32 @@ export function AdminLayout() {
         </div>
 
         <div className="space-y-3 border-t border-[#E8DFD3] pt-4 text-sm">
-          <div className="overflow-hidden rounded-2xl border border-[#E8DFD3] bg-white/90 px-3 py-2.5">
-            <img
-              src={DESK_SCENE_IMAGE}
-              alt="BW.lab AI Buddies"
-              className="mx-auto w-36 select-none opacity-95"
-              draggable={false}
-            />
-            <div className="mt-1.5 flex items-center justify-between border-t border-[#F1EAE0] pt-2 text-[11px] text-[#8C7E71]">
+          <Link
+            to="/admin/assistant"
+            title="루이 비서실 놀러 가기 🦴"
+            className="group block overflow-hidden rounded-2xl border border-[#D6D1EC] bg-gradient-to-b from-[#F5F2FC] to-white px-3 py-2.5 transition-colors hover:border-[#7D76A8]"
+          >
+            <div className="flex items-center gap-2.5">
+              <img
+                src={ADMIN_BUDDY.sprites.main}
+                alt={ADMIN_BUDDY.displayName}
+                className="animate-louis-breathe h-12 w-12 shrink-0 select-none object-contain drop-shadow-[0_3px_6px_rgba(86,78,133,0.18)] transition-transform group-hover:scale-110"
+                draggable={false}
+              />
+              <div className="min-w-0">
+                <p className="font-display text-xs font-extrabold text-[#564E85]">
+                  {ADMIN_BUDDY.displayName}
+                </p>
+                <p className="mt-0.5 text-[10.5px] leading-snug text-[#6E6257]">
+                  심심해~ 비서실 놀러 와! 🦴
+                </p>
+              </div>
+            </div>
+            <div className="mt-2 flex items-center justify-between border-t border-[#ECE7F8] pt-2 text-[11px] text-[#8C7E71]">
               <span>관리자</span>
               <strong className="font-mono text-[#2B2520]">{user.username}</strong>
             </div>
-          </div>
+          </Link>
 
           <div className="space-y-1">
             <Link

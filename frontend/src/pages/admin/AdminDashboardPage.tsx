@@ -25,6 +25,7 @@ import { adminApi } from '../../api/adminApi';
 import { extractApiError } from '../../api/client';
 import type { DashboardData, DiaryMood } from '../../types/api';
 import { BUDDIES, type BuddyId } from '../../content/buddies';
+import { LouisCompanionBanner } from '../../components/admin/LouisCompanionBanner';
 import { BuddyMessageText } from '../../components/common/BuddyMessageText';
 import { PageMeta } from '../../components/common/PageMeta';
 import { EmptyView, ErrorView, LoadingView } from '../../components/common/StateViews';
@@ -167,6 +168,15 @@ export function AdminDashboardPage() {
           </Link>
         </div>
       </div>
+
+      {/* Louis (루이) Interactive Private Studio Companion */}
+      <LouisCompanionBanner
+        openTodoCount={personal.openTodoCount}
+        overdueTodoCount={personal.overdueTodoCount}
+        upcomingScheduleCount={personal.upcomingScheduleCount}
+        hasTodayDiary={personal.todayDiaryWritten}
+        todayAiQueries={ai.todayTotalQueries}
+      />
 
       {/* 1. 집계 카드 4개 */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">

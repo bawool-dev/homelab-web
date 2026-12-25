@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
@@ -56,6 +56,50 @@ export function AdminAssistantPage() {
   const [draftLoading, setDraftLoading] = useState(false);
   const [draftError, setDraftError] = useState<string | null>(null);
   const [draftResult, setDraftResult] = useState<AdminAiPostDraftResult | null>(null);
+
+  // 루이(Louis) 살아있는 애니메이션 & 로딩 멘트 순환
+  const [louisLoadingStep, setLouisLoadingStep] = useState(0);
+  const [louisReactLine, setLouisReactLine] = useState<string | null>(null);
+  const [louisExcited, setLouisExcited] = useState(false);
+  const [louisClickCount, setLouisClickCount] = useState(0);
+  const louisExcitedTimerRef = useRef<number | null>(null);
+
+  const isAnyAiLoading = captureLoading || reviewLoading || draftLoading;
+
+  useEffect(() => {
+    return () => {
+      if (louisExcitedTimerRef.current) window.clearTimeout(louisExcitedTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isAnyAiLoading) {
+      setLouisLoadingStep(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setLouisLoadingStep((prev) => prev + 1);
+    }, 2600);
+    return () => window.clearInterval(timer);
+  }, [isAnyAiLoading]);
+
+  useEffect(() => {
+    setLouisReactLine(null);
+  }, [tab]);
+
+  const handlePokeLouis = () => {
+    const nextIdx = louisClickCount;
+    setLouisClickCount((prev) => prev + 1);
+    const line =
+      nextIdx % 2 === 0
+        ? ADMIN_BUDDY.petLines[(nextIdx / 2) % ADMIN_BUDDY.petLines.length]
+        : ADMIN_BUDDY.snackReactions[Math.floor(nextIdx / 2) % ADMIN_BUDDY.snackReactions.length].line;
+    setLouisReactLine(line);
+    setLouisExcited(false);
+    window.requestAnimationFrame(() => setLouisExcited(true));
+    if (louisExcitedTimerRef.current) window.clearTimeout(louisExcitedTimerRef.current);
+    louisExcitedTimerRef.current = window.setTimeout(() => setLouisExcited(false), 760);
+  };
 
   const handleCaptureSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -347,19 +391,33 @@ export function AdminAssistantPage() {
       {/* Header */}
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div className="flex items-center gap-3.5">
-          <img
-            src={ADMIN_BUDDY.sprites.avatar}
-            alt={ADMIN_BUDDY.name}
-            draggable={false}
-            className="h-14 w-14 shrink-0 rounded-full border-2 border-[#D6D1EC] bg-[#F1EFF9] shadow-xs"
-          />
+          <button
+            type="button"
+            onClick={handlePokeLouis}
+            aria-label="루이 쓰다듬기"
+            title="클릭해 봐! 나 심심해~"
+            className="group relative shrink-0 cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7D76A8]"
+          >
+            <img
+              src={ADMIN_BUDDY.sprites.avatar}
+              alt={ADMIN_BUDDY.displayName}
+              draggable={false}
+              className={`h-14 w-14 rounded-full border-2 border-[#D6D1EC] bg-[#F1EFF9] shadow-xs transition-transform group-hover:scale-105 ${
+                isAnyAiLoading
+                  ? 'animate-louis-thinking'
+                  : louisExcited
+                    ? 'animate-louis-excited'
+                    : 'animate-louis-breathe'
+              }`}
+            />
+          </button>
           <div>
             <p className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#564E85]">
               <Lock className="h-3 w-3" />
-              Private Local AI · Admin Only
+              Private Local AI · {ADMIN_BUDDY.displayName}
             </p>
             <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[#2B2520]">
-              관리자 AI 비서
+              루이(Louis)의 프라이빗 비서실
             </h1>
             <p className="mt-0.5 text-xs text-[#6E6257]">
               집 서버 로컬 LLM에서만 추론되어 비공개 일정·다이어리·메모가 외부로 나가지 않습니다.
@@ -404,6 +462,56 @@ export function AdminAssistantPage() {
             <FileEdit className="h-3.5 w-3.5" />
             <span>글 초안</span>
           </button>
+        </div>
+      </div>
+
+      {/* Louis Live Companion Strip (shows playful tab greeting or lively bouncing loading state) */}
+      <div className="flex items-center gap-3.5 rounded-3xl border border-[#D6D1EC] bg-gradient-to-r from-[#F3F0FB] via-white to-[#FEF9EE] px-4 py-3 shadow-2xs">
+        <button
+          type="button"
+          onClick={handlePokeLouis}
+          aria-label="루이 반응 보기"
+          className="relative flex h-14 w-14 shrink-0 cursor-pointer items-end justify-center"
+        >
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute bottom-0.5 left-1/2 h-2 w-10 -translate-x-1/2 rounded-full bg-[#564E85]/18 blur-[2px] ${
+              isAnyAiLoading || louisExcited ? 'animate-shadow-hop' : 'animate-shadow-breathe'
+            }`}
+          />
+          <img
+            src={ADMIN_BUDDY.sprites.main}
+            alt={ADMIN_BUDDY.displayName}
+            draggable={false}
+            className={`relative z-10 h-13 w-auto object-contain drop-shadow-[0_3px_6px_rgba(86,78,133,0.18)] ${
+              isAnyAiLoading
+                ? 'animate-louis-thinking'
+                : louisExcited
+                  ? 'animate-louis-excited'
+                  : 'animate-louis-breathe'
+            }`}
+          />
+        </button>
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex items-center gap-2">
+            <span className="rounded-full bg-[#7D76A8] px-2 py-0.5 text-[10px] font-bold text-white">
+              {isAnyAiLoading ? '루이가 열심히 작업 중!' : '루이 · Louis'}
+            </span>
+            {isAnyAiLoading && (
+              <span className="inline-flex items-center gap-1" aria-hidden="true">
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#7D76A8]" style={{ animationDelay: '0ms' }} />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#7D76A8]" style={{ animationDelay: '140ms' }} />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#7D76A8]" style={{ animationDelay: '280ms' }} />
+              </span>
+            )}
+          </div>
+          <p className="text-xs font-medium leading-relaxed text-[#4E466E] sm:text-[13px]">
+            “
+            {isAnyAiLoading
+              ? ADMIN_BUDDY.loadingLines[tab][louisLoadingStep % ADMIN_BUDDY.loadingLines[tab].length]
+              : (louisReactLine ?? ADMIN_BUDDY.tabGreetings[tab])}
+            ”
+          </p>
         </div>
       </div>
 
@@ -452,8 +560,14 @@ export function AdminAssistantPage() {
           {captureResult && (
             <div className="space-y-4">
               {captureResult.note && (
-                <div className="rounded-2xl border border-[#CEE0D0] bg-[#EEF4EF]/80 px-4 py-3 text-xs font-medium text-[#3E5D42]">
-                  {captureResult.note}
+                <div className="flex items-center gap-3 rounded-2xl border border-[#D6D1EC] bg-[#F1EFF9]/80 px-4 py-3 text-xs font-medium text-[#4E466E]">
+                  <img
+                    src={ADMIN_BUDDY.sprites.avatar}
+                    alt={ADMIN_BUDDY.displayName}
+                    draggable={false}
+                    className="h-8 w-8 shrink-0 rounded-full border border-[#D6D1EC] bg-white"
+                  />
+                  <span>{captureResult.note}</span>
                 </div>
               )}
 
@@ -754,6 +868,15 @@ export function AdminAssistantPage() {
 
           {reviewResult && (
             <div className="cozy-card space-y-4 rounded-3xl p-5 sm:p-6">
+              <div className="flex items-center gap-2.5 rounded-2xl border border-[#D6D1EC] bg-[#F1EFF9]/70 px-3.5 py-2 text-xs font-medium text-[#4E466E]">
+                <img
+                  src={ADMIN_BUDDY.sprites.avatar}
+                  alt={ADMIN_BUDDY.displayName}
+                  draggable={false}
+                  className="h-7 w-7 shrink-0 rounded-full border border-[#D6D1EC] bg-white"
+                />
+                <span>{ADMIN_BUDDY.doneLines.weekly}</span>
+              </div>
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F1EAE0] pb-3">
                 <div className="flex flex-wrap gap-2 font-mono text-[11px] text-[#6E6257]">
                   <span>
@@ -844,6 +967,15 @@ export function AdminAssistantPage() {
 
           {draftResult && (
             <div className="cozy-card space-y-4 rounded-3xl p-5 sm:p-6">
+              <div className="flex items-center gap-2.5 rounded-2xl border border-[#D6D1EC] bg-[#F1EFF9]/70 px-3.5 py-2 text-xs font-medium text-[#4E466E]">
+                <img
+                  src={ADMIN_BUDDY.sprites.avatar}
+                  alt={ADMIN_BUDDY.displayName}
+                  draggable={false}
+                  className="h-7 w-7 shrink-0 rounded-full border border-[#D6D1EC] bg-white"
+                />
+                <span>{ADMIN_BUDDY.doneLines.post}</span>
+              </div>
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F1EAE0] pb-3">
                 <div className="min-w-0 flex-1 space-y-1">
                   <h3 className="font-display text-lg font-extrabold text-[#2B2520]">

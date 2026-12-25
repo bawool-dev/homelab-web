@@ -230,13 +230,16 @@
 @keyframes laptop-pom-bounce {
   0%,
   100% {
-    transform: translateY(0) scale(1, 1);
+    transform: translateY(0) rotate(0deg) scale(1, 1);
   }
-  45% {
-    transform: translateY(-6px) scale(0.98, 1.03);
+  30% {
+    transform: translateY(-6px) rotate(-3deg) scale(0.97, 1.04);
   }
-  70% {
-    transform: translateY(0) scale(1.03, 0.97);
+  55% {
+    transform: translateY(-1px) rotate(2deg) scale(1.03, 0.97);
+  }
+  80% {
+    transform: translateY(-4px) rotate(-1.5deg) scale(0.99, 1.02);
   }
 }
 
@@ -247,6 +250,68 @@
   }
   50% {
     opacity: 1;
+  }
+}
+
+@keyframes louis-breathe {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-3px) scale(1.02, 0.985) rotate(-1deg);
+  }
+}
+
+@keyframes louis-excited {
+  0% {
+    transform: translateY(0) scale(1, 1) rotate(0deg);
+  }
+  18% {
+    transform: translateY(-11px) scale(0.95, 1.08) rotate(-6deg);
+  }
+  38% {
+    transform: translateY(0) scale(1.07, 0.93) rotate(3deg);
+  }
+  58% {
+    transform: translateY(-8px) scale(0.97, 1.05) rotate(5deg);
+  }
+  78% {
+    transform: translateY(0) scale(1.04, 0.96) rotate(-2deg);
+  }
+  100% {
+    transform: translateY(0) scale(1, 1) rotate(0deg);
+  }
+}
+
+@keyframes louis-thinking {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-3deg) scale(1, 1);
+  }
+  25% {
+    transform: translateY(-7px) rotate(3deg) scale(0.98, 1.04);
+  }
+  50% {
+    transform: translateY(0) rotate(2deg) scale(1.03, 0.97);
+  }
+  75% {
+    transform: translateY(-5px) rotate(-4deg) scale(0.99, 1.03);
+  }
+}
+
+@keyframes louis-float-up {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.65);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -6px) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -34px) scale(0.92);
   }
 }
 
@@ -261,6 +326,25 @@
 
 .animate-laptop-screen-pulse {
   animation: laptop-screen-pulse 3.2s ease-in-out infinite;
+}
+
+.animate-louis-breathe {
+  transform-origin: bottom center;
+  animation: louis-breathe 2.6s ease-in-out infinite;
+}
+
+.animate-louis-excited {
+  transform-origin: bottom center;
+  animation: louis-excited 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-louis-thinking {
+  transform-origin: bottom center;
+  animation: louis-thinking 1.15s ease-in-out infinite;
+}
+
+.animate-louis-float-up {
+  animation: louis-float-up 1.15s ease-out forwards;
 }
 
 /* Warm Markdown Typography for Lab Posts & Project Details */

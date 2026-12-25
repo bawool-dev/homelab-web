@@ -65,17 +65,22 @@ export function AdminLoginPage() {
           </p>
         </div>
 
-        {/* Friendly Private Admin Pomeranian Status Strip */}
-        <div className="mt-5 flex items-center gap-3 rounded-2xl border border-[#D6D1EC] bg-[#F1EFF9]/70 px-3.5 py-2.5">
+        {/* Friendly Private Admin Pomeranian (Louis / 루이) Status Strip */}
+        <div className="mt-5 flex items-center gap-3 rounded-2xl border border-[#D6D1EC] bg-[#F1EFF9]/75 px-3.5 py-2.5">
           <img
             src={ADMIN_BUDDY.sprites.avatar}
-            alt={ADMIN_BUDDY.name}
-            className="h-10 w-10 shrink-0 rounded-full border border-[#D6D1EC] bg-white shadow-2xs"
+            alt={ADMIN_BUDDY.displayName}
+            className="animate-louis-breathe h-11 w-11 shrink-0 rounded-full border-2 border-[#D6D1EC] bg-white shadow-2xs"
             draggable={false}
           />
-          <p className="text-xs leading-snug text-[#4E466E]">
-            노트북 화면 속 비밀 문을 잘 찾아오셨어요! 🐾 관리자 계정으로 로그인해 주세요.
-          </p>
+          <div className="min-w-0">
+            <span className="inline-block font-mono text-[10px] font-bold uppercase tracking-wider text-[#564E85]">
+              {ADMIN_BUDDY.displayName}
+            </span>
+            <p className="text-xs leading-snug text-[#4E466E]">
+              {ADMIN_BUDDY.loginLine}
+            </p>
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">

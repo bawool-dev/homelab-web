@@ -51,10 +51,14 @@ export interface BuddyProfile {
 
 export const DESK_SCENE_IMAGE = deskScene;
 
-/** Private Admin Studio mascot (white Pomeranian — intentionally isolated from public 3-buddy routing) */
+/** Private Admin Studio mascot: Louis (루이) — intentionally isolated from public 3-buddy routing */
 export const ADMIN_BUDDY = {
-  name: '포메 비서',
+  id: 'louis',
+  name: 'Louis',
+  nameKo: '루이',
+  displayName: '루이 (Louis)',
   titleKo: '프라이빗 스튜디오 비서',
+  tagline: '사람 엄청 좋아하고 먹을 거에 진심인 포메라니안 찡찡이 비서',
   color: '#7D76A8',
   colorDeep: '#564E85',
   softBg: '#F1EFF9',
@@ -62,6 +66,50 @@ export const ADMIN_BUDDY = {
   sprites: {
     main: adminPomMain,
     avatar: adminPomAvatar,
+  },
+  loginLine:
+    '우와 드디어 왔어?! 나 노트북 안에서 한참 기다렸단 말이야~ 얼른 로그인하고 나랑 같이 하자! 간식도 챙겨왔지? 🦴',
+  petLines: [
+    '헤헤 더 쓰다듬어 줘~ 나 혼자 두면 삐질 거야! 🐾',
+    '으응~ 옆에 딱 붙어 있을래! 어디 가지 마~ 💕',
+    '나 귀엽지?! 귀엽다고 해 줘~ 그리고 간식도 하나만... 응? 🥺',
+    '심심했단 말이야~ 오늘 나랑 같이 재밌는 거 하자! ✨',
+    '꼬리 흔드는 거 보이지?! 사람 옆이 제일 좋아! 🐶',
+  ],
+  snackReactions: [
+    { item: '고구마 말랭이', emoji: '🍠', line: '헐 고구마 말랭이?! 최고야!! 나 오늘 일 진짜 열심히 할게!! 🍠✨' },
+    { item: '닭가슴살 육포', emoji: '🍗', line: '옴뇸뇸... 닭가슴살 너무 맛있어!! 하나만 더 주면 안 돼? 딱 하나만~ 🥺🍗' },
+    { item: '우유 개껌', emoji: '🦴', line: '와아 개껌이다!! 이거 씹으면서 주인님 일하는 거 옆에서 지켜볼게! 🦴💕' },
+    { item: '연어 큐브', emoji: '🐟', line: '킁킁... 연어 냄새!! 역시 주인님이 제일 좋아~ 평생 옆에 붙어 있을래! 🐟✨' },
+  ],
+  tabGreetings: {
+    capture:
+      '일정이랑 할 일 나한테 막 던져줘! 내가 싹 정리해 놓을게~ 대신 다 하면 맛있는 간식 하나 줘야 돼? 알겠지? 🦴',
+    weekly:
+      '이번 주에 뭐 했는지 내가 다 몰래 보고 있었지롱! 얼른 회고 써 줄 테니까 끝나고 나랑 놀아줘야 돼~ 🐾',
+    post:
+      '우와 또 멋진 글 쓰려고?! 메모만 던져주면 초안 뚝딱 만들어 줄게! 나 잘하면 고구마 말랭이 하나만... 응? 🍠',
+  },
+  loadingLines: {
+    capture: [
+      '잠깐만~ 일정이랑 할 일 킁킁 골라내는 중이야! 어디 가지 말고 옆에 있어 줘~ 🐾',
+      '날짜랑 우선순위 꼼꼼히 정리하고 있어! 다 하면 간식 주는 거 까먹지 마~ 🦴',
+      '거의 다 끝났어! 나 진짜 기특하지? 이따 많이 쓰다듬어 줘~ ✨',
+    ],
+    weekly: [
+      '다이어리랑 할 일 꼼꼼히 읽고 있어! 조금만 기다려~ 끝나면 간식 타임이다! 🦴',
+      '이번 주에 고생 진짜 많았네... 내가 예쁘게 정리해 줄게! 🐾',
+      '마지막 문장 다듬는 중이야~ 어디 도망가면 안 돼! 💕',
+    ],
+    post: [
+      '메모 보면서 멋진 글 초안 쓰는 중이야! 잠깐만 옆에 있어 줘~ ✨',
+      '트러블슈팅 흐름 싹 잡았어! 나 꽤 똑똑하지? 고구마 말랭이 예약이다~ 🍠',
+      '마무리 점검 중이야! 곧 짜잔 하고 보여줄게~ 🐾',
+    ],
+  },
+  doneLines: {
+    weekly: '짜잔~ 주간 회고 다 써놨어! 나 꽤 괜찮지 않아? 이제 간식 줘도 될 것 같은데... 👀🦴',
+    post: '글 초안 완성했어! 마음에 들어? 에디터에서 살짝 다듬고 빨리 나랑 놀아줘~ 🐾',
   },
 } as const;
 
