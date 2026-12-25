@@ -19,9 +19,7 @@ import {
   ADMIN_BUDDY,
   BUDDIES,
   SECRET_ADMIN_SEQUENCE,
-  isAdminEntranceUnlocked,
   openBuddyChat,
-  unlockAdminEntrance,
   type BuddyId,
 } from '../../content/buddies';
 import heroDeskBg from '../../assets/buddies/hero_cozy_desk_bg.webp';
@@ -156,7 +154,8 @@ export function Hero({ headline }: HeroProps) {
   );
   const [hoveredBuddy, setHoveredBuddy] = useState<BuddyId | null>(null);
   const [crumb, setCrumb] = useState<CrumbMarker | null>(null);
-  const [adminUnlocked, setAdminUnlocked] = useState(() => isAdminEntranceUnlocked());
+  // 히어로 진입·새로고침 시 노트북 화면은 항상 꺼져 있고, 비밀 순서(pip→lumo→buggy)를 눌렀을 때만 루이 등장
+  const [adminUnlocked, setAdminUnlocked] = useState(false);
 
   // Persistent Hero AI session (survives SPA route switches & keeps SSE streaming in background!)
   const heroSession = useHeroBuddyStore();
@@ -459,7 +458,6 @@ export function Hero({ headline }: HeroProps) {
 
     if (isSecretMatched) {
       secretSeqRef.current = { clicks: [], lastAt: 0 };
-      unlockAdminEntrance();
       setAdminUnlocked(true);
 
       const secretLines: Record<BuddyId, string> = {
