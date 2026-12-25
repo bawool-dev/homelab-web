@@ -811,6 +811,22 @@ class AiBuddyIntegrationTest {
             assertThat(unrelated.systemPrompt()).doesNotContain("FOLLOWUP_RAG_MARKER_8821");
             assertThat(unrelated.links()).noneMatch(l -> "/lab/followup-rag-docker-test".equals(l.to()));
             assertThat(unrelated.citations()).noneMatch(c -> "/lab/followup-rag-docker-test".equals(c.to()));
+
+            // 4) 사이트 운영 방식 질문은 buggy로 즉시 확정, 운영 계기 질문은 lumo로 즉시 확정, 사이트 메뉴 안내 포함
+            HomelabRagContextBuilder.RagPromptBundle opsQuery = ragContextBuilder.build(
+                    "이 사이트가 어떻게 운영되는 거야?",
+                    null
+            );
+            assertThat(opsQuery.buddyId()).isEqualTo("buggy");
+            assertThat(opsQuery.autoRouteByLlm()).isFalse();
+            assertThat(opsQuery.systemPrompt()).contains("[BW.lab 사이트 메뉴 안내]");
+
+            HomelabRagContextBuilder.RagPromptBundle motiveQuery = ragContextBuilder.build(
+                    "이 홈랩 사이트를 왜 직접 운영하게 됐어?",
+                    null
+            );
+            assertThat(motiveQuery.buddyId()).isEqualTo("lumo");
+            assertThat(motiveQuery.autoRouteByLlm()).isFalse();
         } finally {
             postRepository.deleteById(post.getId());
         }

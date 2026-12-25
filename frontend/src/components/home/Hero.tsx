@@ -22,6 +22,7 @@ import {
   isAdminEntranceUnlocked,
   openBuddyChat,
   unlockAdminEntrance,
+  type BuddyChatHandoff,
   type BuddyId,
 } from '../../content/buddies';
 import heroDeskBg from '../../assets/buddies/hero_cozy_desk_bg.webp';
@@ -31,6 +32,7 @@ import {
   streamBuddyAgent,
   submitBuddyFeedback,
   type BuddyAgentResponse,
+  type BuddyHistoryTurn,
 } from '../../services/buddyRouter';
 import { copyTextToClipboard } from '../../utils/clipboard';
 import { BuddyMessageText } from '../common/BuddyMessageText';
@@ -96,7 +98,7 @@ function createInitialBuddies(): Record<BuddyId, BuddyState> {
       mood: 'roaming',
       pauseUntil: 0,
       reactUntil: 0,
-      bubbleText: '오, 이건 원리를 파보면 재밌겠는데?',
+      bubbleText: '오, 이건 원리부터 파보면 재밌겠어요!',
       bubbleUntil: now + 3800,
       restPose: 'alt',
     },
@@ -161,9 +163,13 @@ export function Hero({ headline }: HeroProps) {
   const [streaming, setStreaming] = useState(false);
   const [thinkingStep, setThinkingStep] = useState(0);
   const [agentReply, setAgentReply] = useState<BuddyAgentResponse | null>(null);
+  const [heroTurns, setHeroTurns] = useState<BuddyChatHandoff[]>([]);
+  const [previousBuddyId, setPreviousBuddyId] = useState<BuddyId | null>(null);
+  const [activeTurnNumber, setActiveTurnNumber] = useState<number>(0);
   const [replyFeedback, setReplyFeedback] = useState<'UP' | 'DOWN' | null>(null);
   const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
   const [copiedReply, setCopiedReply] = useState(false);
+  const heroTurnsRef = useRef<BuddyChatHandoff[]>([]);
   const abortControllerRef = useRef<AbortController | null>(null);
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 640 : false,
@@ -465,6 +471,12 @@ export function Hero({ headline }: HeroProps) {
     setThinking(false);
     setStreaming(false);
     setAgentReply(null);
+    heroTurnsRef.current = [];
+    setHeroTurns([]);
+    setPreviousBuddyId(null);
+    setActiveTurnNumber(0);
+    setSubmittedQuestion('');
+    setSubmittedBuddyId(null);
     setStageMode('idle');
     const now = performance.now();
     const next = { ...buddiesRef.current };
@@ -514,9 +526,29 @@ export function Hero({ headline }: HeroProps) {
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
-    const initialRoute = routeBuddy(text);
+    const priorTurns = heroTurnsRef.current;
+    const lastTurn = priorTurns.length > 0 ? priorTurns[priorTurns.length - 1] : null;
+    const lastHeroBuddyId = lastTurn?.reply.buddyId;
+    const rawRoute = routeBuddy(text);
+    const initialRoute =
+      rawRoute.confidence === 'default' && lastHeroBuddyId
+        ? {
+            buddyId: lastHeroBuddyId,
+            reason: getBuddyRouteReason(lastHeroBuddyId),
+            matchedKeywords: [],
+            confidence: 'medium' as const,
+          }
+        : rawRoute;
+
+    const recentHistory: BuddyHistoryTurn[] = priorTurns.slice(-2).flatMap((turn) => [
+      { role: 'user' as const, content: turn.question.slice(0, 500) },
+      { role: 'assistant' as const, content: turn.reply.answer.slice(0, 750) },
+    ]);
+
     setSubmittedQuestion(text);
     setSubmittedBuddyId(initialRoute.buddyId);
+    setPreviousBuddyId(lastHeroBuddyId ?? null);
+    setActiveTurnNumber(priorTurns.length + 1);
     setQuestion('');
     setThinking(true);
     setStreaming(true);
@@ -527,6 +559,8 @@ export function Hero({ headline }: HeroProps) {
 
     try {
       const reply = await streamBuddyAgent(text, {
+        lastBuddyId: lastHeroBuddyId,
+        history: recentHistory,
         signal: controller.signal,
         callbacks: {
           onMeta: (meta) => {
@@ -573,8 +607,32 @@ export function Hero({ headline }: HeroProps) {
 
       if (reply.aborted) {
         if (!reply.answer.trim()) {
-          setAgentReply(null);
-          setStageMode('idle');
+          if (lastTurn) {
+            setSubmittedQuestion(lastTurn.question);
+            setSubmittedBuddyId(lastTurn.reply.buddyId);
+            setActiveTurnNumber(priorTurns.length);
+            setPreviousBuddyId(priorTurns.length >= 2 ? priorTurns[priorTurns.length - 2].reply.buddyId : null);
+            setAgentReply({
+              buddyId: lastTurn.reply.buddyId,
+              route: {
+                buddyId: lastTurn.reply.buddyId,
+                reason: getBuddyRouteReason(lastTurn.reply.buddyId),
+                matchedKeywords: [],
+                confidence: 'high',
+              },
+              leadLine: lastTurn.reply.leadLine ?? '',
+              answer: lastTurn.reply.answer,
+              links: lastTurn.reply.links,
+              citations: lastTurn.reply.citations,
+              model: lastTurn.reply.model,
+              source: lastTurn.reply.source ?? 'rag-api',
+              queryLogId: lastTurn.reply.queryLogId,
+              feedbackToken: lastTurn.reply.feedbackToken,
+            });
+          } else {
+            setAgentReply(null);
+            setStageMode('idle');
+          }
         } else {
           setAgentReply(reply);
         }
@@ -582,6 +640,25 @@ export function Hero({ headline }: HeroProps) {
       }
 
       setAgentReply(reply);
+      if (reply.answer.trim()) {
+        const completedTurn: BuddyChatHandoff = {
+          question: text,
+          reply: {
+            buddyId: reply.buddyId,
+            leadLine: reply.leadLine,
+            answer: reply.answer,
+            links: reply.links,
+            citations: reply.citations,
+            model: reply.model,
+            source: reply.source,
+            queryLogId: reply.queryLogId,
+            feedbackToken: reply.feedbackToken,
+          },
+        };
+        const updatedTurns = [...priorTurns, completedTurn].slice(-8);
+        heroTurnsRef.current = updatedTurns;
+        setHeroTurns(updatedTurns);
+      }
     } catch {
       if (abortControllerRef.current !== controller) return;
       setAgentReply((prev) =>
@@ -617,6 +694,10 @@ export function Hero({ headline }: HeroProps) {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     setAgentReply(null);
+    heroTurnsRef.current = [];
+    setHeroTurns([]);
+    setPreviousBuddyId(null);
+    setActiveTurnNumber(0);
     setReplyFeedback(null);
     setCopiedReply(false);
     setQuestion('');
@@ -633,6 +714,13 @@ export function Hero({ headline }: HeroProps) {
     const ok = await submitBuddyFeedback(agentReply.queryLogId, agentReply.feedbackToken, feedback);
     if (ok) {
       setReplyFeedback(feedback);
+      const updatedTurns = heroTurnsRef.current.map((turn, idx, arr) =>
+        idx === arr.length - 1
+          ? { ...turn, reply: { ...turn.reply, feedback } }
+          : turn,
+      );
+      heroTurnsRef.current = updatedTurns;
+      setHeroTurns(updatedTurns);
     }
     setFeedbackSubmitting(false);
   };
@@ -1129,7 +1217,7 @@ export function Hero({ headline }: HeroProps) {
                   </div>
                   <button
                     type="button"
-                    onClick={resetToIdle}
+                    onClick={stopStreaming}
                     aria-label="응답 중지"
                     className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#F3C8BC] bg-[#FCEEE9] px-2.5 py-1 text-[11px] font-semibold text-[#B84734] transition-colors hover:bg-[#E06D53] hover:text-white"
                   >
@@ -1176,7 +1264,24 @@ export function Hero({ headline }: HeroProps) {
                     <span className="font-mono text-[10px] text-[#8C7E71]">
                       {agentReply.route.reason}
                     </span>
-                    {agentReply.route.matchedKeywords.length > 0 && (
+                    {activeTurnNumber >= 2 && previousBuddyId && previousBuddyId !== agentReply.buddyId && (
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold"
+                        style={{
+                          backgroundColor: spotlightBuddy.softBg,
+                          borderColor: spotlightBuddy.borderColor,
+                          color: spotlightBuddy.colorDeep,
+                        }}
+                      >
+                        <span>{previousBuddyId} → {agentReply.buddyId} 이어받기</span>
+                      </span>
+                    )}
+                    {activeTurnNumber >= 2 && (!previousBuddyId || previousBuddyId === agentReply.buddyId) && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-[#E5DACB] bg-[#FAF8F3] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#6E6257]">
+                        {activeTurnNumber}턴 이어가는 중
+                      </span>
+                    )}
+                    {activeTurnNumber < 2 && agentReply.route.matchedKeywords.length > 0 && (
                       <span className="hidden rounded-full bg-[#FAF8F3] px-2 py-0.5 font-mono text-[10px] text-[#6E6257] sm:inline">
                         #{agentReply.route.matchedKeywords[0]}
                       </span>
@@ -1185,15 +1290,23 @@ export function Hero({ headline }: HeroProps) {
                   <button
                     type="button"
                     onClick={resetToIdle}
-                    aria-label="응답 닫기"
+                    aria-label="대화 초기화 및 닫기"
+                    title="대화 초기화 및 닫기"
                     className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#8C7E71] hover:bg-[#F4EFE6] hover:text-[#2B2520]"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
                 </div>
 
+                {submittedQuestion.trim().length > 0 && (
+                  <p className="mt-1.5 shrink-0 truncate rounded-lg bg-[#FAF8F3] px-2.5 py-1 text-[11px] font-medium text-[#6E6257]">
+                    <span className="mr-1 font-mono font-bold text-[#8C7E71]">Q.</span>
+                    {submittedQuestion}
+                  </p>
+                )}
+
                 <p
-                  className="mt-2 shrink-0 font-display text-sm font-extrabold sm:text-base"
+                  className="mt-1.5 shrink-0 font-display text-sm font-extrabold sm:text-base"
                   style={{ color: spotlightBuddy.colorDeep }}
                 >
                   “{agentReply.leadLine}”
@@ -1253,27 +1366,31 @@ export function Hero({ headline }: HeroProps) {
                   ) : (
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        const fallbackSingle: BuddyChatHandoff = {
+                          question: submittedQuestion.trim(),
+                          reply: {
+                            buddyId: agentReply.buddyId,
+                            leadLine: agentReply.leadLine,
+                            answer: agentReply.answer,
+                            links: agentReply.links,
+                            citations: agentReply.citations,
+                            model: agentReply.model,
+                            source: agentReply.source,
+                            queryLogId: agentReply.queryLogId,
+                            feedbackToken: agentReply.feedbackToken,
+                            feedback: replyFeedback ?? undefined,
+                          },
+                        };
+                        const turnsToHandoff =
+                          heroTurnsRef.current.length > 0 ? heroTurnsRef.current : [fallbackSingle];
                         openBuddyChat({
                           buddyId: agentReply.buddyId,
                           pinBuddy: false,
-                          handoff: {
-                            question: submittedQuestion.trim(),
-                            reply: {
-                              buddyId: agentReply.buddyId,
-                              leadLine: agentReply.leadLine,
-                              answer: agentReply.answer,
-                              links: agentReply.links,
-                              citations: agentReply.citations,
-                              model: agentReply.model,
-                              source: agentReply.source,
-                              queryLogId: agentReply.queryLogId,
-                              feedbackToken: agentReply.feedbackToken,
-                              feedback: replyFeedback ?? undefined,
-                            },
-                          },
-                        })
-                      }
+                          handoffTurns: turnsToHandoff,
+                          handoff: turnsToHandoff[turnsToHandoff.length - 1],
+                        });
+                      }}
                       className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold text-white transition-opacity hover:opacity-90"
                       style={{ backgroundColor: spotlightBuddy.color }}
                     >
@@ -1379,12 +1496,16 @@ export function Hero({ headline }: HeroProps) {
                 onBlur={handleInputBlur}
                 onChange={(e) => {
                   setQuestion(e.target.value);
-                  if (stageMode !== 'peeking') setStageMode('peeking');
+                  if (stageMode === 'idle') setStageMode('peeking');
                 }}
                 placeholder={
-                  isMobile
-                    ? '대표 프로젝트, 서버 구조, 장애 해결 경험...'
-                    : '무엇이든 물어보세요 — 대표 프로젝트, 사이트 운영 구조, 장애 해결 경험...'
+                  stageMode === 'responding' && heroTurns.length > 0
+                    ? isMobile
+                      ? '이어서 물어보세요 (더 자세히, 3줄 요약...)'
+                      : '방금 답변에 이어서 물어보세요 — 예: 더 자세히 알려줘, 3줄로 요약해줘...'
+                    : isMobile
+                      ? '대표 프로젝트, 서버 구조, 장애 해결 경험...'
+                      : '무엇이든 물어보세요 — 대표 프로젝트, 사이트 운영 구조, 장애 해결 경험...'
                 }
                 className="min-w-0 flex-1 bg-transparent py-1.5 text-[13px] text-[#2B2520] placeholder-[#9B8E80] outline-none sm:text-sm"
               />
@@ -1414,9 +1535,34 @@ export function Hero({ headline }: HeroProps) {
               )}
             </form>
 
-            {/* Quick 1-click Demo Chips — fits cleanly on 1 centered row even on mobile! */}
+            {/* Quick 1-click Demo / Follow-up Chips — dynamically switches to contextual follow-ups while conversing! */}
             <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5 sm:mt-2.5">
-              {SAMPLE_PROMPTS.map((item) => {
+              {(stageMode === 'responding' && agentReply && !thinking
+                ? [
+                    {
+                      label: '더 자세히 알려줘',
+                      query: '조금 더 자세히 알려줘',
+                      hintBuddy: agentReply.buddyId,
+                    },
+                    {
+                      label: '3줄로 요약해줘',
+                      query: '방금 설명한 내용 핵심만 3줄로 요약해줘',
+                      hintBuddy: 'pip' as BuddyId,
+                    },
+                    agentReply.buddyId === 'buggy'
+                      ? {
+                          label: '만든 계기도 궁금해',
+                          query: '이 홈랩을 직접 운영하게 된 계기가 뭐야?',
+                          hintBuddy: 'lumo' as BuddyId,
+                        }
+                      : {
+                          label: 'Docker·인프라 구조는?',
+                          query: '이 사이트 Docker와 인프라 구조만 설명해줘',
+                          hintBuddy: 'buggy' as BuddyId,
+                        },
+                  ]
+                : SAMPLE_PROMPTS
+              ).map((item) => {
                 const b = BUDDIES[item.hintBuddy];
                 return (
                   <button

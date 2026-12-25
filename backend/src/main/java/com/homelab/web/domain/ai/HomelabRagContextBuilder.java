@@ -70,7 +70,9 @@ public class HomelabRagContextBuilder {
             "nginx", "엔진엑스", "linux", "리눅스", "ubuntu", "우분투", "mariadb", "마리아", "sqlite",
             "네트워크", "공유기", "포트", "포트포워딩", "방화벽", "ufw", "cloudflare", "클라우드플레어",
             "도메인", "dns", "ssl", "tls", "https", "인증서", "보안", "csrf", "쿠키", "세션", "백업",
-            "복구", "cron", "로그", "모니터링", "배포", "운영", "점검", "자동화", "systemd", "lxc",
+            "복구", "cron", "로그", "모니터링", "배포", "운영", "운영되", "어떻게 운영", "운영 방식", "운영방식",
+            "운영 구조", "운영 환경", "사이트 구조", "웹사이트 구조", "서비스 구조", "어떻게 돌아",
+            "점검", "자동화", "systemd", "lxc",
             "쿠버네티스", "k8s", "aws", "eks", "클러스터", "클라우드", "장애", "로그인", "트래픽",
             // AI · 로컬 LLM · 원리/분석
             "ai", "llm", "rag", "벡터", "임베딩", "ollama", "올라마", "magnitude", "gemma", "젬마",
@@ -232,6 +234,10 @@ public class HomelabRagContextBuilder {
         StringBuilder ctx = new StringBuilder();
 
         ctx.append("=== BW.lab 공개 데이터 컨텍스트 (이 데이터에 없는 사실은 지어내지 마세요) ===\n");
+        ctx.append("[BW.lab 사이트 메뉴 안내]\n");
+        ctx.append("- About (/about): 개발자 소개, 핵심 역량, 경력 및 기술 스택\n");
+        ctx.append("- Projects (/projects): 대표 프로젝트 상세 아키텍처 및 성과\n");
+        ctx.append("- IT Lab (/lab): Proxmox·Docker·보안·트러블슈팅 실전 기술 문서\n\n");
 
         // 1) 현재 보고 있는 문서가 있으면 최우선 근거로 상세 섹션 주입 (#6)
         if (focusedPost != null) {
@@ -459,7 +465,7 @@ public class HomelabRagContextBuilder {
         for (String hint : hints) {
             if (containsHint(text, hint)) {
                 if (PIP_STRONG_HINTS.contains(hint)) {
-                    score += 3;
+                    score += 4;
                 } else {
                     score += hint.length() >= 3 ? 2 : 1;
                 }

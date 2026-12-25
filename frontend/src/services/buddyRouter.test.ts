@@ -513,4 +513,10 @@ describe('buddyRouter 20-question chatbot regression suite', () => {
     expect(res.queryLogId).toBe(99);
     expect(res.feedbackToken).toBe('tok-tail-99');
   });
+
+  it('Q29. 사이트 운영 방식 질문은 buggy, 직접 운영 계기는 lumo, 한눈에 정리는 pip으로 일관 라우팅된다', () => {
+    expect(routeBuddy('이 사이트가 어떻게 운영되는 거야?').buddyId).toBe('buggy');
+    expect(routeBuddy('이 홈랩 사이트를 왜 직접 운영하게 됐어?').buddyId).toBe('lumo');
+    expect(routeBuddy('이 사이트 운영 방식 한눈에 정리해줘').buddyId).toBe('pip');
+  });
 });

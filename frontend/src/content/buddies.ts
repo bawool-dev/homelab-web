@@ -219,6 +219,7 @@ export interface OpenBuddyChatDetail {
   initialPrompt?: string;
   context?: BuddyChatContext;
   handoff?: BuddyChatHandoff;
+  handoffTurns?: BuddyChatHandoff[];
   pinBuddy?: boolean;
 }
 

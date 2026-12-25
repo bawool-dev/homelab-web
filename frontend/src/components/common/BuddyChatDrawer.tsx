@@ -374,7 +374,13 @@ export function BuddyChatDrawer() {
   useEffect(() => {
     const onOpenEvent = (event: Event) => {
       const detail = (event as CustomEvent<OpenBuddyChatDetail>).detail ?? {};
-      const nextBuddy = detail.handoff?.reply.buddyId ?? detail.buddyId ?? activeBuddy;
+      const incomingTurns = detail.handoffTurns?.length
+        ? detail.handoffTurns
+        : detail.handoff
+          ? [detail.handoff]
+          : [];
+      const lastIncoming = incomingTurns.length > 0 ? incomingTurns[incomingTurns.length - 1] : null;
+      const nextBuddy = lastIncoming?.reply.buddyId ?? detail.buddyId ?? activeBuddy;
       // 기본은 '자동' 모드(주제가 바뀌면 담당 버디 자동 전환). 명시적으로 pinBuddy: true를 넘기거나 드로어 탭을 직접 클릭한 경우에만 고정
       const nextPinned = detail.pinBuddy === true ? nextBuddy : null;
       const nextContext = detail.context ?? null;
@@ -386,44 +392,48 @@ export function BuddyChatDrawer() {
       docContextRef.current = nextContext;
       setOpen(true);
 
-      if (detail.handoff) {
-        const { question, reply } = detail.handoff;
+      if (incomingTurns.length > 0) {
         setMessages((prev) => {
-          const prevUser = prev[prev.length - 2];
-          const prevBot = prev[prev.length - 1];
-          if (
-            prevUser?.role === 'user' &&
-            prevUser.text === question &&
-            prevBot?.role === 'buddy' &&
-            prevBot.text === reply.answer
-          ) {
-            return prev;
+          const existingPairs = new Set<string>();
+          for (let i = 0; i < prev.length - 1; i++) {
+            const u = prev[i];
+            const b = prev[i + 1];
+            if (u.role === 'user' && b.role === 'buddy') {
+              existingPairs.add(`${u.text}\u0000${b.text}`);
+            }
           }
           const now = Date.now();
           const appended: ChatMessage[] = [];
-          if (question) {
+          incomingTurns.forEach(({ question, reply }, idx) => {
+            const pairKey = `${question}\u0000${reply.answer}`;
+            if (question && existingPairs.has(pairKey)) {
+              return;
+            }
+            if (question) {
+              existingPairs.add(pairKey);
+              appended.push({
+                id: `handoff-u-${now}-${idx}`,
+                role: 'user',
+                buddyId: reply.buddyId,
+                text: question,
+              });
+            }
             appended.push({
-              id: `handoff-u-${now}`,
-              role: 'user',
+              id: `handoff-b-${now}-${idx}`,
+              role: 'buddy',
               buddyId: reply.buddyId,
-              text: question,
+              leadLine: reply.leadLine,
+              text: reply.answer,
+              links: reply.links,
+              citations: reply.citations,
+              model: reply.model,
+              source: reply.source,
+              queryLogId: reply.queryLogId,
+              feedbackToken: reply.feedbackToken,
+              feedback: reply.feedback,
             });
-          }
-          appended.push({
-            id: `handoff-b-${now}`,
-            role: 'buddy',
-            buddyId: reply.buddyId,
-            leadLine: reply.leadLine,
-            text: reply.answer,
-            links: reply.links,
-            citations: reply.citations,
-            model: reply.model,
-            source: reply.source,
-            queryLogId: reply.queryLogId,
-            feedbackToken: reply.feedbackToken,
-            feedback: reply.feedback,
           });
-          return [...prev, ...appended];
+          return appended.length > 0 ? [...prev, ...appended] : prev;
         });
         window.setTimeout(() => inputRef.current?.focus(), 180);
       } else if (detail.initialPrompt) {
