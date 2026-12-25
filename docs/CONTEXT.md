@@ -6,7 +6,7 @@
 - 배포: Proxmox VE(pve01) → Ubuntu Server VM → Docker Compose, Nginx, Let's Encrypt
 - 상세 기획서: 노션 '개인 홈랩 웹사이트 개발 요구사항 정의서' 참조
 
-## 2. 현재 진행 상태 (2026-12-24 기준)
+## 2. 현재 진행 상태 (2026-12-25 기준)
 - [완료] 요구사항 정의서 작성
 - [완료] M1-1 화면별 필요 항목 검토 및 4가지 설계 체크포인트 확정
 - [완료] M1-2 MariaDB 11.4 ERD 확정([ERD.md](ERD.md)) 및 Flyway 마이그레이션 SQL 작성(`backend/src/main/resources/db/migration/`)
@@ -39,8 +39,12 @@
   - **보안 · 안정성 감사 반영:** `.env` 안전 파서(`read_env_var`, `source .env` 제거), Nginx 미등록 호스트 차단(`444`/`ssl_reject_handshake`), `@Lock(PESSIMISTIC_WRITE)` 로그인 잠금 경쟁 방지, `X-Forwarded-For` 폴백 제거, 프로토콜 상대 마크다운 링크 차단 — 백엔드 **45/45** · 프론트 Vitest **26/26** · 빌드 통과
   - **노션 `HomeLab` 5대 폴더 체계 개편:** `01. 설계 및 명세` · `02. 실서버 운영 및 인프라` · `03. 게시글 콘텐츠 기획`(7편 발행 로드맵 및 예비 글) · `04. 코드 학습` · `05. 개발 마일스톤 아카이브`
 - [완료] 실서버 `ubuntu-web01`에 최신 `main`(`61cb556`, 고도화 1~7번 전체) 배포 및 헬스체크·미등록 호스트 TLS 차단 검증 완료(`2026-12-23`), `CT 101` Magnitude `0.3.50` 자동 업데이트 `409 Conflict` 장애를 검증 버전 `0.3.48 (pinned)` 롤백·고정으로 해결 및 64GB RAM 증설 적용
-- [진행 예정] `CT 101` 메모리(`28 GiB → 48 GiB`)·디스크(`100 GiB → 200 GiB`) 증설, `03. 게시글 콘텐츠 기획` 예비 글 발행 및 `ai-benchmark.mjs` 실측 비교
-- [미착수] 후속 과제(64GB 환경 Q4 vs Q6/Q8·대형 MoE 모델 비교, Spring Boot 4.x 마이그레이션)
+- [완료] AI 채팅 UX · 멀티턴 RAG · 대시보드/네비게이션 엣지케이스 고도화(`2026-12-24`, `8b05f14..9fafbcf`, 8커밋):
+  - **AI 라우팅 & 멀티턴 대화 품질:** 주제 전환 시 스티키 버디 고정 방지(`3721194`), 짧은 후속 질문 시 직전 버디·RAG 컨텍스트 유지 + 채팅 인라인 마크다운 렌더러([BuddyMessageText.tsx](../frontend/src/components/common/BuddyMessageText.tsx)), `[BUDDY:...]` 정규식·유저 히스토리 경계 강화(`eea7534`)
+  - **채팅·관리자 AI 비서·전역 UI UX:** 대화 초기화/복사([clipboard.ts](../frontend/src/utils/clipboard.ts)), 대시보드 모델명 축약 표시, `/admin/assistant` UX 업그레이드·저장 중 재추출 차단·일정 시간 검증·리셋/중단 경쟁 방지(`26acdee`, `5a6e22c`), `ScrollToTop`·위로 스크롤 시 스마트 자동스크롤 일시정지·모바일 메뉴 자동 닫힘·목록 경쟁 가드·페이지네이션 부드러운 스크롤(`7e6eb80`, `9fafbcf`)
+  - **노션 기획 확장(`2026-12-24`):** `03. 게시글 콘텐츠 기획` #8(HTTPS·TLS·SSL 실전 정리) 추가 및 신규 6번 허브 **`06. 가상화 전산실 및 통합 관제`**(OPNsense + `vmbr1` VLAN 10/20/30/40/50 망분리 · WireGuard VPN · Prometheus/Grafana/Loki/Alertmanager · Ansible · `k6` Phase 1~4 통합 설계서 및 실행 플레이북) 작성 완료
+- [진행 예정] `ubuntu-web01`에 최신 `main`(`9fafbcf`) 배포, `03. 게시글 콘텐츠 기획` 예비 글 발행, `CT 101` 64GB 환경 리소스 조정 및 `ai-benchmark.mjs` 실측 비교, **`06. 가상화 전산실 및 통합 관제` Phase 1~4 구축**
+- [미착수] 후속 과제(64GB 환경 Q4 vs Q6/Q8·대형 MoE 모델 비교, VLAN 50 CORP 확장, Spring Boot 4.x 마이그레이션)
 
 ## 2.1 확정된 설계 결정사항
 - `post` / `project` 테이블·도메인·API·화면 분리 유지
