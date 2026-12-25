@@ -473,13 +473,6 @@ export function HomePage() {
                 />
                 <span>{serverStatus ? 'Live Self-Hosted Status' : 'Status Standby'}</span>
               </span>
-              <Link
-                to="/about"
-                className="inline-flex items-center gap-1 text-xs font-bold text-[#2B2520] hover:text-[#B37B12]"
-              >
-                <span>About 더 보기</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
             </div>
           </div>
 

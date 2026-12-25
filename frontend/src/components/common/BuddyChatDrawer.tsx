@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -34,6 +34,7 @@ import {
   type BuddyLinkSuggestion,
 } from '../../services/buddyRouter';
 import { copyTextToClipboard } from '../../utils/clipboard';
+import { useGentleWheelScroll } from '../../hooks/useGentleWheelScroll';
 import { BuddyMessageText } from './BuddyMessageText';
 import { TinyBugTrioIcon } from './TinyBugTrioIcon';
 
@@ -91,6 +92,11 @@ export function BuddyChatDrawer() {
   ]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
+  const setThreadScrollEl = useCallback((el: HTMLDivElement | null) => {
+    scrollRef.current = el;
+    setScrollEl(el);
+  }, []);
   const userScrolledUpRef = useRef(false);
   const lastScrollTopRef = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -99,6 +105,8 @@ export function BuddyChatDrawer() {
   const messagesRef = useRef<ChatMessage[]>(messages);
   const abortControllerRef = useRef<AbortController | null>(null);
   const buddy = BUDDIES[activeBuddy];
+
+  useGentleWheelScroll(scrollEl, 0.42, 44);
 
   useEffect(() => {
     docContextRef.current = docContext;
@@ -696,7 +704,7 @@ export function BuddyChatDrawer() {
             {/* Message Thread */}
             <div className="relative flex min-h-0 flex-1 flex-col">
               <div
-                ref={scrollRef}
+                ref={setThreadScrollEl}
                 onScroll={handleThreadScroll}
                 onWheel={(e) => {
                   const el = scrollRef.current;
@@ -712,7 +720,7 @@ export function BuddyChatDrawer() {
                     userScrolledUpRef.current = true;
                   }
                 }}
-                className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4 [overflow-anchor:none]"
+                className="cozy-scrollbar flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4 [overflow-anchor:none]"
               >
               {messages.map((msg, msgIdx) => {
                 const msgBuddy = BUDDIES[msg.buddyId];

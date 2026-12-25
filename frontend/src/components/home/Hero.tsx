@@ -35,6 +35,7 @@ import {
   type BuddyHistoryTurn,
 } from '../../services/buddyRouter';
 import { copyTextToClipboard } from '../../utils/clipboard';
+import { useGentleWheelScroll } from '../../hooks/useGentleWheelScroll';
 import { BuddyMessageText } from '../common/BuddyMessageText';
 
 interface HeroProps {
@@ -136,6 +137,7 @@ function createInitialBuddies(): Record<BuddyId, BuddyState> {
 export function Hero({ headline }: HeroProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const [replyScrollEl, setReplyScrollEl] = useState<HTMLDivElement | null>(null);
   const buddyNodeRefs = useRef<Record<BuddyId, HTMLDivElement | null>>({
     buggy: null,
     lumo: null,
@@ -857,6 +859,8 @@ export function Hero({ headline }: HeroProps) {
   const activeThinkingBuddy =
     BUDDIES[agentReply?.buddyId ?? submittedBuddyId ?? liveRoute?.buddyId ?? 'buggy'];
 
+  useGentleWheelScroll(replyScrollEl, 0.36, 38);
+
   // idle DOM 직접 갱신과 peeking/responding 전환 시 React style 경합을 원천 차단
   useLayoutEffect(() => {
     (['buggy', 'lumo', 'pip'] as BuddyId[]).forEach((id) => {
@@ -1317,7 +1321,10 @@ export function Hero({ headline }: HeroProps) {
                   “{agentReply.leadLine}”
                 </p>
 
-                <div className="mt-1.5 min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain pr-1.5 [overflow-anchor:none]">
+                <div
+                  ref={setReplyScrollEl}
+                  className="cozy-scrollbar mt-1.5 min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain pr-1.5 [overflow-anchor:none]"
+                >
                   <BuddyMessageText
                     text={agentReply.answer}
                     className="text-xs leading-relaxed text-[#3A322C] sm:text-sm"
