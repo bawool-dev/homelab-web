@@ -43,10 +43,16 @@ function findMoodMeta(mood: DiaryMood | null) {
 export function AdminDiaryPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const pendingSelectDiaryIdRef = useRef<number | null>(
-    (location.state as { selectDiaryId?: number } | null)?.selectDiaryId ?? null,
+  const initialNavState = location.state as {
+    selectDiaryId?: number;
+    selectMonth?: string;
+    newEntryDate?: string;
+  } | null;
+  const pendingSelectDiaryIdRef = useRef<number | null>(initialNavState?.selectDiaryId ?? null);
+  const pendingNewEntryDateRef = useRef<string | null>(initialNavState?.newEntryDate ?? null);
+  const [month, setMonth] = useState(
+    () => initialNavState?.selectMonth ?? initialNavState?.newEntryDate?.slice(0, 7) ?? getLocalMonth(),
   );
-  const [month, setMonth] = useState(getLocalMonth);
   const [searchInput, setSearchInput] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
   const [diaries, setDiaries] = useState<DiaryItem[]>([]);
@@ -145,11 +151,19 @@ export function AdminDiaryPage() {
     setRestoredDraft(false);
   }, []);
 
-  // 첫 진입 시 신규 임시저장본이 있다면 자동 복원
+  // 첫 진입 시 신규 임시저장본 복원 (또는 캘린더에서 선택한 날짜로 새 글 시작)
   useEffect(() => {
     if (pendingSelectDiaryIdRef.current !== null) return;
+    const requestedDate = pendingNewEntryDateRef.current;
+    if (requestedDate) {
+      pendingNewEntryDateRef.current = null;
+      navigate(location.pathname, { replace: true, state: null });
+      applyEditorState(null, true);
+      setEntryDate(requestedDate);
+      return;
+    }
     applyEditorState(null, false);
-  }, [applyEditorState]);
+  }, [applyEditorState, navigate, location.pathname]);
 
   // AI 비서에서 오늘 기존 다이어리로 이어붙이기 넘어온 경우 자동 선택 및 임시저장본 복원
   useEffect(() => {

@@ -1,4 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Calendar,
   Check,
@@ -42,6 +43,10 @@ function getDueBadge(dueDate: string | null, done: boolean, today: string): { la
 }
 
 export function AdminTodoPage() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const initialNavState = location.state as { selectTodoId?: number; newDueDate?: string } | null;
+  const pendingSelectTodoIdRef = useRef<number | null>(initialNavState?.selectTodoId ?? null);
   const today = getLocalToday();
   const [todos, setTodos] = useState<TodoItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,7 +55,7 @@ export function AdminTodoPage() {
 
   // Quick-add form
   const [newTitle, setNewTitle] = useState('');
-  const [newDueDate, setNewDueDate] = useState('');
+  const [newDueDate, setNewDueDate] = useState(() => initialNavState?.newDueDate ?? '');
   const [newPriority, setNewPriority] = useState<TodoPriority>('MEDIUM');
   const [creating, setCreating] = useState(false);
 
@@ -89,6 +94,30 @@ export function AdminTodoPage() {
   useEffect(() => {
     void fetchTodos();
   }, [fetchTodos]);
+
+  // 캘린더에서 특정 TODO를 클릭해 넘어온 경우 해당 항목 상세/수정 모달을 바로 열어줌
+  useEffect(() => {
+    const targetId = pendingSelectTodoIdRef.current;
+    if (targetId === null || loading) return;
+    const matched = todos.find((item) => item.id === targetId);
+    pendingSelectTodoIdRef.current = null;
+    navigate(location.pathname, { replace: true, state: null });
+    if (matched) {
+      setFilter('ALL');
+      setEditTarget(matched);
+      setEditTitle(matched.title);
+      setEditDueDate(matched.dueDate || '');
+      setEditPriority(matched.priority);
+      setEditDone(matched.done);
+      setEditError(null);
+    }
+  }, [todos, loading, navigate, location.pathname]);
+
+  useEffect(() => {
+    if (initialNavState?.newDueDate && !initialNavState?.selectTodoId) {
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [initialNavState?.newDueDate, initialNavState?.selectTodoId, navigate, location.pathname]);
 
   const stats = useMemo(() => {
     const open = todos.filter((t) => !t.done);

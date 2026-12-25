@@ -1,4 +1,5 @@
-import { Link, NavLink, Navigate, Outlet, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   FileText,
@@ -11,6 +12,8 @@ import {
   Sparkles,
   ExternalLink,
   LogOut,
+  Menu,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../../hooks/AuthContext';
 import { DESK_SCENE_IMAGE } from '../../content/buddies';
@@ -37,6 +40,26 @@ const ALL_ADMIN_MENUS = [...CMS_MENUS, ...PERSONAL_MENUS];
 export function AdminLayout() {
   const { user, loading, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
+
+  const activeMenu =
+    ALL_ADMIN_MENUS.find((item) =>
+      item.end ? location.pathname === item.to : location.pathname.startsWith(item.to),
+    ) ?? ALL_ADMIN_MENUS[0];
 
   if (loading) {
     return (
@@ -180,45 +203,129 @@ export function AdminLayout() {
         </div>
       </aside>
 
-      {/* Mobile Top Nav */}
-      <header className="sticky top-0 z-30 border-b border-[#E8DFD3] bg-[#FAF8F3]/92 backdrop-blur-md lg:hidden">
-        <div className="flex items-center justify-between px-4 py-3">
-          <Link to="/admin" className="inline-flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#E2D6C5] bg-white">
-              <TinyBugTrioIcon className="h-6 w-6" />
-            </span>
-            <span className="font-display text-base font-extrabold tracking-tight text-[#2B2520]">
-              BW<span className="text-[#7A9E7E]">.</span>lab{' '}
-              <span className="font-mono text-xs font-semibold text-[#8C7E71]">Admin</span>
-            </span>
-          </Link>
-          <div className="flex items-center gap-3 text-xs font-semibold">
-            <Link to="/" className="text-[#4F7253] hover:text-[#2B2520]">
-              사이트 ↗
+      {/* Mobile Top Nav + Grouped Drawer */}
+      <header className="sticky top-0 z-40 border-b border-[#E8DFD3] bg-[#FAF8F3]/95 backdrop-blur-md lg:hidden">
+        <div className="flex items-center justify-between gap-2 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Link to="/admin" className="inline-flex shrink-0 items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#E2D6C5] bg-white shadow-2xs">
+                <TinyBugTrioIcon className="h-6 w-6" />
+              </span>
+              <span className="font-display text-base font-extrabold tracking-tight text-[#2B2520]">
+                BW<span className="text-[#7A9E7E]">.</span>lab
+              </span>
             </Link>
-            <button type="button" onClick={handleLogout} className="text-[#B84734]">
-              로그아웃
-            </button>
+            <span className="text-[#D4C6B4]">/</span>
+            <span className="inline-flex min-w-0 items-center gap-1.5 truncate rounded-full border border-[#E2D6C5] bg-white px-2.5 py-1 text-xs font-bold text-[#2B2520]">
+              <activeMenu.icon className="h-3.5 w-3.5 shrink-0 text-[#5B8A68]" />
+              <span className="truncate">{activeMenu.label}</span>
+            </span>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            aria-expanded={mobileMenuOpen}
+            aria-label={mobileMenuOpen ? '관리자 메뉴 닫기' : '관리자 메뉴 열기'}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#E2D6C5] bg-white px-3 py-1.5 text-xs font-bold text-[#2B2520] shadow-2xs transition-colors hover:border-[#2B2520]"
+          >
+            {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            <span>{mobileMenuOpen ? '닫기' : '메뉴'}</span>
+          </button>
         </div>
-        <nav className="flex gap-1.5 overflow-x-auto border-t border-[#E8DFD3]/70 px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {ALL_ADMIN_MENUS.map(({ to, label, end }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={end}
-              className={({ isActive }) =>
-                `shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                  isActive
-                    ? 'bg-[#2B2520] text-[#FAF7F2]'
-                    : 'text-[#62574D] hover:bg-[#EFE7DA]'
-                }`
-              }
+
+        {mobileMenuOpen && (
+          <>
+            <div
+              className="fixed inset-0 top-[57px] z-30 bg-[#2B2520]/35 backdrop-blur-[1px]"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-hidden="true"
+            />
+            <nav
+              aria-label="모바일 관리자 메뉴"
+              className="relative z-40 max-h-[calc(100vh-57px)] space-y-4 overflow-y-auto border-t border-[#E8DFD3] bg-[#FAF8F3] px-4 py-4 shadow-xl"
             >
-              {label}
-            </NavLink>
-          ))}
-        </nav>
+              <div className="space-y-2">
+                <p className="px-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#9B8E80]">
+                  CMS · 콘텐츠 관리
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {CMS_MENUS.map(({ to, label, icon: Icon, end }) => (
+                    <NavLink
+                      key={to}
+                      to={to}
+                      end={end}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={({ isActive }) =>
+                        `flex min-h-[44px] items-center gap-2 rounded-2xl border px-3 py-2.5 text-xs font-bold transition-colors ${
+                          isActive
+                            ? 'border-[#2B2520] bg-[#2B2520] text-[#FAF7F2] shadow-2xs'
+                            : 'border-[#E8DFD3] bg-white text-[#4A4038] hover:border-[#D5C7B6] hover:bg-[#F4EFE6]'
+                        }`
+                      }
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span className="truncate">{label}</span>
+                    </NavLink>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t border-[#E8DFD3] pt-3">
+                <p className="px-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#5B8A68]">
+                  Personal · 비공개 스튜디오
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {PERSONAL_MENUS.map(({ to, label, icon: Icon, end }) => (
+                    <NavLink
+                      key={to}
+                      to={to}
+                      end={end}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={({ isActive }) =>
+                        `flex min-h-[44px] items-center gap-2 rounded-2xl border px-3 py-2.5 text-xs font-bold transition-colors ${
+                          isActive
+                            ? 'border-[#2B2520] bg-[#2B2520] text-[#FAF7F2] shadow-2xs'
+                            : 'border-[#E8DFD3] bg-white text-[#4A4038] hover:border-[#CEE0D0] hover:bg-[#EEF4EF]/60'
+                        }`
+                      }
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span className="truncate">{label}</span>
+                    </NavLink>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E8DFD3] pt-3 text-xs">
+                <span className="font-mono text-[11px] text-[#8C7E71]">
+                  관리자 <strong className="text-[#2B2520]">{user.username}</strong>
+                </span>
+                <div className="flex items-center gap-2">
+                  <Link
+                    to="/"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#CEE0D0] bg-[#EEF4EF] px-3 py-1.5 font-semibold text-[#4F7253]"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    공개 사이트
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      void handleLogout();
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#F3C8BC] bg-[#FCEEE9] px-3 py-1.5 font-semibold text-[#B84734]"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    로그아웃
+                  </button>
+                </div>
+              </div>
+            </nav>
+          </>
+        )}
       </header>
 
       <main className="bg-notebook-dots min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-9">

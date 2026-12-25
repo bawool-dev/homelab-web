@@ -1,6 +1,11 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
+  ArrowUpRight,
+  BookOpen,
   CalendarDays,
+  Check,
+  CheckSquare,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -11,13 +16,27 @@ import {
 } from 'lucide-react';
 import { adminApi } from '../../api/adminApi';
 import { extractApiError } from '../../api/client';
-import type { ErrorResponse, ScheduleItem } from '../../types/api';
+import type { DiaryItem, DiaryMood, ErrorResponse, ScheduleItem, TodoItem, TodoPriority } from '../../types/api';
 import { PageMeta } from '../../components/common/PageMeta';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { LoadingView } from '../../components/common/StateViews';
 import { getLocalToday, shiftMonth } from '../../utils/dateUtils';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+const DIARY_MOOD_META: Record<DiaryMood, { label: string; emoji: string; badgeClass: string }> = {
+  GREAT: { label: '최고', emoji: '✨', badgeClass: 'bg-[#FBF4E2] text-[#8E6914] border-[#EAD59B]' },
+  GOOD: { label: '좋음', emoji: '🌿', badgeClass: 'bg-[#EEF4EF] text-[#3F6B46] border-[#C5DBC8]' },
+  CALM: { label: '차분', emoji: '☕', badgeClass: 'bg-[#F4EFE6] text-[#62574D] border-[#DDD2C2]' },
+  TIRED: { label: '피곤', emoji: '🌙', badgeClass: 'bg-[#EEF1F7] text-[#4C5B7A] border-[#CED6E6]' },
+  STRESSED: { label: '바쁨', emoji: '🔥', badgeClass: 'bg-[#FCEEE9] text-[#B84734] border-[#F3C8BC]' },
+};
+
+const TODO_PRIORITY_META: Record<TodoPriority, { label: string; badgeClass: string }> = {
+  HIGH: { label: '높음', badgeClass: 'bg-[#FCEEE9] text-[#B84734] border-[#F3C8BC]' },
+  MEDIUM: { label: '보통', badgeClass: 'bg-[#FBF4E2] text-[#8E6914] border-[#EAD59B]' },
+  LOW: { label: '낮음', badgeClass: 'bg-[#EEF4EF] text-[#3F6B46] border-[#C5DBC8]' },
+};
 
 function getMonthBounds(ym: string): { from: string; to: string; year: number; monthIndex: number; daysInMonth: number } {
   const [yStr, mStr] = ym.split('-');
@@ -61,10 +80,14 @@ function scheduleCoversDate(item: ScheduleItem, dateStr: string): boolean {
 }
 
 export function AdminSchedulePage() {
+  const navigate = useNavigate();
   const today = getLocalToday();
   const [month, setMonth] = useState(() => today.slice(0, 7));
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [schedules, setSchedules] = useState<ScheduleItem[]>([]);
+  const [diaries, setDiaries] = useState<DiaryItem[]>([]);
+  const [todos, setTodos] = useState<TodoItem[]>([]);
+  const [togglingTodoId, setTogglingTodoId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ErrorResponse | null>(null);
   const fetchSeqRef = useRef(0);
@@ -93,9 +116,15 @@ export function AdminSchedulePage() {
     setLoading(true);
     setError(null);
     try {
-      const data = await adminApi.getSchedules({ from: bounds.from, to: bounds.to });
+      const [scheduleData, diaryData, todoData] = await Promise.all([
+        adminApi.getSchedules({ from: bounds.from, to: bounds.to }),
+        adminApi.getDiaries({ month }),
+        adminApi.getTodos(),
+      ]);
       if (seq !== fetchSeqRef.current) return;
-      setSchedules(data);
+      setSchedules(scheduleData);
+      setDiaries(diaryData);
+      setTodos(todoData);
     } catch (err) {
       if (seq !== fetchSeqRef.current) return;
       setError(extractApiError(err));
@@ -104,11 +133,38 @@ export function AdminSchedulePage() {
         setLoading(false);
       }
     }
-  }, [bounds.from, bounds.to]);
+  }, [bounds.from, bounds.to, month]);
 
   useEffect(() => {
     void fetchSchedules();
   }, [fetchSchedules]);
+
+  const monthTodos = useMemo(() => {
+    return todos.filter(
+      (item) => item.dueDate !== null && item.dueDate >= bounds.from && item.dueDate <= bounds.to,
+    );
+  }, [todos, bounds.from, bounds.to]);
+
+  const diariesByDate = useMemo(() => {
+    const map = new Map<string, DiaryItem[]>();
+    for (const diary of diaries) {
+      const list = map.get(diary.entryDate) ?? [];
+      list.push(diary);
+      map.set(diary.entryDate, list);
+    }
+    return map;
+  }, [diaries]);
+
+  const todosByDate = useMemo(() => {
+    const map = new Map<string, TodoItem[]>();
+    for (const todo of monthTodos) {
+      if (!todo.dueDate) continue;
+      const list = map.get(todo.dueDate) ?? [];
+      list.push(todo);
+      map.set(todo.dueDate, list);
+    }
+    return map;
+  }, [monthTodos]);
 
   const calendarCells = useMemo(() => {
     const firstDayOfWeek = new Date(bounds.year, bounds.monthIndex, 1).getDay();
@@ -130,6 +186,29 @@ export function AdminSchedulePage() {
     if (!selectedDate) return schedules;
     return schedules.filter((item) => scheduleCoversDate(item, selectedDate));
   }, [schedules, selectedDate]);
+
+  const visibleTodos = useMemo(() => {
+    if (!selectedDate) return monthTodos;
+    return todosByDate.get(selectedDate) ?? [];
+  }, [monthTodos, todosByDate, selectedDate]);
+
+  const visibleDiaries = useMemo(() => {
+    if (!selectedDate) return diaries;
+    return diariesByDate.get(selectedDate) ?? [];
+  }, [diaries, diariesByDate, selectedDate]);
+
+  const handleToggleTodo = async (todo: TodoItem) => {
+    setTogglingTodoId(todo.id);
+    setError(null);
+    try {
+      const updated = await adminApi.toggleTodo(todo.id, !todo.done);
+      setTodos((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+    } catch (err) {
+      setError(extractApiError(err));
+    } finally {
+      setTogglingTodoId(null);
+    }
+  };
 
   const openCreateModal = (baseDate?: string) => {
     const date = baseDate ?? selectedDate ?? today;
@@ -229,7 +308,7 @@ export function AdminSchedulePage() {
           </p>
           <h1 className="font-display text-2xl font-extrabold text-[#2B2520]">일정 관리</h1>
           <p className="mt-0.5 text-xs text-[#7A6E63]">
-            월간 캘린더에서 날짜를 눌러 일정을 모아 보거나 새 일정을 바로 등록하세요.
+            월간 캘린더에서 일정·TODO 마감·다이어리 기분을 한눈에 보고 클릭해 바로 이동하세요.
           </p>
         </div>
 
@@ -303,6 +382,25 @@ export function AdminSchedulePage() {
           </div>
         </div>
 
+        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-[#7A6E63]">
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-full bg-[#5B8A68]" />
+            종일 일정
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-full bg-[#D99B26]" />
+            시간 일정
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-full bg-[#E06D53]" />
+            TODO 마감
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span>✨🌿☕🌙🔥</span>
+            다이어리 기분
+          </span>
+        </div>
+
         <div className="grid grid-cols-7 gap-1 text-center">
           {WEEKDAYS.map((day, idx) => (
             <div
@@ -317,9 +415,29 @@ export function AdminSchedulePage() {
 
           {calendarCells.map((cell, idx) => {
             if (!cell.dateStr || cell.day === null) {
-              return <div key={`empty-${idx}`} className="min-h-[68px] rounded-2xl bg-[#FAF8F3]/40 sm:min-h-[82px]" />;
+              return <div key={`empty-${idx}`} className="min-h-[72px] rounded-2xl bg-[#FAF8F3]/40 sm:min-h-[90px]" />;
             }
-            const dayItems = schedules.filter((item) => scheduleCoversDate(item, cell.dateStr!));
+            const daySchedules = schedules.filter((item) => scheduleCoversDate(item, cell.dateStr!));
+            const dayTodos = todosByDate.get(cell.dateStr) ?? [];
+            const dayDiaries = diariesByDate.get(cell.dateStr) ?? [];
+            const primaryDiary = dayDiaries[0] ?? null;
+            const moodMeta = primaryDiary?.mood ? DIARY_MOOD_META[primaryDiary.mood] : null;
+            const combinedPills: Array<{ key: string; label: string; className: string }> = [
+              ...daySchedules.map((ev) => ({
+                key: `s-${ev.id}`,
+                label: ev.title,
+                className: ev.allDay
+                  ? 'bg-[#EEF4EF] text-[#3F6B46]'
+                  : 'bg-[#FBF4E2] text-[#8E6914]',
+              })),
+              ...dayTodos.map((td) => ({
+                key: `t-${td.id}`,
+                label: `${td.done ? '✓' : '☐'} ${td.title}`,
+                className: td.done
+                  ? 'bg-[#F4EFE6] text-[#9B8E80] line-through'
+                  : 'bg-[#FCEEE9] text-[#B84734]',
+              })),
+            ];
             const isToday = cell.dateStr === today;
             const isSelected = cell.dateStr === selectedDate;
             return (
@@ -327,7 +445,7 @@ export function AdminSchedulePage() {
                 key={cell.dateStr}
                 type="button"
                 onClick={() => setSelectedDate(isSelected ? null : cell.dateStr)}
-                className={`flex min-h-[68px] flex-col items-start justify-between rounded-2xl border p-1.5 text-left transition-all sm:min-h-[82px] sm:p-2 ${
+                className={`flex min-h-[72px] flex-col items-start justify-between rounded-2xl border p-1.5 text-left transition-all sm:min-h-[90px] sm:p-2 ${
                   isSelected
                     ? 'border-[#2B2520] bg-[#FAF8F3] ring-1 ring-[#2B2520]'
                     : isToday
@@ -335,29 +453,40 @@ export function AdminSchedulePage() {
                       : 'border-[#EFE7DA] bg-white hover:border-[#D4C6B4] hover:bg-[#FAF8F3]/60'
                 }`}
               >
-                <span
-                  className={`inline-flex h-5 w-5 items-center justify-center rounded-full font-mono text-[11px] font-bold ${
-                    isToday ? 'bg-[#2B2520] text-white' : 'text-[#4A4038]'
-                  }`}
-                >
-                  {cell.day}
-                </span>
-                <div className="mt-1 w-full space-y-0.5">
-                  {dayItems.slice(0, 2).map((ev) => (
-                    <div
-                      key={ev.id}
-                      className={`truncate rounded-md px-1 py-0.5 text-[10px] font-semibold ${
-                        ev.allDay
-                          ? 'bg-[#EEF4EF] text-[#3F6B46]'
-                          : 'bg-[#FBF4E2] text-[#8E6914]'
-                      }`}
+                <div className="flex w-full items-center justify-between gap-1">
+                  <span
+                    className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-bold ${
+                      isToday ? 'bg-[#2B2520] text-white' : 'text-[#4A4038]'
+                    }`}
+                  >
+                    {cell.day}
+                  </span>
+                  {primaryDiary && (
+                    <span
+                      title={`다이어리: ${primaryDiary.title}${moodMeta ? ` (${moodMeta.label})` : ''}`}
+                      className="inline-flex items-center gap-0.5 rounded-full bg-[#FAF8F3] px-1 py-0.5 text-[11px] leading-none"
                     >
-                      {ev.title}
+                      <span>{moodMeta ? moodMeta.emoji : '📝'}</span>
+                      {dayDiaries.length > 1 && (
+                        <span className="font-mono text-[9px] font-bold text-[#8C7E71]">
+                          {dayDiaries.length}
+                        </span>
+                      )}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-1 w-full space-y-0.5">
+                  {combinedPills.slice(0, 2).map((pill) => (
+                    <div
+                      key={pill.key}
+                      className={`truncate rounded-md px-1 py-0.5 text-[10px] font-semibold ${pill.className}`}
+                    >
+                      {pill.label}
                     </div>
                   ))}
-                  {dayItems.length > 2 && (
+                  {combinedPills.length > 2 && (
                     <div className="px-1 font-mono text-[9.5px] font-semibold text-[#8C7E71]">
-                      +{dayItems.length - 2}건
+                      +{combinedPills.length - 2}건
                     </div>
                   )}
                 </div>
@@ -367,85 +496,242 @@ export function AdminSchedulePage() {
         </div>
       </section>
 
-      {/* Schedule List */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
+      {/* Selected Date / Month Unified Activity List */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-display text-base font-extrabold text-[#2B2520]">
-            {selectedDate ? `${selectedDate} 일정` : `${month.replace('-', '년 ')}월 전체 일정`}
+            {selectedDate ? `${selectedDate} 기록 모아보기` : `${month.replace('-', '년 ')}월 전체 기록`}
             <span className="ml-2 font-mono text-xs font-semibold text-[#8C7E71]">
-              {visibleSchedules.length}건
+              일정 {visibleSchedules.length} · TODO {visibleTodos.length} · 다이어리 {visibleDiaries.length}
             </span>
           </h3>
           {selectedDate && (
-            <button
-              type="button"
-              onClick={() => openCreateModal(selectedDate)}
-              className="inline-flex items-center gap-1 rounded-full border border-[#E2D6C5] bg-white px-3 py-1 text-xs font-semibold text-[#2B2520] hover:border-[#7A9E7E]"
-            >
-              <Plus className="h-3.5 w-3.5" />이 날짜에 추가
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => openCreateModal(selectedDate)}
+                className="inline-flex items-center gap-1 rounded-full border border-[#E2D6C5] bg-white px-3 py-1 text-xs font-semibold text-[#2B2520] hover:border-[#C78F1C]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                일정 추가
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/admin/todos', { state: { newDueDate: selectedDate } })}
+                className="inline-flex items-center gap-1 rounded-full border border-[#F3C8BC] bg-[#FCEEE9]/70 px-3 py-1 text-xs font-semibold text-[#B84734] hover:bg-[#FCEEE9]"
+              >
+                <CheckSquare className="h-3.5 w-3.5" />
+                TODO 추가
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/admin/diary', { state: { newEntryDate: selectedDate } })}
+                className="inline-flex items-center gap-1 rounded-full border border-[#C5DBC8] bg-[#EEF4EF]/80 px-3 py-1 text-xs font-semibold text-[#3F6B46] hover:bg-[#EEF4EF]"
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                다이어리 쓰기
+              </button>
+            </div>
           )}
         </div>
 
         {loading ? (
-          <LoadingView label="일정 불러오는 중..." />
-        ) : visibleSchedules.length === 0 ? (
+          <LoadingView label="캘린더 기록 불러오는 중..." />
+        ) : visibleSchedules.length === 0 && visibleTodos.length === 0 && visibleDiaries.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-[#DFD4C4] bg-white/80 px-5 py-10 text-center">
             <CalendarDays className="mx-auto h-7 w-7 text-[#C4B7A6]" />
-            <p className="mt-2 text-sm font-semibold text-[#62574D]">등록된 일정이 없습니다.</p>
+            <p className="mt-2 text-sm font-semibold text-[#62574D]">
+              등록된 일정·TODO·다이어리가 없습니다.
+            </p>
           </div>
         ) : (
-          <div className="space-y-2.5">
-            {visibleSchedules.map((item) => (
-              <div
-                key={item.id}
-                className="flex flex-col justify-between gap-3 rounded-3xl border border-[#E8DFD3] bg-white p-4 shadow-[0_6px_20px_-14px_rgba(64,48,34,0.14)] sm:flex-row sm:items-center"
-              >
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-bold ${
-                        item.allDay
-                          ? 'bg-[#EEF4EF] text-[#3F6B46]'
-                          : 'bg-[#FBF4E2] text-[#8E6914]'
-                      }`}
-                    >
-                      {item.allDay ? '종일' : '시간 지정'}
-                    </span>
-                    <span className="inline-flex items-center gap-1 font-mono text-xs text-[#7A6E63]">
-                      <Clock className="h-3.5 w-3.5" />
-                      {formatTimeRange(item)}
-                    </span>
-                  </div>
-                  <h4 className="font-display text-sm font-extrabold text-[#2B2520]">{item.title}</h4>
-                  {item.memo && (
-                    <p className="whitespace-pre-line text-xs leading-relaxed text-[#62574D]">{item.memo}</p>
-                  )}
-                </div>
+          <div className="space-y-4">
+            {/* 1) 일정 */}
+            {visibleSchedules.length > 0 && (
+              <div className="space-y-2.5">
+                <p className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#8E6914]">
+                  <CalendarDays className="h-3.5 w-3.5" />
+                  일정 ({visibleSchedules.length})
+                </p>
+                {visibleSchedules.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex flex-col justify-between gap-3 rounded-3xl border border-[#E8DFD3] bg-white p-4 shadow-[0_6px_20px_-14px_rgba(64,48,34,0.14)] sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-bold ${
+                            item.allDay
+                              ? 'bg-[#EEF4EF] text-[#3F6B46]'
+                              : 'bg-[#FBF4E2] text-[#8E6914]'
+                          }`}
+                        >
+                          {item.allDay ? '종일' : '시간 지정'}
+                        </span>
+                        <span className="inline-flex items-center gap-1 font-mono text-xs text-[#7A6E63]">
+                          <Clock className="h-3.5 w-3.5" />
+                          {formatTimeRange(item)}
+                        </span>
+                      </div>
+                      <h4 className="font-display text-sm font-extrabold text-[#2B2520]">{item.title}</h4>
+                      {item.memo && (
+                        <p className="whitespace-pre-line text-xs leading-relaxed text-[#62574D]">{item.memo}</p>
+                      )}
+                    </div>
 
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => openEditModal(item)}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#E2D6C5] bg-[#FAF8F3] px-3 py-1.5 text-xs font-semibold text-[#4A4038] hover:bg-[#EFE7DA]"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                    수정
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDeleteError(null);
-                      setDeleteTarget(item);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#F3C8BC] bg-[#FCEEE9] px-3 py-1.5 text-xs font-semibold text-[#B84734] hover:bg-[#F8DDD4]"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    삭제
-                  </button>
-                </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(item)}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#E2D6C5] bg-[#FAF8F3] px-3 py-1.5 text-xs font-semibold text-[#4A4038] hover:bg-[#EFE7DA]"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        수정
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteError(null);
+                          setDeleteTarget(item);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#F3C8BC] bg-[#FCEEE9] px-3 py-1.5 text-xs font-semibold text-[#B84734] hover:bg-[#F8DDD4]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        삭제
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
-            ))}
+            )}
+
+            {/* 2) TODO (마감일 기준) */}
+            {visibleTodos.length > 0 && (
+              <div className="space-y-2.5">
+                <p className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#B84734]">
+                  <CheckSquare className="h-3.5 w-3.5" />
+                  할 일 · TODO ({visibleTodos.length})
+                </p>
+                {visibleTodos.map((todo) => {
+                  const priorityMeta = TODO_PRIORITY_META[todo.priority];
+                  return (
+                    <div
+                      key={todo.id}
+                      className="flex items-center justify-between gap-3 rounded-3xl border border-[#F3C8BC]/80 bg-white p-4 shadow-[0_6px_20px_-14px_rgba(64,48,34,0.12)] transition-colors hover:border-[#E06D53]"
+                    >
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
+                        <button
+                          type="button"
+                          disabled={togglingTodoId === todo.id}
+                          onClick={() => void handleToggleTodo(todo)}
+                          aria-label={todo.done ? '미완료로 변경' : '완료 처리'}
+                          className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors disabled:opacity-50 ${
+                            todo.done
+                              ? 'border-[#5B8A68] bg-[#5B8A68] text-white'
+                              : 'border-[#D4C6B4] bg-[#FAF8F3] hover:border-[#5B8A68]'
+                          }`}
+                        >
+                          {todo.done && <Check className="h-3.5 w-3.5" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigate('/admin/todos', { state: { selectTodoId: todo.id } })}
+                          className="min-w-0 flex-1 text-left"
+                        >
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${priorityMeta.badgeClass}`}>
+                              {priorityMeta.label}
+                            </span>
+                            {todo.dueDate && (
+                              <span className="font-mono text-[11px] text-[#8C7E71]">
+                                마감 {todo.dueDate}
+                              </span>
+                            )}
+                            {todo.done && (
+                              <span className="rounded-full bg-[#EEF4EF] px-2 py-0.5 text-[10px] font-bold text-[#3F6B46]">
+                                완료
+                              </span>
+                            )}
+                          </div>
+                          <p
+                            className={`mt-1 text-sm font-bold ${
+                              todo.done ? 'text-[#9B8E80] line-through' : 'text-[#2B2520]'
+                            }`}
+                          >
+                            {todo.title}
+                          </p>
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => navigate('/admin/todos', { state: { selectTodoId: todo.id } })}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#E2D6C5] bg-[#FAF8F3] px-3 py-1.5 text-xs font-semibold text-[#4A4038] hover:border-[#E06D53] hover:text-[#B84734]"
+                      >
+                        <span>보기</span>
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* 3) 다이어리 (기분 & 글 바로가기) */}
+            {visibleDiaries.length > 0 && (
+              <div className="space-y-2.5">
+                <p className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#3F6B46]">
+                  <BookOpen className="h-3.5 w-3.5" />
+                  다이어리 ({visibleDiaries.length})
+                </p>
+                {visibleDiaries.map((diary) => {
+                  const moodMeta = diary.mood ? DIARY_MOOD_META[diary.mood] : null;
+                  return (
+                    <button
+                      key={diary.id}
+                      type="button"
+                      onClick={() =>
+                        navigate('/admin/diary', {
+                          state: {
+                            selectDiaryId: diary.id,
+                            selectMonth: diary.entryDate.slice(0, 7),
+                          },
+                        })
+                      }
+                      className="flex w-full items-start justify-between gap-3 rounded-3xl border border-[#C5DBC8]/90 bg-white p-4 text-left shadow-[0_6px_20px_-14px_rgba(64,48,34,0.12)] transition-all hover:border-[#5B8A68] hover:bg-[#FAF8F3]/60"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {moodMeta ? (
+                            <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${moodMeta.badgeClass}`}>
+                              <span>{moodMeta.emoji}</span>
+                              <span>{moodMeta.label}</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[#E2D6C5] bg-[#FAF8F3] px-2.5 py-0.5 text-[11px] font-semibold text-[#6E6257]">
+                              📝 기록
+                            </span>
+                          )}
+                          <span className="font-mono text-xs text-[#7A6E63]">{diary.entryDate}</span>
+                        </div>
+                        <h4 className="font-display text-sm font-extrabold text-[#2B2520]">
+                          {diary.title}
+                        </h4>
+                        {diary.content && (
+                          <p className="line-clamp-2 text-xs leading-relaxed text-[#62574D]">
+                            {diary.content}
+                          </p>
+                        )}
+                      </div>
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#C5DBC8] bg-[#EEF4EF]/80 px-3 py-1.5 text-xs font-semibold text-[#3F6B46]">
+                        <span>글 보기</span>
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
       </section>
