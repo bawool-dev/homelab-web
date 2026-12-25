@@ -258,18 +258,4 @@
   html {
     scroll-behavior: auto;
   }
-  .animate-buddy-waddle,
-  .animate-buddy-float,
-  .animate-buddy-hop,
-  .animate-buddy-breathe,
-  .animate-buddy-react,
-  .animate-shadow-waddle,
-  .animate-shadow-float,
-  .animate-shadow-hop,
-  .animate-shadow-breathe,
-  .animate-shadow-react,
-  .animate-lumo-aura,
-  .animate-lumo-tail-glow {
-    animation: none !important;
-  }
 }

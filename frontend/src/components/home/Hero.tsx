@@ -217,7 +217,7 @@ export function Hero({ headline }: HeroProps) {
     activeQueryLogIdRef.current = agentReply?.queryLogId;
   }, [agentReply?.queryLogId]);
 
-  // Autonomous roaming loop (runs ONLY in 'idle' mode; pauses when off-screen or prefers-reduced-motion; updates DOM directly)
+  // Autonomous roaming loop (runs ONLY in 'idle' mode; pauses automatically when scrolled off-screen; updates DOM directly)
   const isIdleStage = stageMode === 'idle';
   useEffect(() => {
     if (!isIdleStage) return;
@@ -225,11 +225,6 @@ export function Hero({ headline }: HeroProps) {
     let frameId = 0;
     let running = false;
     let visible = true;
-    const reducedMotionMq =
-      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-        ? window.matchMedia('(prefers-reduced-motion: reduce)')
-        : null;
-    let reducedMotion = reducedMotionMq?.matches ?? false;
     let lastTime = performance.now();
     let lastSpeechTime = performance.now();
 
@@ -242,18 +237,18 @@ export function Hero({ headline }: HeroProps) {
     };
 
     const startLoop = () => {
-      if (running || !visible || reducedMotion) return;
+      if (running || !visible) return;
       running = true;
       lastTime = performance.now();
       frameId = window.requestAnimationFrame(step);
     };
 
     const step = (now: number) => {
-      if (!visible || reducedMotion || stageModeRef.current !== 'idle') {
+      if (!visible || stageModeRef.current !== 'idle') {
         stopLoop();
         return;
       }
-      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      const dt = Math.max(0, Math.min((now - lastTime) / 1000, 0.05));
       lastTime = now;
 
       const current = buddiesRef.current;
@@ -343,16 +338,6 @@ export function Hero({ headline }: HeroProps) {
       frameId = window.requestAnimationFrame(step);
     };
 
-    const onReducedMotionChange = (e: MediaQueryListEvent) => {
-      reducedMotion = e.matches;
-      if (reducedMotion) {
-        stopLoop();
-      } else {
-        startLoop();
-      }
-    };
-    reducedMotionMq?.addEventListener('change', onReducedMotionChange);
-
     let observer: IntersectionObserver | null = null;
     if (typeof IntersectionObserver !== 'undefined' && stageRef.current) {
       observer = new IntersectionObserver(
@@ -373,7 +358,6 @@ export function Hero({ headline }: HeroProps) {
     return () => {
       stopLoop();
       observer?.disconnect();
-      reducedMotionMq?.removeEventListener('change', onReducedMotionChange);
     };
   }, [isIdleStage]);
 
