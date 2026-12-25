@@ -298,7 +298,10 @@ public class OpenAiCompatLlmClient {
             double temperature,
             int timeoutSeconds
     ) {
-        String base = properties.getBaseUrl().trim();
+        String base = properties.getBaseUrl() != null ? properties.getBaseUrl().trim() : "";
+        if (!StringUtils.hasText(base) || (!base.startsWith("http://") && !base.startsWith("https://"))) {
+            throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "로컬 AI 서버 주소(AI_BASE_URL)가 올바르게 설정되지 않았습니다.");
+        }
         while (base.endsWith("/")) {
             base = base.substring(0, base.length() - 1);
         }

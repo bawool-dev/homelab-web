@@ -3,6 +3,7 @@ services:
     image: mariadb:11.4
     container_name: homelab-db
     restart: unless-stopped
+    mem_limit: 1024m
     security_opt:
       - no-new-privileges:true
     environment:
@@ -33,6 +34,7 @@ services:
       dockerfile: Dockerfile
     container_name: homelab-app
     restart: unless-stopped
+    mem_limit: 1536m
     security_opt:
       - no-new-privileges:true
     depends_on:
@@ -56,7 +58,8 @@ services:
       CORS_ALLOWED_ORIGINS: https://${DOMAIN_NAME:-localhost}
       SITE_URL: https://${DOMAIN_NAME:-localhost}
       AI_ENABLED: ${AI_ENABLED:-false}
-      AI_BASE_URL: ${AI_BASE_URL:-http://localhost:10100/inference/v1}
+      # AI_ENABLED=true 시 .env에 AI 서버 URL(예: http://<AI-VM-IP>:10100/inference/v1) 필수 지정
+      AI_BASE_URL: ${AI_BASE_URL:-}
       AI_MODEL: ${AI_MODEL:-qwen3-30b-a3b}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-120}
@@ -87,6 +90,7 @@ services:
         VITE_SITE_URL: https://${DOMAIN_NAME:?DOMAIN_NAME must be set in .env}
     container_name: homelab-nginx
     restart: unless-stopped
+    mem_limit: 256m
     security_opt:
       - no-new-privileges:true
     depends_on:
