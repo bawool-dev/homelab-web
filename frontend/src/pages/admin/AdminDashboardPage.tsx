@@ -7,6 +7,8 @@ import {
   CalendarDays,
   CheckSquare,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Cpu,
   Eye,
@@ -36,6 +38,8 @@ const DIARY_MOOD_LABEL: Record<DiaryMood, string> = {
   STRESSED: '🔥 바쁨',
 };
 
+const QUERIES_PER_PAGE = 8;
+
 function isBuddyId(value: string): value is BuddyId {
   return value === 'buggy' || value === 'lumo' || value === 'pip';
 }
@@ -57,6 +61,7 @@ export function AdminDashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [feedbackFilter, setFeedbackFilter] = useState<'ALL' | 'DOWN' | 'UP'>('ALL');
   const [modelFilter, setModelFilter] = useState<string>('ALL');
+  const [queryPage, setQueryPage] = useState<number>(1);
   const [expandedQueryId, setExpandedQueryId] = useState<number | null>(null);
 
   const load = () => {
@@ -632,7 +637,11 @@ export function AdminDashboardPage() {
                 <button
                   key={tab.key}
                   type="button"
-                  onClick={() => setFeedbackFilter(tab.key)}
+                  onClick={() => {
+                    setFeedbackFilter(tab.key);
+                    setQueryPage(1);
+                    setExpandedQueryId(null);
+                  }}
                   className={`rounded-full px-2.5 py-1 transition-colors ${
                     feedbackFilter === tab.key
                       ? 'bg-[#2B2520] text-white'
@@ -647,7 +656,11 @@ export function AdminDashboardPage() {
             {ai.modelStats.length > 1 && (
               <select
                 value={modelFilter}
-                onChange={(e) => setModelFilter(e.target.value)}
+                onChange={(e) => {
+                  setModelFilter(e.target.value);
+                  setQueryPage(1);
+                  setExpandedQueryId(null);
+                }}
                 aria-label="모델 필터"
                 className="rounded-full border border-[#E2D6C5] bg-white px-3 py-1 font-mono text-[11px] font-semibold text-[#4A4038] outline-none focus:border-[#4F7253]"
               >
@@ -680,9 +693,22 @@ export function AdminDashboardPage() {
             );
           }
 
+          const totalPages = Math.max(1, Math.ceil(filteredQueries.length / QUERIES_PER_PAGE));
+          const safePage = Math.min(queryPage, totalPages);
+          const startIdx = (safePage - 1) * QUERIES_PER_PAGE;
+          const pagedQueries = filteredQueries.slice(startIdx, startIdx + QUERIES_PER_PAGE);
+          const endIdx = Math.min(startIdx + pagedQueries.length, filteredQueries.length);
+          const pageStart = Math.max(1, safePage - 2);
+          const pageEnd = Math.min(totalPages, safePage + 2);
+          const pageNumbers: number[] = [];
+          for (let p = pageStart; p <= pageEnd; p++) {
+            pageNumbers.push(p);
+          }
+
           return (
-            <div className="divide-y divide-[#F1EAE0]">
-              {filteredQueries.map((q) => {
+            <>
+              <div className="divide-y divide-[#F1EAE0]">
+                {pagedQueries.map((q) => {
                 const b = isBuddyId(q.buddyId) ? BUDDIES[q.buddyId] : BUDDIES.buggy;
                 const isExpanded = expandedQueryId === q.id;
                 return (
@@ -765,7 +791,7 @@ export function AdminDashboardPage() {
                             AI 답변 ({formatModelShortName(q.modelName)})
                           </p>
                           {q.answer ? (
-                            <div className="mt-1 rounded-2xl border border-[#E8DFD3] bg-white p-3.5 leading-relaxed text-[#3A322C]">
+                            <div className="cozy-scrollbar mt-1 max-h-72 overflow-y-auto overscroll-contain rounded-2xl border border-[#E8DFD3] bg-white p-3.5 leading-relaxed text-[#3A322C]">
                               <BuddyMessageText text={q.answer} />
                             </div>
                           ) : (
@@ -803,7 +829,60 @@ export function AdminDashboardPage() {
                   </div>
                 );
               })}
-            </div>
+              </div>
+
+              {totalPages > 1 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F1EAE0] bg-[#FAF8F3]/60 px-6 py-3">
+                  <span className="font-mono text-[11px] text-[#8C7E71]">
+                    전체 {filteredQueries.length}건 중 {startIdx + 1}–{endIdx}건 ({safePage}/{totalPages} 페이지)
+                  </span>
+                  <nav className="flex items-center gap-1" aria-label="AI 질문 기록 페이지네이션">
+                    <button
+                      type="button"
+                      disabled={safePage <= 1}
+                      onClick={() => {
+                        setQueryPage((p) => Math.max(1, p - 1));
+                        setExpandedQueryId(null);
+                      }}
+                      aria-label="이전 페이지"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[#E2D6C5] bg-white text-[#62574D] transition-colors hover:bg-[#EFE7DA] hover:text-[#2B2520] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                    </button>
+                    {pageNumbers.map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => {
+                          setQueryPage(p);
+                          setExpandedQueryId(null);
+                        }}
+                        aria-current={p === safePage ? 'page' : undefined}
+                        className={`inline-flex h-7 min-w-7 items-center justify-center rounded-full border px-2 font-mono text-[11px] font-semibold transition-colors ${
+                          p === safePage
+                            ? 'border-[#2B2520] bg-[#2B2520] text-[#FAF7F2]'
+                            : 'border-[#E2D6C5] bg-white text-[#62574D] hover:bg-[#EFE7DA] hover:text-[#2B2520]'
+                        }`}
+                      >
+                        {p}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      disabled={safePage >= totalPages}
+                      onClick={() => {
+                        setQueryPage((p) => Math.min(totalPages, p + 1));
+                        setExpandedQueryId(null);
+                      }}
+                      aria-label="다음 페이지"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[#E2D6C5] bg-white text-[#62574D] transition-colors hover:bg-[#EFE7DA] hover:text-[#2B2520] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  </nav>
+                </div>
+              )}
+            </>
           );
         })()}
       </section>
