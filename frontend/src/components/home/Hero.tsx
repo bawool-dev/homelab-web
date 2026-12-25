@@ -150,6 +150,8 @@ export function Hero({ headline }: HeroProps) {
   // Prompt & Router State Machine: idle -> peeking -> responding
   const [stageMode, setStageMode] = useState<StageMode>('idle');
   const [question, setQuestion] = useState('');
+  const [submittedQuestion, setSubmittedQuestion] = useState('');
+  const [submittedBuddyId, setSubmittedBuddyId] = useState<BuddyId | null>(null);
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [thinking, setThinking] = useState(false);
   const [streaming, setStreaming] = useState(false);
@@ -444,7 +446,9 @@ export function Hero({ headline }: HeroProps) {
     abortControllerRef.current = controller;
 
     const initialRoute = routeBuddy(text);
-    setQuestion(text);
+    setSubmittedQuestion(text);
+    setSubmittedBuddyId(initialRoute.buddyId);
+    setQuestion('');
     setThinking(true);
     setStreaming(true);
     setStageMode('responding');
@@ -547,6 +551,8 @@ export function Hero({ headline }: HeroProps) {
     setReplyFeedback(null);
     setCopiedReply(false);
     setQuestion('');
+    setSubmittedQuestion('');
+    setSubmittedBuddyId(null);
     setThinking(false);
     setStreaming(false);
     setStageMode('idle');
@@ -608,7 +614,7 @@ export function Hero({ headline }: HeroProps) {
     // 2) RESPONDING STATE: routed buddy zooms forward into spotlight, others wait in back!
     if (stageMode === 'responding') {
       const activeWinnerId: BuddyId =
-        agentReply?.buddyId ?? liveRoute?.buddyId ?? 'buggy';
+        agentReply?.buddyId ?? submittedBuddyId ?? liveRoute?.buddyId ?? 'buggy';
       const isWinner = id === activeWinnerId;
 
       if (isWinner) {
@@ -686,7 +692,8 @@ export function Hero({ headline }: HeroProps) {
   };
 
   const spotlightBuddy = agentReply ? BUDDIES[agentReply.buddyId] : null;
-  const activeThinkingBuddy = BUDDIES[agentReply?.buddyId ?? liveRoute?.buddyId ?? 'buggy'];
+  const activeThinkingBuddy =
+    BUDDIES[agentReply?.buddyId ?? submittedBuddyId ?? liveRoute?.buddyId ?? 'buggy'];
 
   return (
     <section className="relative overflow-hidden bg-[#FAF8F3] pb-8 pt-4 sm:pb-14 sm:pt-7">
@@ -1167,7 +1174,7 @@ export function Hero({ headline }: HeroProps) {
                           buddyId: agentReply.buddyId,
                           pinBuddy: false,
                           handoff: {
-                            question: question.trim(),
+                            question: submittedQuestion.trim(),
                             reply: {
                               buddyId: agentReply.buddyId,
                               leadLine: agentReply.leadLine,
