@@ -103,67 +103,68 @@ export function AdminDiaryPage() {
     void fetchDiaries();
   }, [fetchDiaries]);
 
-  const applyEditorState = useCallback((item: DiaryItem | null, ignoreDraft = false) => {
-    const key = item ? `bwlab_draft_diary_${item.id}` : 'bwlab_draft_diary_new';
-    const base: DiaryDraft = item
-      ? {
-          entryDate: item.entryDate,
-          title: item.title,
-          content: item.content,
-          mood: item.mood,
-        }
-      : {
-          entryDate: getLocalToday(),
-          title: '',
-          content: '',
-          mood: 'GOOD',
-        };
+  const applyEditorState = useCallback(
+    (item: DiaryItem | null, ignoreDraft = false, defaultEntryDate?: string) => {
+      const key = item ? `bwlab_draft_diary_${item.id}` : 'bwlab_draft_diary_new';
+      const base: DiaryDraft = item
+        ? {
+            entryDate: item.entryDate,
+            title: item.title,
+            content: item.content,
+            mood: item.mood,
+          }
+        : {
+            entryDate: defaultEntryDate ?? getLocalToday(),
+            title: '',
+            content: '',
+            mood: 'GOOD',
+          };
 
-    setSelectedDiary(item);
-    setPreviewMode(false);
-    setSavedNotice(null);
-    setError(null);
+      setSelectedDiary(item);
+      setPreviewMode(false);
+      setSavedNotice(null);
+      setError(null);
 
-    if (!ignoreDraft) {
-      try {
-        const raw = sessionStorage.getItem(key);
-        if (raw) {
-          const parsed = JSON.parse(raw) as Partial<DiaryDraft>;
-          const merged: DiaryDraft = { ...base, ...parsed };
-          setEntryDate(merged.entryDate);
-          setTitle(merged.title);
-          setContent(merged.content);
-          setMood(merged.mood);
-          setDirty(true);
-          setRestoredDraft(true);
-          return;
+      if (!ignoreDraft) {
+        try {
+          const raw = sessionStorage.getItem(key);
+          if (raw) {
+            const parsed = JSON.parse(raw) as Partial<DiaryDraft>;
+            const merged: DiaryDraft = { ...base, ...parsed };
+            setEntryDate(merged.entryDate);
+            setTitle(merged.title);
+            setContent(merged.content);
+            setMood(merged.mood);
+            setDirty(true);
+            setRestoredDraft(true);
+            return;
+          }
+        } catch {
+          // ignore malformed draft
         }
-      } catch {
-        // ignore malformed draft
       }
-    }
 
-    setEntryDate(base.entryDate);
-    setTitle(base.title);
-    setContent(base.content);
-    setMood(base.mood);
-    setDirty(false);
-    setRestoredDraft(false);
-  }, []);
+      setEntryDate(base.entryDate);
+      setTitle(base.title);
+      setContent(base.content);
+      setMood(base.mood);
+      setDirty(false);
+      setRestoredDraft(false);
+    },
+    [],
+  );
 
-  // 첫 진입 시 신규 임시저장본 복원 (또는 캘린더에서 선택한 날짜로 새 글 시작)
+  // 첫 진입 시 신규 임시저장본 복원 (임시저장본이 없으면 캘린더에서 선택한 날짜를 기본값으로 적용; StrictMode 이중 마운트 안전)
   useEffect(() => {
     if (pendingSelectDiaryIdRef.current !== null) return;
-    const requestedDate = pendingNewEntryDateRef.current;
-    if (requestedDate) {
-      pendingNewEntryDateRef.current = null;
+    applyEditorState(null, false, pendingNewEntryDateRef.current ?? undefined);
+  }, [applyEditorState]);
+
+  useEffect(() => {
+    if (initialNavState?.newEntryDate && !initialNavState?.selectDiaryId) {
       navigate(location.pathname, { replace: true, state: null });
-      applyEditorState(null, true);
-      setEntryDate(requestedDate);
-      return;
     }
-    applyEditorState(null, false);
-  }, [applyEditorState, navigate, location.pathname]);
+  }, [initialNavState?.newEntryDate, initialNavState?.selectDiaryId, navigate, location.pathname]);
 
   // AI 비서에서 오늘 기존 다이어리로 이어붙이기 넘어온 경우 자동 선택 및 임시저장본 복원
   useEffect(() => {

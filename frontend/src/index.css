@@ -255,9 +255,12 @@
 }
 
 /* Warm Subtle Scrollbar for Hero & Buddy Chat Drawer */
-.cozy-scrollbar {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(140, 126, 113, 0.45) transparent;
+/* Chromium 121+에서 scrollbar-width 선언 시 ::-webkit-scrollbar가 무시되므로 Firefox 전용 분기 적용 */
+@supports not selector(::-webkit-scrollbar) {
+  .cozy-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(140, 126, 113, 0.45) transparent;
+  }
 }
 
 .cozy-scrollbar::-webkit-scrollbar {

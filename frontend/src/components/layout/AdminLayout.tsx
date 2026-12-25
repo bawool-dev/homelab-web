@@ -204,8 +204,9 @@ export function AdminLayout() {
       </aside>
 
       {/* Mobile Top Nav + Grouped Drawer */}
-      <header className="sticky top-0 z-40 border-b border-[#E8DFD3] bg-[#FAF8F3]/95 backdrop-blur-md lg:hidden">
-        <div className="flex items-center justify-between gap-2 px-4 py-3">
+      {/* Note: backdrop-blur-md를 <header>가 아닌 내부 바에 두어 하위 fixed 딤드의 containing block 왜곡 방지 */}
+      <header className="sticky top-0 z-40 border-b border-[#E8DFD3] lg:hidden">
+        <div className="relative z-40 flex items-center justify-between gap-2 bg-[#FAF8F3]/95 px-4 py-3 backdrop-blur-md">
           <div className="flex min-w-0 items-center gap-2.5">
             <Link to="/admin" className="inline-flex shrink-0 items-center gap-2">
               <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#E2D6C5] bg-white shadow-2xs">
@@ -243,7 +244,7 @@ export function AdminLayout() {
             />
             <nav
               aria-label="모바일 관리자 메뉴"
-              className="relative z-40 max-h-[calc(100vh-57px)] space-y-4 overflow-y-auto border-t border-[#E8DFD3] bg-[#FAF8F3] px-4 py-4 shadow-xl"
+              className="relative z-40 max-h-[calc(100dvh-57px)] space-y-4 overflow-y-auto border-t border-[#E8DFD3] bg-[#FAF8F3] px-4 py-4 shadow-xl"
             >
               <div className="space-y-2">
                 <p className="px-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#9B8E80]">

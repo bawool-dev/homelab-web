@@ -116,15 +116,13 @@ export function AdminSchedulePage() {
     setLoading(true);
     setError(null);
     try {
-      const [scheduleData, diaryData, todoData] = await Promise.all([
+      const [scheduleData, diaryData] = await Promise.all([
         adminApi.getSchedules({ from: bounds.from, to: bounds.to }),
         adminApi.getDiaries({ month }),
-        adminApi.getTodos(),
       ]);
       if (seq !== fetchSeqRef.current) return;
       setSchedules(scheduleData);
       setDiaries(diaryData);
-      setTodos(todoData);
     } catch (err) {
       if (seq !== fetchSeqRef.current) return;
       setError(extractApiError(err));
@@ -138,6 +136,22 @@ export function AdminSchedulePage() {
   useEffect(() => {
     void fetchSchedules();
   }, [fetchSchedules]);
+
+  // TODO 목록은 월 이동마다 중복 호출하지 않고 마운트 시 1회 로드
+  useEffect(() => {
+    let active = true;
+    adminApi
+      .getTodos()
+      .then((todoData) => {
+        if (active) setTodos(todoData);
+      })
+      .catch(() => {
+        // 일정·다이어리 오류 표시는 fetchSchedules가 담당
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const monthTodos = useMemo(() => {
     return todos.filter(
@@ -523,14 +537,32 @@ export function AdminSchedulePage() {
                 <CheckSquare className="h-3.5 w-3.5" />
                 TODO 추가
               </button>
-              <button
-                type="button"
-                onClick={() => navigate('/admin/diary', { state: { newEntryDate: selectedDate } })}
-                className="inline-flex items-center gap-1 rounded-full border border-[#C5DBC8] bg-[#EEF4EF]/80 px-3 py-1 text-xs font-semibold text-[#3F6B46] hover:bg-[#EEF4EF]"
-              >
-                <BookOpen className="h-3.5 w-3.5" />
-                다이어리 쓰기
-              </button>
+              {visibleDiaries.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate('/admin/diary', {
+                      state: {
+                        selectDiaryId: visibleDiaries[0].id,
+                        selectMonth: visibleDiaries[0].entryDate.slice(0, 7),
+                      },
+                    })
+                  }
+                  className="inline-flex items-center gap-1 rounded-full border border-[#C5DBC8] bg-[#EEF4EF]/80 px-3 py-1 text-xs font-semibold text-[#3F6B46] hover:bg-[#EEF4EF]"
+                >
+                  <BookOpen className="h-3.5 w-3.5" />
+                  다이어리 보기
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => navigate('/admin/diary', { state: { newEntryDate: selectedDate } })}
+                  className="inline-flex items-center gap-1 rounded-full border border-[#C5DBC8] bg-[#EEF4EF]/80 px-3 py-1 text-xs font-semibold text-[#3F6B46] hover:bg-[#EEF4EF]"
+                >
+                  <BookOpen className="h-3.5 w-3.5" />
+                  다이어리 쓰기
+                </button>
+              )}
             </div>
           )}
         </div>

@@ -28,6 +28,7 @@ import { BUDDIES, type BuddyId } from '../../content/buddies';
 import { BuddyMessageText } from '../../components/common/BuddyMessageText';
 import { PageMeta } from '../../components/common/PageMeta';
 import { EmptyView, ErrorView, LoadingView } from '../../components/common/StateViews';
+import { useGentleWheelScroll } from '../../hooks/useGentleWheelScroll';
 import { formatDate } from '../../utils/format';
 
 const DIARY_MOOD_LABEL: Record<DiaryMood, string> = {
@@ -63,6 +64,9 @@ export function AdminDashboardPage() {
   const [modelFilter, setModelFilter] = useState<string>('ALL');
   const [queryPage, setQueryPage] = useState<number>(1);
   const [expandedQueryId, setExpandedQueryId] = useState<number | null>(null);
+  const [expandedAnswerEl, setExpandedAnswerEl] = useState<HTMLDivElement | null>(null);
+
+  useGentleWheelScroll(expandedAnswerEl, 0.4, 42);
 
   const load = () => {
     setLoading(true);
@@ -791,7 +795,10 @@ export function AdminDashboardPage() {
                             AI 답변 ({formatModelShortName(q.modelName)})
                           </p>
                           {q.answer ? (
-                            <div className="cozy-scrollbar mt-1 max-h-72 overflow-y-auto overscroll-contain rounded-2xl border border-[#E8DFD3] bg-white p-3.5 leading-relaxed text-[#3A322C]">
+                            <div
+                              ref={setExpandedAnswerEl}
+                              className="cozy-scrollbar mt-1 max-h-72 overflow-y-auto overscroll-contain rounded-2xl border border-[#E8DFD3] bg-white p-3.5 leading-relaxed text-[#3A322C]"
+                            >
                               <BuddyMessageText text={q.answer} />
                             </div>
                           ) : (
