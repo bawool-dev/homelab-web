@@ -7,6 +7,7 @@ import { PageMeta } from '../../components/common/PageMeta';
 import { Pagination } from '../../components/common/Pagination';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { EmptyView, ErrorView, LoadingView } from '../../components/common/StateViews';
+import { copyTextToClipboard } from '../../utils/clipboard';
 import { formatDate, formatFileSize } from '../../utils/format';
 
 export function AdminMediaPage() {
@@ -74,12 +75,10 @@ export function AdminMediaPage() {
   };
 
   const handleCopyUrl = async (item: MediaItem) => {
-    try {
-      await navigator.clipboard.writeText(item.url);
+    const ok = await copyTextToClipboard(item.url);
+    if (ok) {
       setCopiedId(item.id);
       setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 1500);
-    } catch {
-      // 클립보드 권한 없는 환경 무시
     }
   };
 

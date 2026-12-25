@@ -543,9 +543,12 @@ export function AdminAssistantPage() {
                                 value={toDatetimeLocalInput(s.endAt)}
                                 onChange={(e) => {
                                   const nextEnd = fromDatetimeLocalInput(e.target.value, s.endAt);
+                                  const keepAllDay =
+                                    s.allDay &&
+                                    (nextEnd.endsWith('T23:59:59') || nextEnd.endsWith('T23:59:00'));
                                   updateScheduleField(idx, {
-                                    endAt: nextEnd,
-                                    allDay: s.allDay && nextEnd.endsWith('T23:59:59') ? true : false,
+                                    endAt: keepAllDay ? `${nextEnd.slice(0, 10)}T23:59:59` : nextEnd,
+                                    allDay: keepAllDay,
                                   });
                                 }}
                                 aria-label="종료 시각"

@@ -100,7 +100,7 @@ export function HomePage() {
       />
 
       {/* 1. Living Buggy & Friends Free-Roaming Hero + Ask-a-Buddy RAG Bar */}
-      <Hero name={data?.profile.name || 'BW'} />
+      <Hero />
 
       {/* 2. Meet Buggy & Friends — Practical Entry Cards */}
       <section className="mx-auto max-w-[1400px] px-4 py-5 sm:px-8 sm:py-6">

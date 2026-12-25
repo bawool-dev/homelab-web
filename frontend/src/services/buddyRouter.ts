@@ -265,13 +265,21 @@ export async function streamBuddyAgent(
     answer: string;
   } | null = null;
 
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'text/event-stream, application/json',
+  };
+  if (typeof document !== 'undefined' && document.cookie) {
+    const xsrfMatch = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+    if (xsrfMatch?.[1]) {
+      headers['X-XSRF-TOKEN'] = decodeURIComponent(xsrfMatch[1]);
+    }
+  }
+
   try {
     const res = await fetch('/api/v1/ai/chat/stream', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'text/event-stream, application/json',
-      },
+      headers,
       body: JSON.stringify({
         message: query,
         buddyId: forcedBuddyId ?? null,

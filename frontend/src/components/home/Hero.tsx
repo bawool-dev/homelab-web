@@ -36,7 +36,6 @@ import { copyTextToClipboard } from '../../utils/clipboard';
 import { BuddyMessageText } from '../common/BuddyMessageText';
 
 interface HeroProps {
-  name?: string;
   headline?: string;
 }
 
@@ -135,12 +134,17 @@ function createInitialBuddies(): Record<BuddyId, BuddyState> {
 export function Hero({ headline }: HeroProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const buddyNodeRefs = useRef<Record<BuddyId, HTMLDivElement | null>>({
+    buggy: null,
+    lumo: null,
+    pip: null,
+  });
   const buddiesRef = useRef<Record<BuddyId, BuddyState>>(createInitialBuddies());
   const hoveredBuddyRef = useRef<BuddyId | null>(null);
   const stageModeRef = useRef<StageMode>('idle');
   const secretSeqRef = useRef<{ clicks: BuddyId[]; lastAt: number }>({ clicks: [], lastAt: 0 });
 
-  const [buddies, setBuddies] = useState<Record<BuddyId, BuddyState>>(() =>
+  const [, setBuddies] = useState<Record<BuddyId, BuddyState>>(() =>
     createInitialBuddies(),
   );
   const [hoveredBuddy, setHoveredBuddy] = useState<BuddyId | null>(null);
@@ -201,13 +205,39 @@ export function Hero({ headline }: HeroProps) {
     stageModeRef.current = stageMode;
   }, [stageMode]);
 
-  // Autonomous roaming loop (always runs smoothly in 'idle' mode!)
+  // Autonomous roaming loop (pauses when off-screen or prefers-reduced-motion, updates DOM position directly without 60fps full Hero re-renders)
   useEffect(() => {
     let frameId = 0;
+    let running = false;
+    let visible = true;
+    const reducedMotionMq =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+    let reducedMotion = reducedMotionMq?.matches ?? false;
     let lastTime = performance.now();
     let lastSpeechTime = performance.now();
 
+    const stopLoop = () => {
+      if (frameId) {
+        window.cancelAnimationFrame(frameId);
+        frameId = 0;
+      }
+      running = false;
+    };
+
+    const startLoop = () => {
+      if (running || !visible || reducedMotion) return;
+      running = true;
+      lastTime = performance.now();
+      frameId = window.requestAnimationFrame(step);
+    };
+
     const step = (now: number) => {
+      if (!visible || reducedMotion) {
+        stopLoop();
+        return;
+      }
       const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
 
@@ -218,13 +248,15 @@ export function Hero({ headline }: HeroProps) {
 
       const current = buddiesRef.current;
       const next: Record<BuddyId, BuddyState> = { ...current };
+      let visualStateChanged = false;
 
       const shouldChatter = now - lastSpeechTime > 5200;
       const chatterCandidate = shouldChatter ? pickRandom<BuddyId>(['buggy', 'lumo', 'pip']) : null;
       if (shouldChatter) lastSpeechTime = now;
 
       (['buggy', 'lumo', 'pip'] as BuddyId[]).forEach((id) => {
-        const b = { ...current[id] };
+        const prev = current[id];
+        const b = { ...prev };
         const { minY, maxY, speed } = getIdleBounds(id);
 
         if (b.bubbleText && now > b.bubbleUntil) {
@@ -247,53 +279,92 @@ export function Hero({ headline }: HeroProps) {
             b.targetX = clamp(12 + Math.random() * 76, 12, 88);
             b.targetY = clamp(minY + Math.random() * (maxY - minY), minY, maxY);
           }
-          next[id] = b;
-          return;
-        }
-
-        if (hoveredBuddyRef.current === id) {
+        } else if (hoveredBuddyRef.current === id) {
           b.mood = 'resting';
-          next[id] = b;
-          return;
-        }
-
-        if (b.mood === 'resting') {
+        } else if (b.mood === 'resting') {
           if (now >= b.pauseUntil) {
             b.mood = 'roaming';
             b.targetX = clamp(12 + Math.random() * 76, 12, 88);
             b.targetY = clamp(minY + Math.random() * (maxY - minY), minY, maxY);
           }
-          next[id] = b;
-          return;
+        } else {
+          const dx = b.targetX - b.x;
+          const dy = b.targetY - b.y;
+          const dist = Math.hypot(dx, dy);
+
+          if (dist < 1.4) {
+            b.mood = 'resting';
+            b.pauseUntil = now + 1500 + Math.random() * 2200;
+            b.restPose = Math.random() > 0.45 ? 'alt' : 'main';
+          } else {
+            const stepDist = Math.min(dist, speed * dt);
+            b.x = clamp(b.x + (dx / dist) * stepDist, 10, 90);
+            b.y = clamp(b.y + (dy / dist) * stepDist, minY, maxY);
+            if (Math.abs(dx) > 0.4) {
+              b.facingRight = dx > 0;
+            }
+          }
         }
 
-        const dx = b.targetX - b.x;
-        const dy = b.targetY - b.y;
-        const dist = Math.hypot(dx, dy);
+        if (
+          b.mood !== prev.mood ||
+          b.bubbleText !== prev.bubbleText ||
+          b.facingRight !== prev.facingRight ||
+          b.restPose !== prev.restPose
+        ) {
+          visualStateChanged = true;
+        }
 
-        if (dist < 1.4) {
-          b.mood = 'resting';
-          b.pauseUntil = now + 1500 + Math.random() * 2200;
-          b.restPose = Math.random() > 0.45 ? 'alt' : 'main';
-        } else {
-          const stepDist = Math.min(dist, speed * dt);
-          b.x = clamp(b.x + (dx / dist) * stepDist, 10, 90);
-          b.y = clamp(b.y + (dy / dist) * stepDist, minY, maxY);
-          if (Math.abs(dx) > 0.4) {
-            b.facingRight = dx > 0;
-          }
+        const node = buddyNodeRefs.current[id];
+        if (node) {
+          node.style.left = `${b.x}%`;
+          node.style.top = `${b.y}%`;
+          const isElevated = hoveredBuddyRef.current === id || b.mood === 'reacting';
+          node.style.zIndex = String(Math.round(b.y) + (isElevated ? 35 : 10));
         }
 
         next[id] = b;
       });
 
       buddiesRef.current = next;
-      setBuddies(next);
+      if (visualStateChanged) {
+        setBuddies(next);
+      }
       frameId = window.requestAnimationFrame(step);
     };
 
-    frameId = window.requestAnimationFrame(step);
-    return () => window.cancelAnimationFrame(frameId);
+    const onReducedMotionChange = (e: MediaQueryListEvent) => {
+      reducedMotion = e.matches;
+      if (reducedMotion) {
+        stopLoop();
+      } else {
+        startLoop();
+      }
+    };
+    reducedMotionMq?.addEventListener('change', onReducedMotionChange);
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined' && stageRef.current) {
+      observer = new IntersectionObserver(
+        (entries) => {
+          visible = entries[0]?.isIntersecting ?? true;
+          if (visible) {
+            startLoop();
+          } else {
+            stopLoop();
+          }
+        },
+        { threshold: 0.05 },
+      );
+      observer.observe(stageRef.current);
+    }
+
+    startLoop();
+    return () => {
+      stopLoop();
+      observer?.disconnect();
+      reducedMotionMq?.removeEventListener('change', onReducedMotionChange);
+    };
   }, []);
 
   // Click empty stage in Idle mode -> buddies rush over to explore!
@@ -579,7 +650,7 @@ export function Hero({ headline }: HeroProps) {
 
   // Compute exact display coordinates & scale for each buddy across the 3 states!
   const getBuddyDisplay = (id: BuddyId) => {
-    const b = buddies[id];
+    const b = buddiesRef.current[id];
     const profile = BUDDIES[id];
 
     // 1) PEEKING STATE: all 3 huddle curiously right above the central prompt card!
@@ -882,6 +953,9 @@ export function Hero({ headline }: HeroProps) {
             return (
               <div
                 key={id}
+                ref={(el) => {
+                  buddyNodeRefs.current[id] = el;
+                }}
                 style={{
                   left: `${d.x}%`,
                   top: `${d.y}%`,
