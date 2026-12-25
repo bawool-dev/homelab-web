@@ -1,4 +1,4 @@
-import { type FormEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type MouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -205,8 +205,11 @@ export function Hero({ headline }: HeroProps) {
     stageModeRef.current = stageMode;
   }, [stageMode]);
 
-  // Autonomous roaming loop (pauses when off-screen or prefers-reduced-motion, updates DOM position directly without 60fps full Hero re-renders)
+  // Autonomous roaming loop (runs ONLY in 'idle' mode; pauses when off-screen or prefers-reduced-motion; updates DOM directly)
+  const isIdleStage = stageMode === 'idle';
   useEffect(() => {
+    if (!isIdleStage) return;
+
     let frameId = 0;
     let running = false;
     let visible = true;
@@ -234,17 +237,12 @@ export function Hero({ headline }: HeroProps) {
     };
 
     const step = (now: number) => {
-      if (!visible || reducedMotion) {
+      if (!visible || reducedMotion || stageModeRef.current !== 'idle') {
         stopLoop();
         return;
       }
       const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
-
-      if (stageModeRef.current !== 'idle') {
-        frameId = window.requestAnimationFrame(step);
-        return;
-      }
 
       const current = buddiesRef.current;
       const next: Record<BuddyId, BuddyState> = { ...current };
@@ -365,7 +363,7 @@ export function Hero({ headline }: HeroProps) {
       observer?.disconnect();
       reducedMotionMq?.removeEventListener('change', onReducedMotionChange);
     };
-  }, []);
+  }, [isIdleStage]);
 
   // Click empty stage in Idle mode -> buddies rush over to explore!
   const handleStageClick = (e: MouseEvent<HTMLDivElement>) => {
@@ -765,6 +763,18 @@ export function Hero({ headline }: HeroProps) {
   const spotlightBuddy = agentReply ? BUDDIES[agentReply.buddyId] : null;
   const activeThinkingBuddy =
     BUDDIES[agentReply?.buddyId ?? submittedBuddyId ?? liveRoute?.buddyId ?? 'buggy'];
+
+  // idle DOM 직접 갱신과 peeking/responding 전환 시 React style 경합을 원천 차단
+  useLayoutEffect(() => {
+    (['buggy', 'lumo', 'pip'] as BuddyId[]).forEach((id) => {
+      const node = buddyNodeRefs.current[id];
+      if (!node) return;
+      const d = getBuddyDisplay(id);
+      node.style.left = `${d.x}%`;
+      node.style.top = `${d.y}%`;
+      node.style.zIndex = String(d.zIndex);
+    });
+  });
 
   return (
     <section className="relative overflow-hidden bg-[#FAF8F3] pb-8 pt-4 sm:pb-14 sm:pt-7">

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { authApi } from '../api/authApi';
 import { registerUnauthorizedHandler } from '../api/client';
@@ -18,8 +18,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const location = useLocation();
   const isAdminRoute = location.pathname.startsWith('/admin');
   const [user, setUser] = useState<AuthMe | null>(null);
-  const [loading, setLoading] = useState<boolean>(isAdminRoute);
-  const checkedOnceRef = useRef(false);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [checkedOnce, setCheckedOnce] = useState<boolean>(false);
 
   const refreshAuth = useCallback(async () => {
     setLoading(true);
@@ -29,7 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       setUser(null);
     } finally {
-      checkedOnceRef.current = true;
+      setCheckedOnce(true);
       setLoading(false);
     }
   }, []);
@@ -42,14 +42,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // 공개 방문자 페이지에서는 불필요한 /api/v1/auth/me (401) 요청을 보내지 않고 /admin 진입 시에만 확인
   useEffect(() => {
-    if (isAdminRoute && !checkedOnceRef.current) {
+    if (isAdminRoute && !checkedOnce) {
       void refreshAuth();
     }
-  }, [isAdminRoute, refreshAuth]);
+  }, [isAdminRoute, checkedOnce, refreshAuth]);
 
   const login = useCallback(async (username: string, password: string) => {
     const me = await authApi.login(username, password);
-    checkedOnceRef.current = true;
+    setCheckedOnce(true);
     setUser(me);
     setLoading(false);
   }, []);
@@ -62,8 +62,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // 공개 경로(/) -> /admin SPA 이동 직후 첫 렌더에서도 refreshAuth 완료 전까지 안전하게 대기
+  const effectiveLoading = loading || (isAdminRoute && !checkedOnce);
+
   return (
-    <AuthContext.Provider value={{ user, loading, refreshAuth, login, logout }}>
+    <AuthContext.Provider value={{ user, loading: effectiveLoading, refreshAuth, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

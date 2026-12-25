@@ -53,7 +53,7 @@ public class AuthService {
 
         if (admin.isLocked(now)) {
             log.warn("관리자 로그인 차단 (계정 잠금 중): username={}, ip={}, lockedUntil={}",
-                    admin.getUsername(), clientIp, admin.getLockedUntil());
+                    admin.getUsername(), sanitizeForLog(clientIp), admin.getLockedUntil());
             throw new BusinessException(ErrorCode.ACCOUNT_LOCKED);
         }
 
@@ -61,13 +61,14 @@ public class AuthService {
             admin.recordFailure(now, MAX_FAILED_ATTEMPTS, LOCK_DURATION);
             adminUserRepository.save(admin);
             log.warn("관리자 로그인 실패 (비밀번호 불일치): username={}, ip={}, failedCount={}, lockedUntil={}, at={}",
-                    admin.getUsername(), clientIp, admin.getFailedCount(), admin.getLockedUntil(), now);
+                    admin.getUsername(), sanitizeForLog(clientIp), admin.getFailedCount(), admin.getLockedUntil(), now);
             throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
         }
 
         admin.recordSuccess(now);
         adminUserRepository.save(admin);
-        log.info("관리자 로그인 성공: username={}, ip={}, at={}", admin.getUsername(), clientIp, now);
+        log.info("관리자 로그인 성공: username={}, ip={}, at={}",
+                admin.getUsername(), sanitizeForLog(clientIp), now);
         return admin;
     }
 

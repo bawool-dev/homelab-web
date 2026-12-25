@@ -54,12 +54,18 @@ services:
       - ${TMP_BOOTSTRAP_DIR}/templates:/etc/nginx/templates:ro
 EOF
 
+BOOTSTRAP_COMPLETED=false
 cleanup() {
+  if [[ "${BOOTSTRAP_COMPLETED}" != "true" ]]; then
+    echo "[WARN] 인증서 발급 미완료 — 임시 부트스트랩 Nginx 컨테이너를 정리합니다." >&2
+    docker compose rm -sf nginx >/dev/null 2>&1 || true
+  fi
   rm -rf "${TMP_BOOTSTRAP_DIR}"
 }
 trap cleanup EXIT
 
-docker compose -f docker-compose.yml -f "${TMP_OVERRIDE_FILE}" up -d --force-recreate db app nginx
+docker compose up -d db app
+docker compose -f docker-compose.yml -f "${TMP_OVERRIDE_FILE}" up -d --no-deps --force-recreate nginx
 
 echo "[2/4] Let's Encrypt 인증서 발급 요청 ($DOMAIN_NAME)"
 docker compose --profile certbot run --rm certbot certonly \
@@ -68,10 +74,11 @@ docker compose --profile certbot run --rm certbot certonly \
   --agree-tos --no-eff-email \
   -d "$DOMAIN_NAME"
 
-echo "[3/4] 임시 부트스트랩 리소스 정리"
+echo "[3/4] Nginx 재시작 (운영 HTTPS 템플릿 활성화)"
+docker compose up -d --no-deps --force-recreate nginx
+BOOTSTRAP_COMPLETED=true
+
+echo "[4/4] 임시 부트스트랩 리소스 정리"
 cleanup
 trap - EXIT
-
-echo "[4/4] Nginx 재시작 (운영 HTTPS 템플릿 활성화)"
-docker compose up -d --no-deps --force-recreate nginx
 echo "[OK] HTTPS 인증서 발급 및 적용 완료: https://${DOMAIN_NAME}"
