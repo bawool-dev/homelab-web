@@ -3,6 +3,8 @@ services:
     image: mariadb:11.4
     container_name: homelab-db
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     environment:
       TZ: Asia/Seoul
       MARIADB_DATABASE: ${DB_NAME:-homelab}
@@ -31,6 +33,8 @@ services:
       dockerfile: Dockerfile
     container_name: homelab-app
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       db:
         condition: service_healthy
@@ -44,7 +48,8 @@ services:
       DB_USERNAME: ${DB_USERNAME:-homelab}
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set in .env}
       ADMIN_USERNAME: ${ADMIN_USERNAME:?ADMIN_USERNAME must be set in .env}
-      ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:?ADMIN_INITIAL_PASSWORD must be set in .env}
+      # 최초 1회 admin_user 생성 시에만 사용 (계정 생성 후 .env에서 제거 가능)
+      ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:-}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
       UPLOAD_DIR: /app/uploads
       LOG_DIR: /app/logs
@@ -82,6 +87,8 @@ services:
         VITE_SITE_URL: https://${DOMAIN_NAME:?DOMAIN_NAME must be set in .env}
     container_name: homelab-nginx
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       app:
         condition: service_healthy

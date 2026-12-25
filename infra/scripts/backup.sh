@@ -72,7 +72,14 @@ mv -f "${DB_TMP}" "${DB_ARCHIVE}"
 
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] 2) 업로드 이미지 백업 시작 -> ${UPLOAD_ARCHIVE}"
 mkdir -p "${UPLOAD_SRC}"
-tar -czf "${UPLOAD_TMP}" -C "${UPLOAD_SRC}" .
+TAR_RC=0
+tar -czf "${UPLOAD_TMP}" -C "${UPLOAD_SRC}" . || TAR_RC=$?
+if [[ "$TAR_RC" -eq 1 ]]; then
+  echo "[WARN] tar 실행 중 업로드 디렉터리 변경 감지(exit 1) — 아카이브는 계속 진행합니다." >&2
+elif [[ "$TAR_RC" -ne 0 ]]; then
+  echo "[ERROR] 업로드 이미지 아카이브 실패 (tar exit ${TAR_RC})" >&2
+  exit "$TAR_RC"
+fi
 chmod 600 "${UPLOAD_TMP}"
 mv -f "${UPLOAD_TMP}" "${UPLOAD_ARCHIVE}"
 
@@ -93,6 +100,7 @@ APP_LOG_DIR="${HOST_APP_LOG_DIR:-./data/logs/app}"
 BACKUP_MARKER_TMP="${APP_LOG_DIR}/last-backup.txt.tmp"
 if mkdir -p "${APP_LOG_DIR}" 2>/dev/null \
   && date '+%Y-%m-%dT%H:%M:%S' > "${BACKUP_MARKER_TMP}" 2>/dev/null \
+  && chmod 644 "${BACKUP_MARKER_TMP}" 2>/dev/null \
   && mv -f "${BACKUP_MARKER_TMP}" "${APP_LOG_DIR}/last-backup.txt" 2>/dev/null; then
   echo "[$(date '+%Y-%m-%d %H:%M:%S')] 5) 백업 상태 마커 기록 완료 -> ${APP_LOG_DIR}/last-backup.txt"
 else

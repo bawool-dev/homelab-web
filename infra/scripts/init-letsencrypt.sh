@@ -41,18 +41,25 @@ HOST_CERTBOT_WWW="$(read_env_var HOST_CERTBOT_WWW "./data/certbot/www")"
 
 mkdir -p "${HOST_CERTBOT_CONF}" "${HOST_CERTBOT_WWW}"
 
-echo "[1/4] 임시 HTTP(80) 설정으로 Nginx 기동"
-cp infra/nginx/templates/default.conf.template infra/nginx/default.conf.template.bak
-cp infra/nginx/http-bootstrap.conf.template infra/nginx/templates/default.conf.template
+echo "[1/4] 임시 HTTP(80) 설정으로 Nginx 기동 (Git 추적 템플릿 미변경)"
+TMP_BOOTSTRAP_DIR="$(mktemp -d /tmp/homelab-nginx-bootstrap.XXXXXX)"
+TMP_OVERRIDE_FILE="${TMP_BOOTSTRAP_DIR}/compose.bootstrap.yml"
+mkdir -p "${TMP_BOOTSTRAP_DIR}/templates"
+cp infra/nginx/http-bootstrap.conf.template "${TMP_BOOTSTRAP_DIR}/templates/default.conf.template"
+
+cat > "${TMP_OVERRIDE_FILE}" <<EOF
+services:
+  nginx:
+    volumes:
+      - ${TMP_BOOTSTRAP_DIR}/templates:/etc/nginx/templates:ro
+EOF
 
 cleanup() {
-  if [[ -f infra/nginx/default.conf.template.bak ]]; then
-    mv infra/nginx/default.conf.template.bak infra/nginx/templates/default.conf.template
-  fi
+  rm -rf "${TMP_BOOTSTRAP_DIR}"
 }
 trap cleanup EXIT
 
-docker compose up -d db app nginx
+docker compose -f docker-compose.yml -f "${TMP_OVERRIDE_FILE}" up -d --force-recreate db app nginx
 
 echo "[2/4] Let's Encrypt 인증서 발급 요청 ($DOMAIN_NAME)"
 docker compose --profile certbot run --rm certbot certonly \
@@ -61,10 +68,10 @@ docker compose --profile certbot run --rm certbot certonly \
   --agree-tos --no-eff-email \
   -d "$DOMAIN_NAME"
 
-echo "[3/4] HTTPS(443) 운영 Nginx 설정 복원"
+echo "[3/4] 임시 부트스트랩 리소스 정리"
 cleanup
 trap - EXIT
 
-echo "[4/4] Nginx 재시작 (HTTPS 활성화)"
-docker compose up -d --force-recreate nginx
+echo "[4/4] Nginx 재시작 (운영 HTTPS 템플릿 활성화)"
+docker compose up -d --no-deps --force-recreate nginx
 echo "[OK] HTTPS 인증서 발급 및 적용 완료: https://${DOMAIN_NAME}"

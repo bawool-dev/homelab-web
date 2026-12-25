@@ -8,8 +8,29 @@ if [[ $# -lt 2 ]]; then
   exit 1
 fi
 
-DB_ARCHIVE="$1"
-UPLOAD_ARCHIVE="$2"
+resolve_abs_path() {
+  local target="$1"
+  if command -v realpath >/dev/null 2>&1; then
+    realpath "$target"
+  else
+    local dir base
+    dir="$(cd "$(dirname "$target")" && pwd)"
+    base="$(basename "$target")"
+    printf '%s/%s' "$dir" "$base"
+  fi
+}
+
+if [[ ! -f "$1" ]]; then
+  echo "[ERROR] DB 백업 파일을 찾을 수 없습니다: $1" >&2
+  exit 1
+fi
+if [[ ! -f "$2" ]]; then
+  echo "[ERROR] 업로드 백업 파일을 찾을 수 없습니다: $2" >&2
+  exit 1
+fi
+
+DB_ARCHIVE="$(resolve_abs_path "$1")"
+UPLOAD_ARCHIVE="$(resolve_abs_path "$2")"
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$PROJECT_DIR"
@@ -45,7 +66,7 @@ DB_ROOT_PASSWORD="$(read_env_var DB_ROOT_PASSWORD "")"
 DB_NAME="$(read_env_var DB_NAME "homelab")"
 
 TEST_DB="${DB_NAME}_restore_check"
-TEST_UPLOAD_DIR="/tmp/homelab-restore-uploads-$$"
+TEST_UPLOAD_DIR="$(mktemp -d /tmp/homelab-restore-uploads.XXXXXX)"
 
 cleanup() {
   docker compose exec -T -e MYSQL_PWD="${DB_ROOT_PASSWORD}" db \
