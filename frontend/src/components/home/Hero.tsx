@@ -602,10 +602,10 @@ export function Hero({ headline }: HeroProps) {
         motionClass: isLiveWinner ? 'animate-buddy-hop' : 'animate-buddy-breathe',
         bubble: isLiveWinner
           ? id === 'buggy'
-            ? '오, 내 전문 분야인데?'
+            ? '오, 제 전문 분야예요!'
             : id === 'lumo'
-              ? '아이디어 정리해 줄게 ✨'
-              : '좋아! 바로 맡겨!'
+              ? '따뜻하게 정리해 드릴게요 ✨'
+              : '좋아요! 바로 맡겨주세요!'
           : null,
         smoothTransition: true,
       };

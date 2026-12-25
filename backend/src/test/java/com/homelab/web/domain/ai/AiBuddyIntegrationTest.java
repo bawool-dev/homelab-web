@@ -115,7 +115,11 @@ class AiBuddyIntegrationTest {
 
             if (reqBody.contains("\"stream\":false")) {
                 String content;
-                if (reqBody.contains("__ADMIN_CAPTURE__")) {
+                if (reqBody.contains("AI 버디 라우터입니다")) {
+                    content = reqBody.contains("__WRAPPED_BUDDY_TAG__")
+                            ? "**[BUDDY:pip]**"
+                            : "lumo";
+                } else if (reqBody.contains("__ADMIN_CAPTURE__")) {
                     content = "<think>날짜 계산 중</think>```json\n"
                             + "{\"schedules\":[{\"title\":\"치과 예약\",\"startAt\":\"2026-12-24T15:00:00\",\"endAt\":\"2026-12-24T14:00:00\",\"allDay\":false,\"memo\":\"정기 검진\"}],"
                             + "\"todos\":[{\"title\":\"이력서 1차 수정\",\"dueDate\":\"2026-12-26\",\"priority\":\"HIGH\"}],"
@@ -184,7 +188,7 @@ class AiBuddyIntegrationTest {
             boolean isWhitespaceOnly = reqBody.contains("__WHITESPACE_ONLY__");
             boolean isWrappedTag = reqBody.contains("__WRAPPED_BUDDY_TAG__");
             boolean isNextLineBold = reqBody.contains("__NEXT_LINE_BOLD__");
-            boolean isAutoRoute = reqBody.contains("[BUDDY:buggy]");
+            boolean isLumoFreeform = reqBody.contains("[페르소나: lumo") && reqBody.contains("멍하니");
             String sseBody;
             if (isThinkOnly) {
                 sseBody = String.join("\n",
@@ -202,32 +206,22 @@ class AiBuddyIntegrationTest {
                         "data: [DONE]",
                         ""
                 );
-            } else if (isNextLineBold && isAutoRoute) {
+            } else if (isNextLineBold) {
                 sseBody = String.join("\n",
-                        "data: {\"choices\":[{\"delta\":{\"content\":\"[BUDDY:lumo]\\n\"}}]}",
-                        "",
                         "data: {\"choices\":[{\"delta\":{\"content\":\"**BW.lab**은 홈랩 기반 포트폴리오예요.\"}}]}",
                         "",
                         "data: [DONE]",
                         ""
                 );
-            } else if (isWrappedTag && isAutoRoute) {
+            } else if (isWrappedTag) {
                 sseBody = String.join("\n",
-                        "data: {\"choices\":[{\"delta\":{\"content\":\"**[BUD\"}}]}",
-                        "",
-                        "data: {\"choices\":[{\"delta\":{\"content\":\"DY:pip]**\\n\"}}]}",
-                        "",
                         "data: {\"choices\":[{\"delta\":{\"content\":\"1. 핵심부터 압축해 드릴게요!\"}}]}",
                         "",
                         "data: [DONE]",
                         ""
                 );
-            } else if (isAutoRoute) {
+            } else if (isLumoFreeform) {
                 sseBody = String.join("\n",
-                        "data: {\"choices\":[{\"delta\":{\"content\":\"[BUD\"}}]}",
-                        "",
-                        "data: {\"choices\":[{\"delta\":{\"content\":\"DY:lumo]\\n\"}}]}",
-                        "",
                         "data: {\"choices\":[{\"delta\":{\"content\":\"조금 지쳤을 땐 \"}}]}",
                         "",
                         "data: {\"choices\":[{\"delta\":{\"content\":\"잠깐 쉬어가도 괜찮아요 ✨\"}}]}",
@@ -716,17 +710,20 @@ class AiBuddyIntegrationTest {
         assertThat(body).doesNotContain("[BUDDY:");
         assertThat(extractStreamedDeltas(body)).isEqualTo("1. 핵심부터 압축해 드릴게요!");
 
+        // Pass-2는 확정된 pip 전용 페르소나 프롬프트와 pip 전용 temperature(0.35)로 호출되며,
         // 이전 대화는 system 권한 오염을 막기 위해 role:system이 아닌 role:user의 <conversation_history>로만 전달됨
         JsonNode sent = objectMapper.readTree(lastCapturedRequestBody.get());
+        assertThat(sent.path("temperature").asDouble()).isEqualTo(BuddyPersona.PIP.temperature());
         assertThat(sent.path("messages")).hasSize(2);
         assertThat(sent.path("messages").get(0).path("role").asText()).isEqualTo("system");
+        assertThat(sent.path("messages").get(0).path("content").asText()).contains("[페르소나: pip");
         assertThat(sent.path("messages").get(0).path("content").asText()).doesNotContain("Proxmox와 Docker Compose");
         assertThat(sent.path("messages").get(1).path("role").asText()).isEqualTo("user");
         assertThat(sent.path("messages").get(1).path("content").asText()).contains("<conversation_history>");
         assertThat(sent.path("messages").get(1).path("content").asText()).contains("Proxmox와 Docker Compose");
         assertThat(sent.path("messages").get(1).path("content").asText()).contains("<current_question>");
 
-        // 줄바꿈 뒤 본문 첫 줄의 **강조** 기호를 BUDDY_TAG_PATTERN이 삼키지 않고 그대로 보존해야 함
+        // Pass-2 스트리밍 본문 첫 줄의 **강조** 기호를 그대로 보존하고 lumo 전용 temperature(0.55)로 호출해야 함
         String nextLineBoldBody = performCompletedStream(
                 """
                         {"message":"__NEXT_LINE_BOLD__ 이거 알려줘"}
@@ -736,6 +733,9 @@ class AiBuddyIntegrationTest {
         );
         assertThat(nextLineBoldBody).contains("\"buddyId\":\"lumo\"");
         assertThat(extractStreamedDeltas(nextLineBoldBody)).isEqualTo("**BW.lab**은 홈랩 기반 포트폴리오예요.");
+        JsonNode lumoSent = objectMapper.readTree(lastCapturedRequestBody.get());
+        assertThat(lumoSent.path("temperature").asDouble()).isEqualTo(BuddyPersona.LUMO.temperature());
+        assertThat(lumoSent.path("messages").get(0).path("content").asText()).contains("[페르소나: lumo");
     }
 
     @Test
@@ -770,7 +770,7 @@ class AiBuddyIntegrationTest {
             );
             assertThat(followUp.buddyId()).isEqualTo("buggy");
             assertThat(followUp.autoRouteByLlm()).isTrue();
-            assertThat(followUp.systemPrompt()).contains("직전 답변 버디는 buggy입니다");
+            assertThat(BuddyPersona.classifierSystemPrompt(followUp.lastBuddyId())).contains("직전 답변 버디는 `buggy`입니다");
             assertThat(followUp.systemPrompt()).contains("FOLLOWUP_RAG_MARKER_8821");
             assertThat(followUp.links()).anyMatch(l -> "/lab/followup-rag-docker-test".equals(l.to()));
 

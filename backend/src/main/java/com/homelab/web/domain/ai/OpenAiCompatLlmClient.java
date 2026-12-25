@@ -57,7 +57,18 @@ public class OpenAiCompatLlmClient {
             Consumer<String> onDelta,
             AtomicReference<Runnable> cancelHandle
     ) {
-        HttpRequest request = buildStreamRequest(systemPrompt, history, userMessage);
+        chatStream(systemPrompt, history, userMessage, null, onDelta, cancelHandle);
+    }
+
+    public void chatStream(
+            String systemPrompt,
+            List<AiHistoryTurn> history,
+            String userMessage,
+            Double temperatureOverride,
+            Consumer<String> onDelta,
+            AtomicReference<Runnable> cancelHandle
+    ) {
+        HttpRequest request = buildStreamRequest(systemPrompt, history, userMessage, temperatureOverride);
         if (Thread.currentThread().isInterrupted()) {
             throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "AI 스트리밍이 취소되었습니다.");
         }
@@ -191,18 +202,71 @@ public class OpenAiCompatLlmClient {
         }
     }
 
+    /**
+     * Pass-1 전용 초경량 의도 분류 호출 (stream=false, max_tokens=12, temperature=0.0, 짧은 타임아웃).
+     * 분류 실패·타임아웃·취소 시 null을 반환해 호출 측이 안전하게 폴백 버디로 진행할 수 있도록 합니다.
+     */
+    public String classifyBuddy(
+            String classifierSystemPrompt,
+            String classifierInput,
+            AtomicReference<Runnable> cancelHandle
+    ) {
+        int classifyTimeoutSeconds = Math.min(properties.getTimeoutSeconds(), 15);
+        HttpRequest request = buildCompletionRequest(
+                classifierSystemPrompt,
+                null,
+                classifierInput,
+                false,
+                12,
+                0.0,
+                classifyTimeoutSeconds
+        );
+        if (Thread.currentThread().isInterrupted()) {
+            return null;
+        }
+        CompletableFuture<HttpResponse<String>> future =
+                httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (cancelHandle != null) {
+            cancelHandle.set(() -> future.cancel(true));
+        }
+        try {
+            HttpResponse<String> response = future.get();
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                log.debug("Pass-1 buddy classification non-2xx: status={}", response.statusCode());
+                return null;
+            }
+            JsonNode root = objectMapper.readTree(response.body());
+            String rawContent = root.path("choices").path(0).path("message").path("content").asText("");
+            ThinkTagStreamFilter filter = new ThinkTagStreamFilter();
+            String cleaned = (filter.process(rawContent) + filter.flush()).trim();
+            return cleaned.isEmpty() ? null : cleaned;
+        } catch (InterruptedException ex) {
+            future.cancel(true);
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (ExecutionException | IOException | java.util.concurrent.CancellationException ex) {
+            log.debug("Pass-1 buddy classification skipped: {}", ex.getMessage());
+            return null;
+        }
+    }
+
     private HttpRequest buildStreamRequest(
             String systemPrompt,
             List<AiHistoryTurn> history,
-            String userMessage
+            String userMessage,
+            Double temperatureOverride
     ) {
+        double effectiveTemp = temperatureOverride != null
+                ? Math.max(0.0, Math.min(1.5, temperatureOverride))
+                : properties.getTemperature();
         return buildCompletionRequest(
                 systemPrompt,
                 history,
                 userMessage,
                 true,
                 properties.getMaxTokens(),
-                properties.getTemperature()
+                effectiveTemp,
+                properties.getTimeoutSeconds()
         );
     }
 
@@ -213,6 +277,26 @@ public class OpenAiCompatLlmClient {
             boolean stream,
             int maxTokens,
             double temperature
+    ) {
+        return buildCompletionRequest(
+                systemPrompt,
+                history,
+                userMessage,
+                stream,
+                maxTokens,
+                temperature,
+                properties.getTimeoutSeconds()
+        );
+    }
+
+    private HttpRequest buildCompletionRequest(
+            String systemPrompt,
+            List<AiHistoryTurn> history,
+            String userMessage,
+            boolean stream,
+            int maxTokens,
+            double temperature,
+            int timeoutSeconds
     ) {
         String base = properties.getBaseUrl().trim();
         while (base.endsWith("/")) {
@@ -243,7 +327,7 @@ public class OpenAiCompatLlmClient {
         try {
             String json = objectMapper.writeValueAsString(body);
             HttpRequest.Builder builder = HttpRequest.newBuilder(endpoint)
-                    .timeout(Duration.ofSeconds(properties.getTimeoutSeconds()))
+                    .timeout(Duration.ofSeconds(Math.max(3, timeoutSeconds)))
                     .header("Content-Type", "application/json")
                     .header("Accept", stream ? "text/event-stream" : "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));

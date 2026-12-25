@@ -43,6 +43,7 @@
   - **AI 라우팅 & 멀티턴 대화 품질:** 주제 전환 시 스티키 버디 고정 방지(`3721194`), 짧은 후속 질문 시 직전 버디·RAG 컨텍스트 유지 + 채팅 인라인 마크다운 렌더러([BuddyMessageText.tsx](../frontend/src/components/common/BuddyMessageText.tsx)), `[BUDDY:...]` 정규식·유저 히스토리 경계 강화(`eea7534`)
   - **채팅·관리자 AI 비서·전역 UI UX:** 대화 초기화/복사([clipboard.ts](../frontend/src/utils/clipboard.ts)), 대시보드 모델명 축약 표시, `/admin/assistant` UX 업그레이드·저장 중 재추출 차단·일정 시간 검증·리셋/중단 경쟁 방지(`26acdee`, `5a6e22c`), `ScrollToTop`·위로 스크롤 시 스마트 자동스크롤 일시정지·모바일 메뉴 자동 닫힘·목록 경쟁 가드·페이지네이션 부드러운 스크롤(`7e6eb80`, `9fafbcf`)
   - **노션 기획 확장(`2026-12-24`):** `03. 게시글 콘텐츠 기획` #8(HTTPS·TLS·SSL 실전 정리) 추가 및 신규 6번 허브 **`06. 가상화 전산실 및 통합 관제`**(OPNsense + `vmbr1` VLAN 10/20/30/40/50 망분리 · WireGuard VPN · Prometheus/Grafana/Loki/Alertmanager · Ansible · `k6` Phase 1~4 통합 설계서 및 실행 플레이북) 작성 완료
+- [완료] 3인방 버디 2-Pass 전용 페르소나 파이프라인 확립(`2026-12-25`, `7c8a95b` + 2-Pass 커밋): [BuddyPersona](../backend/src/main/java/com/homelab/web/domain/ai/BuddyPersona.java) 단일 기준(역할·포맷·버디별 전용 `temperature`: `buggy 0.25` / `lumo 0.55` / `pip 0.35`), Pass-1 초경량 LLM 의도 분류기(`classifyBuddy`) → Pass-2 확정 버디 전용 프롬프트 스트리밍, 히어로 입력창 전송 즉시 초기화(핸드오프 보존), UI 전원 해요체 통일 — 백엔드 **47/47** · 프론트 Vitest **29/29** · 빌드 통과
 - [진행 예정] `ubuntu-web01`에 최신 `main`(`9fafbcf`) 배포, `03. 게시글 콘텐츠 기획` 예비 글 발행, `CT 101` 64GB 환경 리소스 조정 및 `ai-benchmark.mjs` 실측 비교, **`06. 가상화 전산실 및 통합 관제` Phase 1~4 구축**
 - [미착수] 후속 과제(64GB 환경 Q4 vs Q6/Q8·대형 MoE 모델 비교, VLAN 50 CORP 확장, Spring Boot 4.x 마이그레이션)
 

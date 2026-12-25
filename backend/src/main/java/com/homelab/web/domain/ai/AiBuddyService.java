@@ -38,19 +38,11 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 @Service
 public class AiBuddyService {
 
     private static final Logger log = LoggerFactory.getLogger(AiBuddyService.class);
-    // 여는/닫는 마크다운 래퍼(**, *, `)는 같은 줄에서 정확히 쌍으로만 매칭해 본문 첫 줄의 **·`·* 기호를 삼키지 않도록 보호
-    private static final Pattern BUDDY_TAG_PATTERN = Pattern.compile(
-            "^[\\t \\r\\n]*(?:(\\*\\*|\\*|`)\\[BUDDY:(buggy|lumo|pip)]\\1|\\[BUDDY:(buggy|lumo|pip)])[\\t \\r\\n]*",
-            Pattern.CASE_INSENSITIVE
-    );
-    private static final int MAX_PREFIX_BUFFER = 32;
     private static final long HEARTBEAT_INTERVAL_SECONDS = 5L;
     private static final int QUERY_LOG_RETENTION_DAYS = 90;
     private static final int MAX_STORED_ANSWER_CHARS = 2000;
@@ -170,68 +162,35 @@ public class AiBuddyService {
                     if (cancelled.get() || Thread.currentThread().isInterrupted()) {
                         return;
                     }
-                    if (!bundle.autoRouteByLlm()) {
-                        sendMeta(emitter, emitterLock, bundle.buddyId(), bundle);
-                        llmClient.chatStream(
-                                bundle.systemPrompt(),
-                                request.history(),
-                                request.message(),
-                                delta -> emitDelta(emitter, emitterLock, delta, answerAccumulator, firstDeltaSent),
+                    // 2-Pass 전용 페르소나 파이프라인:
+                    // Pass 1: 규칙 확신이 낮거나 자유 질문이면 초경량 LLM 분류기로 담당 버디를 먼저 확정 (실패 시 폴백 유지)
+                    // Pass 2: 확정된 버디 전용 페르소나 프롬프트 + 전용 temperature로 스트리밍 생성
+                    BuddyPersona chosenPersona = BuddyPersona.fromId(bundle.buddyId());
+                    if (bundle.autoRouteByLlm()) {
+                        String rawClassified = llmClient.classifyBuddy(
+                                BuddyPersona.classifierSystemPrompt(bundle.lastBuddyId()),
+                                bundle.classifierInput(request.message()),
                                 upstreamCancel
                         );
-                    } else {
-                        StringBuilder prefixBuffer = new StringBuilder();
-                        AtomicBoolean metaSent = new AtomicBoolean(false);
-
-                        llmClient.chatStream(
-                                bundle.systemPrompt(),
-                                request.history(),
-                                request.message(),
-                                delta -> {
-                                    if (metaSent.get()) {
-                                        emitDelta(emitter, emitterLock, delta, answerAccumulator, firstDeltaSent);
-                                        return;
-                                    }
-                                    prefixBuffer.append(delta);
-                                    String buffered = prefixBuffer.toString();
-                                    boolean maybeTag = couldBeBuddyTagPrefix(buffered);
-
-                                    Matcher matcher = BUDDY_TAG_PATTERN.matcher(buffered);
-                                    boolean awaitingClosingWrapper = matcher.find()
-                                            && matcher.end() == buffered.length()
-                                            && buffered.length() < MAX_PREFIX_BUFFER
-                                            && !Character.isWhitespace(buffered.charAt(buffered.length() - 1));
-                                    if (!awaitingClosingWrapper && matcher.reset().find()) {
-                                        String chosen = extractMatchedBuddy(matcher);
-                                        String rest = buffered.substring(matcher.end());
-                                        finalBuddy.set(chosen);
-                                        sendMeta(emitter, emitterLock, chosen, bundle);
-                                        metaSent.set(true);
-                                        if (!rest.isEmpty()) {
-                                            emitDelta(emitter, emitterLock, rest, answerAccumulator, firstDeltaSent);
-                                        }
-                                        prefixBuffer.setLength(0);
-                                    } else if (!awaitingClosingWrapper && (!maybeTag || buffered.length() >= MAX_PREFIX_BUFFER)) {
-                                        sendMeta(emitter, emitterLock, bundle.buddyId(), bundle);
-                                        metaSent.set(true);
-                                        if (!buffered.isEmpty()) {
-                                            emitDelta(emitter, emitterLock, buffered, answerAccumulator, firstDeltaSent);
-                                        }
-                                        prefixBuffer.setLength(0);
-                                    }
-                                },
-                                upstreamCancel
-                        );
-
-                        if (!metaSent.get()) {
-                            ParsedBuddyPrefix parsed = extractBuddyPrefix(prefixBuffer.toString(), bundle.buddyId());
-                            finalBuddy.set(parsed.buddyId());
-                            sendMeta(emitter, emitterLock, parsed.buddyId(), bundle);
-                            if (!parsed.cleanText().isEmpty()) {
-                                emitDelta(emitter, emitterLock, parsed.cleanText(), answerAccumulator, firstDeltaSent);
-                            }
+                        if (cancelled.get() || Thread.currentThread().isInterrupted()) {
+                            return;
+                        }
+                        BuddyPersona classified = BuddyPersona.parseClassified(rawClassified);
+                        if (classified != null) {
+                            chosenPersona = classified;
                         }
                     }
+
+                    finalBuddy.set(chosenPersona.id());
+                    sendMeta(emitter, emitterLock, chosenPersona.id(), bundle);
+                    llmClient.chatStream(
+                            bundle.systemPromptFor(chosenPersona.id()),
+                            request.history(),
+                            request.message(),
+                            chosenPersona.temperature(),
+                            delta -> emitDelta(emitter, emitterLock, delta, answerAccumulator, firstDeltaSent),
+                            upstreamCancel
+                    );
 
                     // <think> 추론 또는 공백/개행만으로 실질 답변이 비어 있는 경우 실패 처리 및 한도 환불
                     if (!firstDeltaSent.get()) {
@@ -519,58 +478,6 @@ public class AiBuddyService {
         }
     }
 
-    private boolean couldBeBuddyTagPrefix(String raw) {
-        String stripped = raw.stripLeading();
-        if (stripped.isEmpty()) {
-            return true;
-        }
-        String wrapper = "";
-        if (stripped.startsWith("**")) {
-            wrapper = "**";
-            stripped = stripped.substring(2);
-        } else if (stripped.startsWith("*") || stripped.startsWith("`")) {
-            wrapper = stripped.substring(0, 1);
-            stripped = stripped.substring(1);
-        }
-        if (stripped.isEmpty()) {
-            return true;
-        }
-        String upper = stripped.toUpperCase(Locale.ROOT);
-        if ("[BUDDY:".startsWith(upper)) {
-            return true;
-        }
-        if (!upper.startsWith("[BUDDY:")) {
-            return false;
-        }
-        int closeIdx = upper.indexOf(']');
-        if (closeIdx < 0) {
-            return true;
-        }
-        if (wrapper.isEmpty()) {
-            return true;
-        }
-        String afterBracket = stripped.substring(closeIdx + 1);
-        return wrapper.startsWith(afterBracket) || afterBracket.startsWith(wrapper);
-    }
-
-    private String extractMatchedBuddy(Matcher matcher) {
-        String group = matcher.group(2) != null ? matcher.group(2) : matcher.group(3);
-        return group.toLowerCase(Locale.ROOT);
-    }
-
-    private ParsedBuddyPrefix extractBuddyPrefix(String text, String fallbackBuddyId) {
-        if (text == null) {
-            return new ParsedBuddyPrefix(fallbackBuddyId, "");
-        }
-        Matcher matcher = BUDDY_TAG_PATTERN.matcher(text);
-        if (matcher.find()) {
-            String chosen = extractMatchedBuddy(matcher);
-            String clean = text.substring(matcher.end()).trim();
-            return new ParsedBuddyPrefix(chosen, clean);
-        }
-        return new ParsedBuddyPrefix(fallbackBuddyId, text.trim());
-    }
-
     private void ensureEnabled() {
         if (!properties.isEnabled()) {
             throw new BusinessException(ErrorCode.AI_DISABLED);
@@ -604,9 +511,6 @@ public class AiBuddyService {
     void shutdown() {
         heartbeatScheduler.shutdownNow();
         streamExecutor.shutdownNow();
-    }
-
-    private record ParsedBuddyPrefix(String buddyId, String cleanText) {
     }
 
     private static final class StreamClientDisconnectedException extends RuntimeException {
