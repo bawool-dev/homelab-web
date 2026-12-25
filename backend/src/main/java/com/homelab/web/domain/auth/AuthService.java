@@ -46,7 +46,8 @@ public class AuthService {
 
         if (admin == null) {
             passwordEncoder.matches(rawPassword, DUMMY_BCRYPT_HASH);
-            log.warn("관리자 로그인 실패 (미존재 계정): username={}, ip={}, at={}", username, clientIp, now);
+            log.warn("관리자 로그인 실패 (미존재 계정): username={}, ip={}, at={}",
+                    sanitizeForLog(username), sanitizeForLog(clientIp), now);
             throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
         }
 
@@ -74,5 +75,13 @@ public class AuthService {
     public AdminUser getByUsername(String username) {
         return adminUserRepository.findByUsername(username)
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+    }
+
+    private String sanitizeForLog(String value) {
+        if (value == null) {
+            return "";
+        }
+        String cleaned = value.replaceAll("[\\r\\n\\t]", "_");
+        return cleaned.length() > 64 ? cleaned.substring(0, 64) + "..." : cleaned;
     }
 }

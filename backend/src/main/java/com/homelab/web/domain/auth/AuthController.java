@@ -19,6 +19,7 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -33,15 +34,18 @@ public class AuthController {
 
     private final AuthService authService;
     private final SecurityContextRepository securityContextRepository;
+    private final CsrfTokenRepository csrfTokenRepository;
     private final boolean cookieSecure;
 
     public AuthController(
             AuthService authService,
             SecurityContextRepository securityContextRepository,
+            CsrfTokenRepository csrfTokenRepository,
             @Value("${server.servlet.session.cookie.secure:false}") boolean cookieSecure
     ) {
         this.authService = authService;
         this.securityContextRepository = securityContextRepository;
+        this.csrfTokenRepository = csrfTokenRepository;
         this.cookieSecure = cookieSecure;
     }
 
@@ -80,6 +84,10 @@ public class AuthController {
             request.getSession(true);
         }
         securityContextRepository.saveContext(context, request, response);
+
+        // 로그인 성공 시 세션 ID와 함께 CSRF 토큰도 회전
+        CsrfToken rotatedCsrf = csrfTokenRepository.generateToken(request);
+        csrfTokenRepository.saveToken(rotatedCsrf, request, response);
 
         return ResponseEntity.ok(ApiResponse.of(AuthMeResponse.from(admin)));
     }

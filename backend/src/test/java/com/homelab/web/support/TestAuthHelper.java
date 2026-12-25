@@ -36,6 +36,7 @@ public final class TestAuthHelper {
 
         MockHttpSession session = (MockHttpSession) loginResult.getRequest().getSession(false);
         assertThat(session).isNotNull();
-        return new AdminAuthContext(session, xsrf);
+        Cookie rotatedXsrf = loginResult.getResponse().getCookie("XSRF-TOKEN");
+        return new AdminAuthContext(session, rotatedXsrf != null ? rotatedXsrf : xsrf);
     }
 }

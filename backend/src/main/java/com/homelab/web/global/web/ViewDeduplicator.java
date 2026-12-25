@@ -33,11 +33,14 @@ public class ViewDeduplicator {
         }
 
         String compositeKey = contentKey + "|" + (clientIp == null ? "unknown" : clientIp);
-        Long previous = seenAt.get(compositeKey);
-        if (previous != null && now - previous < TTL_MILLIS) {
-            return false;
-        }
-        seenAt.put(compositeKey, now);
-        return true;
+        boolean[] counted = {false};
+        seenAt.compute(compositeKey, (key, previous) -> {
+            if (previous != null && now - previous < TTL_MILLIS) {
+                return previous;
+            }
+            counted[0] = true;
+            return now;
+        });
+        return counted[0];
     }
 }

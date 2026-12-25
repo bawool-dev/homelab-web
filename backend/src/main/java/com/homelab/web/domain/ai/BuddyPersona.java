@@ -12,7 +12,7 @@ public enum BuddyPersona {
 
     BUGGY(
             "buggy",
-            0.25,
+            -0.10,
             "오, 이건 원리부터 짚어보면 아주 깔끔해요!",
             """
             [페르소나: buggy — 호기심 많은 스마트 탐험가 · 기술 분석/인프라/스택 담당]
@@ -27,7 +27,7 @@ public enum BuddyPersona {
 
     LUMO(
             "lumo",
-            0.55,
+            0.20,
             "좋은 포인트예요! 따뜻하게 흐름부터 풀어드릴게요 ✨",
             """
             [페르소나: lumo — 따뜻한 아이디어 지킴이 · 개발자 소개/기획/디자인/고민 상담 담당]
@@ -42,7 +42,7 @@ public enum BuddyPersona {
 
     PIP(
             "pip",
-            0.35,
+            0.00,
             "좋아요! 핵심만 딱 잡아서 바로 정리해 드릴게요!",
             """
             [페르소나: pip — 에너지 넘치는 행동대장 · 빠른 요약/체크리스트/실행/응원 담당]
@@ -69,13 +69,13 @@ public enum BuddyPersona {
             """;
 
     private final String id;
-    private final double temperature;
+    private final double temperatureOffset;
     private final String leadLine;
     private final String personaPrompt;
 
-    BuddyPersona(String id, double temperature, String leadLine, String personaPrompt) {
+    BuddyPersona(String id, double temperatureOffset, String leadLine, String personaPrompt) {
         this.id = id;
-        this.temperature = temperature;
+        this.temperatureOffset = temperatureOffset;
         this.leadLine = leadLine;
         this.personaPrompt = personaPrompt;
     }
@@ -85,7 +85,16 @@ public enum BuddyPersona {
     }
 
     public double temperature() {
-        return temperature;
+        return resolveTemperature(0.35);
+    }
+
+    /**
+     * .env AI_TEMPERATURE 기본값(예: 0.35)을 기준으로 버디별 성격 온도 오프셋을 적용합니다.
+     * (기본값 0.35 기준: buggy=0.25, lumo=0.55, pip=0.35)
+     */
+    public double resolveTemperature(double baseTemperature) {
+        double shifted = Math.round((baseTemperature + temperatureOffset) * 100.0) / 100.0;
+        return Math.max(0.0, Math.min(1.5, shifted));
     }
 
     public String leadLine() {

@@ -25,9 +25,11 @@ public record ProfileUpdateRequest(
         List<CoreCompetencyDto> coreCompetencies,
 
         @NotBlank(message = "자기소개를 입력해 주세요.")
+        @Size(max = 20000, message = "자기소개는 20,000자 이하로 입력해 주세요.")
         String intro,
 
         @NotBlank(message = "경력을 입력해 주세요.")
+        @Size(max = 20000, message = "경력은 20,000자 이하로 입력해 주세요.")
         String career,
 
         @NotNull(message = "기술 스택을 입력해 주세요.")

@@ -142,7 +142,8 @@ public class AiBuddyService {
         }
 
         long startedNs = System.nanoTime();
-        long emitterTimeoutMs = (properties.getTimeoutSeconds() + 10L) * 1000L;
+        // Pass-1 분류(최대 15초) + Pass-2 본 스트리밍(timeoutSeconds) + 여유 10초 확보
+        long emitterTimeoutMs = (properties.getTimeoutSeconds() + 25L) * 1000L;
         SseEmitter emitter = new SseEmitter(emitterTimeoutMs);
         Object emitterLock = new Object();
         AtomicReference<Runnable> upstreamCancel = new AtomicReference<>();
@@ -160,11 +161,13 @@ public class AiBuddyService {
                 StringBuilder answerAccumulator = new StringBuilder();
                 try {
                     if (cancelled.get() || Thread.currentThread().isInterrupted()) {
+                        finished.set(true);
+                        safeComplete(emitter, emitterLock);
                         return;
                     }
                     // 2-Pass 전용 페르소나 파이프라인:
                     // Pass 1: 규칙 확신이 낮거나 자유 질문이면 초경량 LLM 분류기로 담당 버디를 먼저 확정 (실패 시 폴백 유지)
-                    // Pass 2: 확정된 버디 전용 페르소나 프롬프트 + 전용 temperature로 스트리밍 생성
+                    // Pass 2: 확정된 버디 전용 페르소나 프롬프트 + AI_TEMPERATURE 기반 버디별 온도로 스트리밍 생성
                     BuddyPersona chosenPersona = BuddyPersona.fromId(bundle.buddyId());
                     if (bundle.autoRouteByLlm()) {
                         String rawClassified = llmClient.classifyBuddy(
@@ -173,6 +176,8 @@ public class AiBuddyService {
                                 upstreamCancel
                         );
                         if (cancelled.get() || Thread.currentThread().isInterrupted()) {
+                            finished.set(true);
+                            safeComplete(emitter, emitterLock);
                             return;
                         }
                         BuddyPersona classified = BuddyPersona.parseClassified(rawClassified);
@@ -187,7 +192,7 @@ public class AiBuddyService {
                             bundle.systemPromptFor(chosenPersona.id()),
                             request.history(),
                             request.message(),
-                            chosenPersona.temperature(),
+                            chosenPersona.resolveTemperature(properties.getTemperature()),
                             delta -> emitDelta(emitter, emitterLock, delta, answerAccumulator, firstDeltaSent),
                             upstreamCancel
                     );
@@ -216,12 +221,18 @@ public class AiBuddyService {
                         donePayload.put("feedbackToken", feedbackToken);
                     }
 
-                    synchronized (emitterLock) {
-                        finished.set(true);
-                        emitter.send(SseEmitter.event()
-                                .name("done")
-                                .data(donePayload, MediaType.APPLICATION_JSON));
-                        emitter.complete();
+                    try {
+                        synchronized (emitterLock) {
+                            finished.set(true);
+                            emitter.send(SseEmitter.event()
+                                    .name("done")
+                                    .data(donePayload, MediaType.APPLICATION_JSON));
+                            emitter.complete();
+                        }
+                    } catch (IOException | IllegalStateException ioEx) {
+                        // 이미 SUCCESS 로그 저장 완료 — 연결 끊김을 ERROR 중복 로깅하지 않고 조용히 종료
+                        log.debug("SSE client disconnected while sending done event: {}", ioEx.getMessage());
+                        safeComplete(emitter, emitterLock);
                     }
                 } catch (StreamClientDisconnectedException disconnected) {
                     Throwable cause = disconnected.getCause();
@@ -237,6 +248,7 @@ public class AiBuddyService {
                     if (cancelled.get()) {
                         log.debug("AI stream cancelled or timed out");
                         recordLog(finalBuddy.get(), request.message(), "ERROR", elapsedMs(startedNs), isAdmin);
+                        safeComplete(emitter, emitterLock);
                     } else {
                         recordLog(finalBuddy.get(), request.message(), "ERROR", elapsedMs(startedNs), isAdmin);
                         sendErrorAndComplete(emitter, emitterLock, ex.getErrorCode().getCode(), ex.getMessage());
@@ -249,6 +261,7 @@ public class AiBuddyService {
                     if (cancelled.get()) {
                         log.debug("AI stream stopped after cancellation: {}", ex.getMessage());
                         recordLog(finalBuddy.get(), request.message(), "ERROR", elapsedMs(startedNs), isAdmin);
+                        safeComplete(emitter, emitterLock);
                     } else {
                         log.warn("Unexpected AI stream error: {}", ex.getMessage());
                         recordLog(finalBuddy.get(), request.message(), "ERROR", elapsedMs(startedNs), isAdmin);

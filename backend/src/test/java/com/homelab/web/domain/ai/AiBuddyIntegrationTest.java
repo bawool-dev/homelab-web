@@ -398,28 +398,41 @@ class AiBuddyIntegrationTest {
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.code").value("AI_RATE_LIMITED"));
 
-        // 3) 모델 변경(gemma) 후 관리자 로그인 세션은 동일 IP라도 제한 없이 통과
+        // 3) 모델 변경(gemma) 후 관리자 세션이라도 X-XSRF-TOKEN이 없으면 무제한 해제 불가 (429)
         aiProperties.setModel("gemma3-4b");
-        MockHttpSession adminSession = TestAuthHelper.loginAsAdmin(mockMvc).session();
+        TestAuthHelper.AdminAuthContext adminAuth = TestAuthHelper.loginAsAdmin(mockMvc);
+        MockHttpSession adminSession = adminAuth.session();
+        mockMvc.perform(post("/api/v1/ai/chat/stream")
+                        .session(adminSession)
+                        .header("Accept", "text/event-stream, application/json")
+                        .header("X-Real-IP", "203.0.113.10")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"message":"CSRF 없는 관리자 요청","buddyId":"lumo"}
+                                """))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("AI_RATE_LIMITED"));
+
+        // 3-2) 유효한 세션 + XSRF-TOKEN 쿠키/헤더가 일치하는 관리자 요청은 동일 IP라도 제한 없이 통과
         String adminBody = performCompletedStream(
                 """
                         {"message":"관리자 모델 테스트","buddyId":"lumo"}
                         """,
                 "203.0.113.10",
-                adminSession
+                adminAuth
         );
         assertThat(adminBody).contains("\"model\":\"gemma3-4b\"");
         assertThat(adminBody).contains("event:done");
 
         // 4) 관리자 대시보드에 AI 한도·버디·모델별 비교·최근 질문 로그가 함께 반환됨
-        // RATE_LIMITED 차단 요청은 인메모리 카운터(rateLimitedCount=1)로만 집계되고 DB/recentQueries를 오염시키지 않음
+        // RATE_LIMITED 차단 요청은 인메모리 카운터(rateLimitedCount=2)로만 집계되고 DB/recentQueries를 오염시키지 않음
         assertThat(queryLogRepository.countByStatus("RATE_LIMITED")).isZero();
         mockMvc.perform(get("/api/v1/admin/dashboard").session(adminSession))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.aiAnalytics.todayVisitorCalls").value(2))
                 .andExpect(jsonPath("$.data.aiAnalytics.dailyLimitPerIp").value(2))
                 .andExpect(jsonPath("$.data.aiAnalytics.dailyLimitGlobal").value(10))
-                .andExpect(jsonPath("$.data.aiAnalytics.rateLimitedCount").value(1))
+                .andExpect(jsonPath("$.data.aiAnalytics.rateLimitedCount").value(2))
                 .andExpect(jsonPath("$.data.aiAnalytics.modelStats.length()").value(2))
                 .andExpect(jsonPath("$.data.aiAnalytics.recentQueries.length()").value(3))
                 .andExpect(jsonPath("$.data.visitorStats.totalPostViews").isNumber());
@@ -1129,14 +1142,20 @@ class AiBuddyIntegrationTest {
                 .andExpect(jsonPath("$.data.markdown").value(org.hamcrest.Matchers.containsString("## 1. 문제 상황")));
     }
 
-    private String performCompletedStream(String jsonBody, String clientIp, MockHttpSession session) throws Exception {
+    private String performCompletedStream(String jsonBody, String clientIp, TestAuthHelper.AdminAuthContext auth) throws Exception {
         var req = post("/api/v1/ai/chat/stream")
                 .header("Accept", "text/event-stream, application/json")
                 .header("X-Real-IP", clientIp)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(jsonBody);
-        if (session != null) {
-            req.session(session);
+        if (auth != null) {
+            if (auth.session() != null) {
+                req.session(auth.session());
+            }
+            if (auth.xsrfCookie() != null) {
+                req.cookie(auth.xsrfCookie());
+                req.header("X-XSRF-TOKEN", auth.xsrfCookie().getValue());
+            }
         }
         MvcResult asyncResult = mockMvc.perform(req)
                 .andExpect(request().asyncStarted())
