@@ -4,7 +4,7 @@ import { ArrowLeft, Lock } from 'lucide-react';
 import { useAuth } from '../../hooks/AuthContext';
 import { authApi } from '../../api/authApi';
 import { extractApiError } from '../../api/client';
-import { BUDDIES } from '../../content/buddies';
+import { ADMIN_BUDDY } from '../../content/buddies';
 import { PageMeta } from '../../components/common/PageMeta';
 import { TinyBugTrioIcon } from '../../components/common/TinyBugTrioIcon';
 
@@ -65,16 +65,16 @@ export function AdminLoginPage() {
           </p>
         </div>
 
-        {/* Friendly Buggy Status Strip */}
-        <div className="mt-5 flex items-center gap-3 rounded-2xl border border-[#F1EAE0] bg-[#FAF8F3] px-3.5 py-2.5">
+        {/* Friendly Private Admin Pomeranian Status Strip */}
+        <div className="mt-5 flex items-center gap-3 rounded-2xl border border-[#D6D1EC] bg-[#F1EFF9]/70 px-3.5 py-2.5">
           <img
-            src={BUDDIES.buggy.sprites.avatar}
-            alt="buggy"
-            className="h-9 w-9 shrink-0 rounded-full border border-[#CEE0D0] bg-[#EEF4EF]"
+            src={ADMIN_BUDDY.sprites.avatar}
+            alt={ADMIN_BUDDY.name}
+            className="h-10 w-10 shrink-0 rounded-full border border-[#D6D1EC] bg-white shadow-2xs"
             draggable={false}
           />
-          <p className="text-xs leading-snug text-[#62574D]">
-            비밀 문으로 잘 찾아오셨어요! 관리자 계정으로 로그인해 주세요.
+          <p className="text-xs leading-snug text-[#4E466E]">
+            노트북 화면 속 비밀 문을 잘 찾아오셨어요! 🐾 관리자 계정으로 로그인해 주세요.
           </p>
         </div>
 

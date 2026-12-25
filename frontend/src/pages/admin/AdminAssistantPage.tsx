@@ -22,6 +22,7 @@ import type {
   TodoPriority,
 } from '../../types/api';
 import { PageMeta } from '../../components/common/PageMeta';
+import { ADMIN_BUDDY } from '../../content/buddies';
 import { copyTextToClipboard } from '../../utils/clipboard';
 import { getLocalToday } from '../../utils/dateUtils';
 
@@ -345,17 +346,25 @@ export function AdminAssistantPage() {
 
       {/* Header */}
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-        <div>
-          <p className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5B8A68]">
-            <Lock className="h-3 w-3" />
-            Private Local AI · Admin Only
-          </p>
-          <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[#2B2520]">
-            관리자 AI 비서
-          </h1>
-          <p className="mt-0.5 text-xs text-[#6E6257]">
-            집 서버 로컬 LLM에서만 추론되어 비공개 일정·다이어리·메모가 외부로 나가지 않습니다.
-          </p>
+        <div className="flex items-center gap-3.5">
+          <img
+            src={ADMIN_BUDDY.sprites.avatar}
+            alt={ADMIN_BUDDY.name}
+            draggable={false}
+            className="h-14 w-14 shrink-0 rounded-full border-2 border-[#D6D1EC] bg-[#F1EFF9] shadow-xs"
+          />
+          <div>
+            <p className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#564E85]">
+              <Lock className="h-3 w-3" />
+              Private Local AI · Admin Only
+            </p>
+            <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[#2B2520]">
+              관리자 AI 비서
+            </h1>
+            <p className="mt-0.5 text-xs text-[#6E6257]">
+              집 서버 로컬 LLM에서만 추론되어 비공개 일정·다이어리·메모가 외부로 나가지 않습니다.
+            </p>
+          </div>
         </div>
 
         <div className="inline-flex rounded-full border border-[#E8DFD3] bg-white p-1 text-xs font-semibold shadow-2xs">

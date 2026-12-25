@@ -5,7 +5,6 @@ import {
   ArrowRight,
   Check,
   Copy,
-  KeyRound,
   MessageCircle,
   RotateCcw,
   Send,
@@ -17,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ADMIN_BUDDY,
   BUDDIES,
   SECRET_ADMIN_SEQUENCE,
   isAdminEntranceUnlocked,
@@ -65,6 +65,9 @@ interface CrumbMarker {
   x: number;
   y: number;
 }
+
+const DESK_BG_WIDTH = 1344;
+const DESK_BG_HEIGHT = 756;
 
 const SAMPLE_PROMPTS: { label: string; query: string; hintBuddy: BuddyId }[] = [
   { label: '사이트 운영 구조', query: '이 사이트는 어떻게 돌아가?', hintBuddy: 'buggy' },
@@ -181,6 +184,43 @@ export function Hero({ headline }: HeroProps) {
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 640 : false,
   );
+  const [deskBgRect, setDeskBgRect] = useState<{
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+    laptopVisible: boolean;
+  } | null>(null);
+
+  // 배경 이미지(object-cover object-bottom)의 실제 렌더 좌표를 추적해 노트북 화면 이스터에그를 정밀 정렬
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+
+    const syncRect = () => {
+      const cw = el.clientWidth;
+      const ch = el.clientHeight;
+      if (cw <= 0 || ch <= 0) return;
+      const scale = Math.max(cw / DESK_BG_WIDTH, ch / DESK_BG_HEIGHT);
+      const rw = DESK_BG_WIDTH * scale;
+      const rh = DESK_BG_HEIGHT * scale;
+      const offsetX = (cw - rw) / 2;
+      const offsetY = ch - rh;
+      // 배경 속 노트북 화면 중심 X = 78.27%
+      const laptopCenterX = offsetX + 0.7827 * rw;
+      const laptopVisible = laptopCenterX >= 28 && laptopCenterX <= cw - 28;
+      setDeskBgRect({ left: offsetX, top: offsetY, width: rw, height: rh, laptopVisible });
+    };
+
+    syncRect();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', syncRect);
+      return () => window.removeEventListener('resize', syncRect);
+    }
+    const ro = new ResizeObserver(syncRect);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!thinking) {
@@ -423,9 +463,9 @@ export function Hero({ headline }: HeroProps) {
       setAdminUnlocked(true);
 
       const secretLines: Record<BuddyId, string> = {
-        pip: '비밀 신호 확인! 🚩',
-        lumo: '비밀 연구실 문이 열렸어요 ✨',
-        buggy: '관리자 입구 오픈! 🔑',
+        pip: '어? 방금 뭔가 반짝였는데?! ✨',
+        lumo: '어머, 노트북 화면이 켜졌나 봐요 ✨',
+        buggy: '오잉? 저기 안에서 누가 움직여요...?',
       };
       (['buggy', 'lumo', 'pip'] as BuddyId[]).forEach((buddyId) => {
         const member = { ...next[buddyId] };
@@ -733,6 +773,92 @@ export function Hero({ headline }: HeroProps) {
             }}
           />
 
+          {/* Secret Easter Egg: Fluffy Pomeranian wakes up & roams inside the Hero desk laptop screen! */}
+          <AnimatePresence>
+            {adminUnlocked && deskBgRect?.laptopVisible && (
+              <div
+                className="pointer-events-none absolute z-[25]"
+                style={{
+                  left: `${deskBgRect.left}px`,
+                  top: `${deskBgRect.top}px`,
+                  width: `${deskBgRect.width}px`,
+                  height: `${deskBgRect.height}px`,
+                }}
+              >
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.94 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+                  className="pointer-events-auto absolute"
+                  style={{
+                    left: '70.39%',
+                    top: '57.28%',
+                    width: '15.77%',
+                    height: '19.71%',
+                    clipPath: 'polygon(11.32% 0%, 100% 10.74%, 88.68% 100%, 0% 81.21%)',
+                  }}
+                >
+                  <Link
+                    to="/admin/login"
+                    onClick={(e) => e.stopPropagation()}
+                    aria-label="노트북 화면 속 비밀 강아지 눌러보기"
+                    title="어? 노트북 안에 누가 있지...?"
+                    className="group relative flex h-full w-full items-end justify-center overflow-hidden transition-all duration-300 focus-visible:outline-none"
+                    style={{
+                      background:
+                        'linear-gradient(155deg, rgba(226, 221, 248, 0.8) 0%, rgba(254, 249, 240, 0.9) 55%, rgba(206, 199, 236, 0.84) 100%)',
+                      boxShadow: 'inset 0 0 14px rgba(74, 53, 40, 0.2)',
+                    }}
+                  >
+                    {/* Soft living laptop backlight glow */}
+                    <span
+                      aria-hidden="true"
+                      className="animate-laptop-screen-pulse pointer-events-none absolute inset-0"
+                      style={{
+                        background:
+                          'radial-gradient(circle at 52% 46%, rgba(255, 255, 255, 0.8) 0%, rgba(167, 161, 204, 0.32) 64%, transparent 90%)',
+                      }}
+                    />
+                    {/* Subtle diagonal screen glass sheen */}
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 opacity-45 transition-opacity duration-300 group-hover:opacity-75"
+                      style={{
+                        background:
+                          'linear-gradient(125deg, rgba(255,255,255,0.68) 0%, transparent 44%, transparent 66%, rgba(255,255,255,0.24) 100%)',
+                      }}
+                    />
+                    {/* Tiny twinkling sparkles inside the laptop */}
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-[22%] top-[18%] h-1.5 w-1.5 animate-ping rounded-full bg-[#F4C553]"
+                      style={{ animationDuration: '2.6s' }}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute right-[16%] top-[24%] h-1.5 w-1.5 animate-pulse rounded-full bg-[#7D76A8]"
+                    />
+                    {/* Roaming & hopping white Pomeranian inside the laptop bezel */}
+                    <div
+                      className="relative flex h-[76%] w-[68%] items-end justify-center pb-[9%]"
+                      style={{ transform: 'rotate(5deg) skewX(-6deg)' }}
+                    >
+                      <div className="animate-laptop-pom-roam flex h-full w-full items-end justify-center">
+                        <img
+                          src={ADMIN_BUDDY.sprites.main}
+                          alt=""
+                          draggable={false}
+                          className="animate-laptop-pom-bounce h-full w-auto object-contain drop-shadow-[0_3px_5px_rgba(74,53,40,0.24)] transition-transform duration-200 group-hover:scale-110"
+                        />
+                      </div>
+                    </div>
+                  </Link>
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>
+
           {/* Top Status & Controls Bar */}
           <div className="pointer-events-none relative z-30 flex items-center justify-between gap-2 px-3 pt-3 sm:px-6 sm:pt-5">
             <div className="inline-flex min-w-0 items-center gap-2 rounded-full border border-[#E5DACB] bg-white/92 px-3 py-1.5 text-[11px] font-semibold text-[#62574D] backdrop-blur-sm sm:px-3.5">
@@ -770,22 +896,29 @@ export function Hero({ headline }: HeroProps) {
             </div>
 
             <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+              {/* Narrow mobile fallback: when right-side desk laptop is cropped off-screen, show mini screen peek */}
               <AnimatePresence>
-                {adminUnlocked && (
+                {adminUnlocked && deskBgRect && !deskBgRect.laptopVisible && (
                   <motion.div
                     initial={{ opacity: 0, scale: 0.85, x: 6 }}
                     animate={{ opacity: 1, scale: 1, x: 0 }}
                     exit={{ opacity: 0, scale: 0.85 }}
-                    transition={{ duration: 0.22 }}
+                    transition={{ duration: 0.28 }}
                   >
-                    <a
-                      href="/admin/login"
+                    <Link
+                      to="/admin/login"
                       onClick={(e) => e.stopPropagation()}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#CEE0D0] bg-[#EEF4EF]/95 px-3 py-1.5 text-[11px] font-semibold text-[#4F7253] shadow-2xs transition-colors hover:border-[#4F7253] hover:bg-[#4F7253] hover:text-white sm:gap-1.5 sm:px-3.5"
+                      aria-label="작은 화면 속 비밀 강아지 눌러보기"
+                      title="어? 여기 누가 있지...?"
+                      className="group relative flex h-8 w-11 shrink-0 items-end justify-center overflow-hidden rounded-lg border-2 border-[#4A4038] bg-gradient-to-br from-[#EAE6F8] via-[#FEF9F0] to-[#D6D1EC] shadow-xs transition-transform hover:scale-105"
                     >
-                      <KeyRound className="h-3.5 w-3.5" />
-                      <span>Studio Admin</span>
-                    </a>
+                      <img
+                        src={ADMIN_BUDDY.sprites.main}
+                        alt=""
+                        draggable={false}
+                        className="animate-laptop-pom-bounce h-[92%] w-auto object-contain"
+                      />
+                    </Link>
                   </motion.div>
                 )}
               </AnimatePresence>

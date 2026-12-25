@@ -16,6 +16,9 @@ import pipDash from '../assets/buddies/pip_dash.webp';
 import pipCheck from '../assets/buddies/pip_check.webp';
 import pipCelebrate from '../assets/buddies/pip_celebrate.webp';
 
+import adminPomMain from '../assets/buddies/admin_pom_main.webp';
+import adminPomAvatar from '../assets/buddies/admin_pom_avatar.webp';
+
 import deskScene from '../assets/buddies/desk_scene.webp';
 
 export type BuddyId = 'buggy' | 'lumo' | 'pip';
@@ -47,6 +50,20 @@ export interface BuddyProfile {
 }
 
 export const DESK_SCENE_IMAGE = deskScene;
+
+/** Private Admin Studio mascot (white Pomeranian — intentionally isolated from public 3-buddy routing) */
+export const ADMIN_BUDDY = {
+  name: '포메 비서',
+  titleKo: '프라이빗 스튜디오 비서',
+  color: '#7D76A8',
+  colorDeep: '#564E85',
+  softBg: '#F1EFF9',
+  borderColor: '#D6D1EC',
+  sprites: {
+    main: adminPomMain,
+    avatar: adminPomAvatar,
+  },
+} as const;
 
 export const BUDDIES: Record<BuddyId, BuddyProfile> = {
   buggy: {

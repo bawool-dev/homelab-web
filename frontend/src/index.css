@@ -203,6 +203,66 @@
   animation: lumo-tail-glow 2.1s ease-in-out infinite;
 }
 
+@keyframes laptop-pom-roam {
+  0% {
+    transform: translateX(-16%) scaleX(1);
+  }
+  18% {
+    transform: translateX(-16%) scaleX(1);
+  }
+  44% {
+    transform: translateX(15%) scaleX(1);
+  }
+  48% {
+    transform: translateX(15%) scaleX(-1);
+  }
+  68% {
+    transform: translateX(15%) scaleX(-1);
+  }
+  94% {
+    transform: translateX(-16%) scaleX(-1);
+  }
+  100% {
+    transform: translateX(-16%) scaleX(1);
+  }
+}
+
+@keyframes laptop-pom-bounce {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  45% {
+    transform: translateY(-6px) scale(0.98, 1.03);
+  }
+  70% {
+    transform: translateY(0) scale(1.03, 0.97);
+  }
+}
+
+@keyframes laptop-screen-pulse {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.animate-laptop-pom-roam {
+  animation: laptop-pom-roam 8.8s ease-in-out infinite;
+}
+
+.animate-laptop-pom-bounce {
+  transform-origin: bottom center;
+  animation: laptop-pom-bounce 1.25s ease-in-out infinite;
+}
+
+.animate-laptop-screen-pulse {
+  animation: laptop-screen-pulse 3.2s ease-in-out infinite;
+}
+
 /* Warm Markdown Typography for Lab Posts & Project Details */
 .prose {
   --tw-prose-body: #3A322C;
