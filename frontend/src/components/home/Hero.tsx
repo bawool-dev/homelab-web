@@ -22,18 +22,18 @@ import {
   isAdminEntranceUnlocked,
   openBuddyChat,
   unlockAdminEntrance,
-  type BuddyChatHandoff,
   type BuddyId,
 } from '../../content/buddies';
 import heroDeskBg from '../../assets/buddies/hero_cozy_desk_bg.webp';
+import { routeBuddy } from '../../services/buddyRouter';
 import {
-  getBuddyRouteReason,
-  routeBuddy,
-  streamBuddyAgent,
-  submitBuddyFeedback,
-  type BuddyAgentResponse,
-  type BuddyHistoryTurn,
-} from '../../services/buddyRouter';
+  getHeroHandoffTurns,
+  resetHeroConversation,
+  stopHeroStreaming,
+  submitHeroFeedback,
+  submitHeroPrompt,
+  useHeroBuddyStore,
+} from '../../services/heroBuddyStore';
 import { copyTextToClipboard } from '../../utils/clipboard';
 import { useGentleWheelScroll } from '../../hooks/useGentleWheelScroll';
 import { BuddyMessageText } from '../common/BuddyMessageText';
@@ -155,36 +155,32 @@ export function Hero({ headline }: HeroProps) {
   const [crumb, setCrumb] = useState<CrumbMarker | null>(null);
   const [adminUnlocked, setAdminUnlocked] = useState(() => isAdminEntranceUnlocked());
 
-  // Prompt & Router State Machine: idle -> peeking -> responding
-  const [stageMode, setStageMode] = useState<StageMode>('idle');
+  // Persistent Hero AI session (survives SPA route switches & keeps SSE streaming in background!)
+  const heroSession = useHeroBuddyStore();
+  const {
+    submittedQuestion,
+    submittedBuddyId,
+    previousBuddyId,
+    activeTurnNumber,
+    thinking,
+    streaming,
+    agentReply,
+    heroTurns,
+    replyFeedback,
+    feedbackSubmitting,
+  } = heroSession;
+
+  // Prompt & Router State Machine: idle -> peeking (local UI focus) -> responding (store-backed)
+  const [isPeeking, setIsPeeking] = useState(false);
+  const stageMode: StageMode =
+    heroSession.stageMode === 'responding' ? 'responding' : isPeeking ? 'peeking' : 'idle';
   const [question, setQuestion] = useState('');
-  const [submittedQuestion, setSubmittedQuestion] = useState('');
-  const [submittedBuddyId, setSubmittedBuddyId] = useState<BuddyId | null>(null);
   const [isInputFocused, setIsInputFocused] = useState(false);
-  const [thinking, setThinking] = useState(false);
-  const [streaming, setStreaming] = useState(false);
   const [thinkingStep, setThinkingStep] = useState(0);
-  const [agentReply, setAgentReply] = useState<BuddyAgentResponse | null>(null);
-  const [heroTurns, setHeroTurns] = useState<BuddyChatHandoff[]>([]);
-  const [previousBuddyId, setPreviousBuddyId] = useState<BuddyId | null>(null);
-  const [activeTurnNumber, setActiveTurnNumber] = useState<number>(0);
-  const [replyFeedback, setReplyFeedback] = useState<'UP' | 'DOWN' | null>(null);
-  const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
   const [copiedReply, setCopiedReply] = useState(false);
-  const heroTurnsRef = useRef<BuddyChatHandoff[]>([]);
-  const totalTurnsRef = useRef<number>(0);
-  const activeQueryLogIdRef = useRef<number | undefined>(undefined);
-  const abortControllerRef = useRef<AbortController | null>(null);
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 640 : false,
   );
-
-  useEffect(() => {
-    return () => {
-      abortControllerRef.current?.abort();
-      abortControllerRef.current = null;
-    };
-  }, []);
 
   useEffect(() => {
     if (!thinking) {
@@ -214,10 +210,6 @@ export function Hero({ headline }: HeroProps) {
   useEffect(() => {
     stageModeRef.current = stageMode;
   }, [stageMode]);
-
-  useEffect(() => {
-    activeQueryLogIdRef.current = agentReply?.queryLogId;
-  }, [agentReply?.queryLogId]);
 
   // Autonomous roaming loop (runs ONLY in 'idle' mode; pauses automatically when scrolled off-screen; updates DOM directly)
   const isIdleStage = stageMode === 'idle';
@@ -368,7 +360,7 @@ export function Hero({ headline }: HeroProps) {
     if (stageMode === 'responding') return;
     if (stageMode === 'peeking' && !question.trim()) {
       setIsInputFocused(false);
-      setStageMode('idle');
+      setIsPeeking(false);
       return;
     }
     if (!stageRef.current || stageMode !== 'idle') return;
@@ -458,20 +450,9 @@ export function Hero({ headline }: HeroProps) {
 
   const handleGatherAll = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
-    abortControllerRef.current?.abort();
-    abortControllerRef.current = null;
-    setThinking(false);
-    setStreaming(false);
-    setAgentReply(null);
-    heroTurnsRef.current = [];
-    totalTurnsRef.current = 0;
-    setHeroTurns([]);
-    setPreviousBuddyId(null);
-    setActiveTurnNumber(0);
-    setReplyFeedback(null);
-    setSubmittedQuestion('');
-    setSubmittedBuddyId(null);
-    setStageMode('idle');
+    resetHeroConversation();
+    setIsPeeking(false);
+    setCopiedReply(false);
     const now = performance.now();
     const next = { ...buddiesRef.current };
     const spots: Record<BuddyId, { x: number; y: number; line: string }> = {
@@ -497,8 +478,8 @@ export function Hero({ headline }: HeroProps) {
 
   const handleInputFocus = () => {
     setIsInputFocused(true);
-    if (stageMode !== 'responding') {
-      setStageMode('peeking');
+    if (heroSession.stageMode !== 'responding') {
+      setIsPeeking(true);
     }
   };
 
@@ -507,7 +488,7 @@ export function Hero({ headline }: HeroProps) {
     // Return gently to idle if user didn't type anything and isn't viewing an answer
     window.setTimeout(() => {
       if (stageModeRef.current === 'peeking' && !inputRef.current?.value.trim()) {
-        setStageMode('idle');
+        setIsPeeking(false);
       }
     }, 180);
   };
@@ -515,176 +496,14 @@ export function Hero({ headline }: HeroProps) {
   const runPromptSubmit = async (rawText: string) => {
     const text = rawText.trim();
     if (!text || thinking || streaming) return;
-
-    abortControllerRef.current?.abort();
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-
-    const priorTurns = heroTurnsRef.current;
-    const priorTotalTurns = totalTurnsRef.current;
-    const lastTurn = priorTurns.length > 0 ? priorTurns[priorTurns.length - 1] : null;
-    const lastHeroBuddyId = lastTurn?.reply.buddyId;
-    const rawRoute = routeBuddy(text);
-    const initialRoute =
-      rawRoute.confidence === 'default' && lastHeroBuddyId
-        ? {
-            buddyId: lastHeroBuddyId,
-            reason: getBuddyRouteReason(lastHeroBuddyId),
-            matchedKeywords: [],
-            confidence: 'medium' as const,
-          }
-        : rawRoute;
-
-    const recentHistory: BuddyHistoryTurn[] = priorTurns.slice(-2).flatMap((turn) => [
-      { role: 'user' as const, content: turn.question.slice(0, 500) },
-      { role: 'assistant' as const, content: turn.reply.answer.slice(0, 750) },
-    ]);
-
-    setSubmittedQuestion(text);
-    setSubmittedBuddyId(initialRoute.buddyId);
-    setPreviousBuddyId(lastHeroBuddyId ?? null);
-    setActiveTurnNumber(priorTotalTurns + 1);
     setQuestion('');
-    setThinking(true);
-    setStreaming(true);
-    setStageMode('responding');
-    setAgentReply(null);
-    setReplyFeedback(null);
+    setIsPeeking(false);
     setCopiedReply(false);
-
-    const commitHeroTurn = (finalReply: BuddyAgentResponse) => {
-      if (!finalReply.answer.trim()) return;
-      const completedTurn: BuddyChatHandoff = {
-        question: text,
-        reply: {
-          buddyId: finalReply.buddyId,
-          leadLine: finalReply.leadLine,
-          answer: finalReply.answer,
-          links: finalReply.links,
-          citations: finalReply.citations,
-          model: finalReply.model,
-          source: finalReply.source,
-          queryLogId: finalReply.queryLogId,
-          feedbackToken: finalReply.feedbackToken,
-        },
-      };
-      const updatedTurns = [...priorTurns, completedTurn].slice(-8);
-      heroTurnsRef.current = updatedTurns;
-      totalTurnsRef.current = priorTotalTurns + 1;
-      setHeroTurns(updatedTurns);
-    };
-
-    try {
-      const reply = await streamBuddyAgent(text, {
-        lastBuddyId: lastHeroBuddyId,
-        history: recentHistory,
-        signal: controller.signal,
-        callbacks: {
-          onMeta: (meta) => {
-            if (controller.signal.aborted) return;
-            const resolvedRoute =
-              meta.buddyId === initialRoute.buddyId
-                ? initialRoute
-                : {
-                    buddyId: meta.buddyId,
-                    reason: getBuddyRouteReason(meta.buddyId),
-                    matchedKeywords: [],
-                    confidence: 'high' as const,
-                  };
-            setAgentReply({
-              buddyId: meta.buddyId,
-              route: resolvedRoute,
-              leadLine: meta.leadLine,
-              answer: '',
-              links: meta.links,
-              citations: meta.citations,
-              model: meta.model,
-              source: meta.source,
-            });
-          },
-          onDelta: (_delta, accumulated) => {
-            if (controller.signal.aborted) return;
-            setThinking(false);
-            setAgentReply((prev) =>
-              prev
-                ? { ...prev, answer: accumulated }
-                : {
-                    buddyId: initialRoute.buddyId,
-                    route: initialRoute,
-                    leadLine: '',
-                    answer: accumulated,
-                    source: 'rag-api',
-                  },
-            );
-          },
-        },
-      });
-
-      if (abortControllerRef.current !== controller) return;
-
-      if (reply.aborted) {
-        if (!reply.answer.trim()) {
-          if (lastTurn) {
-            setSubmittedQuestion(lastTurn.question);
-            setSubmittedBuddyId(lastTurn.reply.buddyId);
-            setActiveTurnNumber(priorTotalTurns);
-            setPreviousBuddyId(priorTurns.length >= 2 ? priorTurns[priorTurns.length - 2].reply.buddyId : null);
-            setReplyFeedback(lastTurn.reply.feedback ?? null);
-            setAgentReply({
-              buddyId: lastTurn.reply.buddyId,
-              route: {
-                buddyId: lastTurn.reply.buddyId,
-                reason: getBuddyRouteReason(lastTurn.reply.buddyId),
-                matchedKeywords: [],
-                confidence: 'high',
-              },
-              leadLine: lastTurn.reply.leadLine ?? '',
-              answer: lastTurn.reply.answer,
-              links: lastTurn.reply.links,
-              citations: lastTurn.reply.citations,
-              model: lastTurn.reply.model,
-              source: lastTurn.reply.source ?? 'rag-api',
-              queryLogId: lastTurn.reply.queryLogId,
-              feedbackToken: lastTurn.reply.feedbackToken,
-            });
-          } else {
-            setAgentReply(null);
-            setActiveTurnNumber(0);
-            setStageMode('idle');
-          }
-        } else {
-          setAgentReply(reply);
-          commitHeroTurn(reply);
-        }
-        return;
-      }
-
-      setAgentReply(reply);
-      commitHeroTurn(reply);
-    } catch {
-      if (abortControllerRef.current !== controller) return;
-      setAgentReply((prev) =>
-        prev?.answer.trim()
-          ? prev
-          : {
-              buddyId: initialRoute.buddyId,
-              route: initialRoute,
-              leadLine: '잠시 응답을 처리하지 못했어요.',
-              answer: '네트워크 상태를 확인한 뒤 다시 질문해 주세요.',
-              source: 'mock-router',
-            },
-      );
-    } finally {
-      if (abortControllerRef.current === controller) {
-        abortControllerRef.current = null;
-        setThinking(false);
-        setStreaming(false);
-      }
-    }
+    await submitHeroPrompt(text);
   };
 
   const stopStreaming = () => {
-    abortControllerRef.current?.abort();
+    stopHeroStreaming();
   };
 
   const handleFormSubmit = (e: FormEvent) => {
@@ -693,43 +512,14 @@ export function Hero({ headline }: HeroProps) {
   };
 
   const resetToIdle = () => {
-    abortControllerRef.current?.abort();
-    abortControllerRef.current = null;
-    setAgentReply(null);
-    heroTurnsRef.current = [];
-    totalTurnsRef.current = 0;
-    setHeroTurns([]);
-    setPreviousBuddyId(null);
-    setActiveTurnNumber(0);
-    setReplyFeedback(null);
+    resetHeroConversation();
+    setIsPeeking(false);
     setCopiedReply(false);
     setQuestion('');
-    setSubmittedQuestion('');
-    setSubmittedBuddyId(null);
-    setThinking(false);
-    setStreaming(false);
-    setStageMode('idle');
   };
 
   const handleHeroFeedback = async (feedback: 'UP' | 'DOWN') => {
-    if (!agentReply?.queryLogId || !agentReply.feedbackToken || feedbackSubmitting) return;
-    const targetQueryLogId = agentReply.queryLogId;
-    const targetFeedbackToken = agentReply.feedbackToken;
-    setFeedbackSubmitting(true);
-    const ok = await submitBuddyFeedback(targetQueryLogId, targetFeedbackToken, feedback);
-    if (ok) {
-      if (activeQueryLogIdRef.current === targetQueryLogId) {
-        setReplyFeedback(feedback);
-      }
-      const updatedTurns = heroTurnsRef.current.map((turn) =>
-        turn.reply.queryLogId === targetQueryLogId
-          ? { ...turn, reply: { ...turn.reply, feedback } }
-          : turn,
-      );
-      heroTurnsRef.current = updatedTurns;
-      setHeroTurns(updatedTurns);
-    }
-    setFeedbackSubmitting(false);
+    await submitHeroFeedback(feedback);
   };
 
   const handleCopyHeroReply = async () => {
@@ -1379,23 +1169,7 @@ export function Hero({ headline }: HeroProps) {
                     <button
                       type="button"
                       onClick={() => {
-                        const fallbackSingle: BuddyChatHandoff = {
-                          question: submittedQuestion.trim(),
-                          reply: {
-                            buddyId: agentReply.buddyId,
-                            leadLine: agentReply.leadLine,
-                            answer: agentReply.answer,
-                            links: agentReply.links,
-                            citations: agentReply.citations,
-                            model: agentReply.model,
-                            source: agentReply.source,
-                            queryLogId: agentReply.queryLogId,
-                            feedbackToken: agentReply.feedbackToken,
-                            feedback: replyFeedback ?? undefined,
-                          },
-                        };
-                        const turnsToHandoff =
-                          heroTurnsRef.current.length > 0 ? heroTurnsRef.current : [fallbackSingle];
+                        const turnsToHandoff = getHeroHandoffTurns();
                         openBuddyChat({
                           buddyId: agentReply.buddyId,
                           pinBuddy: false,
@@ -1508,7 +1282,7 @@ export function Hero({ headline }: HeroProps) {
                 onBlur={handleInputBlur}
                 onChange={(e) => {
                   setQuestion(e.target.value);
-                  if (stageMode === 'idle') setStageMode('peeking');
+                  if (heroSession.stageMode !== 'responding') setIsPeeking(true);
                 }}
                 placeholder={
                   stageMode === 'responding' && heroTurns.length > 0
