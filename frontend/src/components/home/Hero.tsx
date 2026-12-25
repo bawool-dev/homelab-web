@@ -799,8 +799,8 @@ export function Hero({ headline }: HeroProps) {
                     clipPath: 'polygon(11.32% 0%, 100% 10.74%, 88.68% 100%, 0% 81.21%)',
                   }}
                 >
-                  <Link
-                    to="/admin/login"
+                  <a
+                    href="/admin/login"
                     onClick={(e) => e.stopPropagation()}
                     aria-label="노트북 화면 속 비밀 강아지 눌러보기"
                     title="어? 노트북 안에 누가 있지...?"
@@ -853,7 +853,7 @@ export function Hero({ headline }: HeroProps) {
                         />
                       </div>
                     </div>
-                  </Link>
+                  </a>
                 </motion.div>
               </div>
             )}
@@ -905,8 +905,8 @@ export function Hero({ headline }: HeroProps) {
                     exit={{ opacity: 0, scale: 0.85 }}
                     transition={{ duration: 0.28 }}
                   >
-                    <Link
-                      to="/admin/login"
+                    <a
+                      href="/admin/login"
                       onClick={(e) => e.stopPropagation()}
                       aria-label="작은 화면 속 비밀 강아지 눌러보기"
                       title="어? 여기 누가 있지...?"
@@ -918,7 +918,7 @@ export function Hero({ headline }: HeroProps) {
                         draggable={false}
                         className="animate-laptop-pom-bounce h-[92%] w-auto object-contain"
                       />
-                    </Link>
+                    </a>
                   </motion.div>
                 )}
               </AnimatePresence>

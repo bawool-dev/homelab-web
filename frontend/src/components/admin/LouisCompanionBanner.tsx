@@ -50,6 +50,7 @@ export function LouisCompanionBanner(props: LouisCompanionBannerProps) {
   const [particles, setParticles] = useState<FloatingParticle[]>([]);
   const excitedTimerRef = useRef<number | null>(null);
   const particleTimersRef = useRef<number[]>([]);
+  const particleIdRef = useRef(0);
 
   useEffect(() => {
     return () => {
@@ -65,12 +66,14 @@ export function LouisCompanionBanner(props: LouisCompanionBannerProps) {
     if (excitedTimerRef.current) window.clearTimeout(excitedTimerRef.current);
     excitedTimerRef.current = window.setTimeout(() => setExcited(false), 760);
 
-    const now = Date.now();
-    const spawned: FloatingParticle[] = emojis.map((emoji, idx) => ({
-      id: now + idx,
-      emoji,
-      leftPct: 32 + idx * 18 + Math.round(Math.random() * 10 - 5),
-    }));
+    const spawned: FloatingParticle[] = emojis.map((emoji, idx) => {
+      particleIdRef.current += 1;
+      return {
+        id: particleIdRef.current,
+        emoji,
+        leftPct: 32 + idx * 18 + Math.round(Math.random() * 10 - 5),
+      };
+    });
     setParticles((prev) => [...prev, ...spawned].slice(-8));
     const timer = window.setTimeout(() => {
       const ids = new Set(spawned.map((p) => p.id));

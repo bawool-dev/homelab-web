@@ -1,4 +1,4 @@
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
@@ -103,7 +103,19 @@ export function AdminAssistantPage() {
   const [chatError, setChatError] = useState<string | null>(null);
   const chatAbortRef = useRef<AbortController | null>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
+  const shouldAutoScrollRef = useRef(true);
   const [chatScrollEl, setChatScrollEl] = useState<HTMLDivElement | null>(null);
+
+  const handleChatScrollRef = useCallback((el: HTMLDivElement | null) => {
+    chatScrollRef.current = el;
+    setChatScrollEl(el);
+  }, []);
+
+  const handleChatScroll = useCallback(() => {
+    const el = chatScrollRef.current;
+    if (!el) return;
+    shouldAutoScrollRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 56;
+  }, []);
 
   useGentleWheelScroll(chatScrollEl, 0.4, 42);
 
@@ -162,7 +174,7 @@ export function AdminAssistantPage() {
   }, [chatMessages, includePersonalContext, chatStreaming]);
 
   useEffect(() => {
-    if (tab !== 'chat') return;
+    if (tab !== 'chat' || !shouldAutoScrollRef.current) return;
     const el = chatScrollRef.current;
     if (el) {
       el.scrollTop = el.scrollHeight;
@@ -183,12 +195,14 @@ export function AdminAssistantPage() {
       .slice(-8)
       .map((m) => ({
         role: m.role === 'user' ? ('user' as const) : ('assistant' as const),
-        content: m.text.slice(0, m.role === 'user' ? 500 : 850),
+        // 백엔드 LouisHistoryTurn(@Size max=1500) 이내로 안전하게 제한
+        content: m.text.slice(0, m.role === 'user' ? 750 : 1200),
       }));
 
     const userMsgId = `u-${Date.now()}`;
     const replyMsgId = `l-${Date.now() + 1}`;
 
+    shouldAutoScrollRef.current = true;
     setChatInput('');
     setChatError(null);
     setChatStreaming(true);
@@ -208,6 +222,7 @@ export function AdminAssistantPage() {
         {
           signal: controller.signal,
           onDelta: (_delta, accumulated) => {
+            if (chatAbortRef.current !== controller || controller.signal.aborted) return;
             setChatMessages((prev) =>
               prev.map((m) => (m.id === replyMsgId ? { ...m, text: accumulated, pending: false } : m)),
             );
@@ -215,8 +230,12 @@ export function AdminAssistantPage() {
         },
       );
 
+      if (chatAbortRef.current !== controller) return;
+
       if (res.aborted && !res.answer.trim()) {
-        setChatMessages((prev) => prev.filter((m) => m.id !== replyMsgId));
+        // 토큰 수신 전 중지 시 고아 user 버블까지 함께 제거해 다음 턴 history 오염 방지
+        setChatMessages((prev) => prev.filter((m) => m.id !== replyMsgId && m.id !== userMsgId));
+        setChatInput((prev) => (prev.trim() ? prev : text));
       } else {
         setChatMessages((prev) =>
           prev.map((m) =>
@@ -231,14 +250,24 @@ export function AdminAssistantPage() {
         );
       }
     } catch (err) {
+      if (chatAbortRef.current !== controller) return;
       const msg = err instanceof Error ? err.message : '루이 응답 중 문제가 생겼어. 다시 시도해 줘!';
       setChatError(msg);
-      setChatMessages((prev) => prev.filter((m) => m.id !== replyMsgId || m.text.trim().length > 0));
+      // 응답을 하나도 받지 못한 실패 턴은 user 버블도 정리하고 입력창에 질문 복원
+      setChatMessages((prev) => {
+        const replyMsg = prev.find((m) => m.id === replyMsgId);
+        const hasPartial = Boolean(replyMsg && replyMsg.text.trim().length > 0);
+        if (hasPartial) {
+          return prev.map((m) => (m.id === replyMsgId ? { ...m, pending: false } : m));
+        }
+        return prev.filter((m) => m.id !== replyMsgId && m.id !== userMsgId);
+      });
+      setChatInput((prev) => (prev.trim() ? prev : text));
     } finally {
       if (chatAbortRef.current === controller) {
         chatAbortRef.current = null;
+        setChatStreaming(false);
       }
-      setChatStreaming(false);
     }
   };
 
@@ -759,10 +788,8 @@ export function AdminAssistantPage() {
 
             {/* Messages Area */}
             <div
-              ref={(el) => {
-                chatScrollRef.current = el;
-                setChatScrollEl(el);
-              }}
+              ref={handleChatScrollRef}
+              onScroll={handleChatScroll}
               className="cozy-scrollbar max-h-[460px] min-h-[280px] space-y-3.5 overflow-y-auto bg-[#FAF8F3]/60 px-4 py-4 sm:px-5"
             >
               {chatMessages.map((msg) => {

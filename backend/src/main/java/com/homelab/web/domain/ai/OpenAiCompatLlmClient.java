@@ -71,6 +71,16 @@ public class OpenAiCompatLlmClient {
         chatStream(systemPrompt, history, userMessage, null, temperatureOverride, onDelta, cancelHandle);
     }
 
+    record HistoryWrapConfig(
+            String userLabel,
+            String assistantLabel,
+            int maxTurnChars,
+            boolean preserveNewlines
+    ) {
+        static final HistoryWrapConfig PUBLIC_DEFAULT = new HistoryWrapConfig("방문자", "이전 답변", 320, false);
+        static final HistoryWrapConfig LOUIS_PRIVATE = new HistoryWrapConfig("주인님", "루이", 900, true);
+    }
+
     public void chatStream(
             String systemPrompt,
             List<AiHistoryTurn> history,
@@ -80,12 +90,35 @@ public class OpenAiCompatLlmClient {
             Consumer<String> onDelta,
             AtomicReference<Runnable> cancelHandle
     ) {
+        chatStream(
+                systemPrompt,
+                history,
+                userMessage,
+                maxTokensOverride,
+                temperatureOverride,
+                HistoryWrapConfig.PUBLIC_DEFAULT,
+                onDelta,
+                cancelHandle
+        );
+    }
+
+    public void chatStream(
+            String systemPrompt,
+            List<AiHistoryTurn> history,
+            String userMessage,
+            Integer maxTokensOverride,
+            Double temperatureOverride,
+            HistoryWrapConfig historyConfig,
+            Consumer<String> onDelta,
+            AtomicReference<Runnable> cancelHandle
+    ) {
         HttpRequest request = buildStreamRequest(
                 systemPrompt,
                 history,
                 userMessage,
                 maxTokensOverride,
-                temperatureOverride
+                temperatureOverride,
+                historyConfig != null ? historyConfig : HistoryWrapConfig.PUBLIC_DEFAULT
         );
         if (Thread.currentThread().isInterrupted()) {
             throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "AI 스트리밍이 취소되었습니다.");
@@ -273,7 +306,8 @@ public class OpenAiCompatLlmClient {
             List<AiHistoryTurn> history,
             String userMessage,
             Integer maxTokensOverride,
-            Double temperatureOverride
+            Double temperatureOverride,
+            HistoryWrapConfig historyConfig
     ) {
         double effectiveTemp = temperatureOverride != null
                 ? Math.max(0.0, Math.min(1.5, temperatureOverride))
@@ -288,7 +322,8 @@ public class OpenAiCompatLlmClient {
                 true,
                 effectiveMaxTokens,
                 effectiveTemp,
-                properties.getTimeoutSeconds()
+                properties.getTimeoutSeconds(),
+                historyConfig
         );
     }
 
@@ -307,7 +342,8 @@ public class OpenAiCompatLlmClient {
                 stream,
                 maxTokens,
                 temperature,
-                properties.getTimeoutSeconds()
+                properties.getTimeoutSeconds(),
+                HistoryWrapConfig.PUBLIC_DEFAULT
         );
     }
 
@@ -319,6 +355,28 @@ public class OpenAiCompatLlmClient {
             int maxTokens,
             double temperature,
             int timeoutSeconds
+    ) {
+        return buildCompletionRequest(
+                systemPrompt,
+                history,
+                userMessage,
+                stream,
+                maxTokens,
+                temperature,
+                timeoutSeconds,
+                HistoryWrapConfig.PUBLIC_DEFAULT
+        );
+    }
+
+    private HttpRequest buildCompletionRequest(
+            String systemPrompt,
+            List<AiHistoryTurn> history,
+            String userMessage,
+            boolean stream,
+            int maxTokens,
+            double temperature,
+            int timeoutSeconds,
+            HistoryWrapConfig historyConfig
     ) {
         String base = properties.getBaseUrl() != null ? properties.getBaseUrl().trim() : "";
         if (!StringUtils.hasText(base) || (!base.startsWith("http://") && !base.startsWith("https://"))) {
@@ -333,7 +391,7 @@ public class OpenAiCompatLlmClient {
         // 클라이언트 전달 history는 raw role:"assistant" 턴이나 system 메시지에 섞지 않고
         // role:"user" 본문 앞부분의 <conversation_history> 블록으로 격리해
         // (1) 이전 버디 말투·형식 고착과 (2) system 권한 프롬프트 인젝션을 동시에 차단합니다.
-        String effectiveUserMessage = wrapUserMessageWithHistory(userMessage, history);
+        String effectiveUserMessage = wrapUserMessageWithHistory(userMessage, history, historyConfig);
 
         List<Map<String, String>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", systemPrompt));
@@ -365,10 +423,15 @@ public class OpenAiCompatLlmClient {
         }
     }
 
-    private String wrapUserMessageWithHistory(String userMessage, List<AiHistoryTurn> history) {
+    private String wrapUserMessageWithHistory(
+            String userMessage,
+            List<AiHistoryTurn> history,
+            HistoryWrapConfig config
+    ) {
         if (history == null || history.isEmpty()) {
             return userMessage;
         }
+        HistoryWrapConfig cfg = config != null ? config : HistoryWrapConfig.PUBLIC_DEFAULT;
         StringBuilder sb = new StringBuilder();
         sb.append("<conversation_history>\n");
         int included = 0;
@@ -376,16 +439,17 @@ public class OpenAiCompatLlmClient {
             if (turn == null || !StringUtils.hasText(turn.content())) {
                 continue;
             }
-            String speaker = "user".equalsIgnoreCase(turn.role()) ? "방문자" : "이전 답변";
-            String compact = turn.content()
+            String speaker = "user".equalsIgnoreCase(turn.role()) ? cfg.userLabel() : cfg.assistantLabel();
+            String sanitized = turn.content()
                     .replace("<conversation_history>", "")
                     .replace("</conversation_history>", "")
                     .replace("<current_question>", "")
-                    .replace("</current_question>", "")
-                    .replaceAll("\\s+", " ")
-                    .trim();
-            if (compact.length() > 320) {
-                compact = compact.substring(0, 320) + "...";
+                    .replace("</current_question>", "");
+            String compact = cfg.preserveNewlines()
+                    ? sanitized.replace("\r\n", "\n").replaceAll("\n{3,}", "\n\n").trim()
+                    : sanitized.replaceAll("\\s+", " ").trim();
+            if (compact.length() > cfg.maxTurnChars()) {
+                compact = compact.substring(0, cfg.maxTurnChars()) + "...";
             }
             if (!compact.isEmpty()) {
                 sb.append("- ").append(speaker).append(": ").append(compact).append("\n");

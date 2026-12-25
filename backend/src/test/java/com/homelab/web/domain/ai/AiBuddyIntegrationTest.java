@@ -34,6 +34,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -1187,13 +1188,23 @@ class AiBuddyIntegrationTest {
                 .andExpect(status().isUnauthorized());
 
         long beforePublicLogCount = queryLogRepository.count();
+        String longAssistantHistory = "도커 헬스체크 예제야!\n```yaml\nhealthcheck:\n  test: [\"CMD\", \"curl\", \"-f\", \"http://localhost:8080/actuator/health\"]\n```\n"
+                + "설명을 덧붙이자면 ".repeat(90);
+        String louisBody = objectMapper.writeValueAsString(Map.of(
+                "message", "저녁 메뉴 추천해 줘",
+                "includePersonalContext", true,
+                "history", List.of(
+                        Map.of("role", "user", "content", "Docker 헬스체크 예제 알려줘"),
+                        Map.of("role", "assistant", "content", longAssistantHistory)
+                )
+        ));
         MvcResult louisAsync = mockMvc.perform(post("/api/v1/admin/ai/chat/stream")
                         .session(auth.session())
                         .cookie(auth.xsrfCookie())
                         .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue())
                         .header("Accept", "text/event-stream, application/json")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"message\":\"저녁 메뉴 추천해 줘\",\"includePersonalContext\":true}"))
+                        .content(louisBody))
                 .andExpect(request().asyncStarted())
                 .andReturn();
         MvcResult louisDone = mockMvc.perform(asyncDispatch(louisAsync))
@@ -1207,6 +1218,8 @@ class AiBuddyIntegrationTest {
         assertThat(louisSse).contains("event:done");
         assertThat(lastCapturedRequestBody.get()).contains("일반 AI 자유 답변 지원");
         assertThat(lastCapturedRequestBody.get()).contains("최근 비공개 기록 참고");
+        assertThat(lastCapturedRequestBody.get()).contains("- 주인님:");
+        assertThat(lastCapturedRequestBody.get()).contains("- 루이:");
         assertThat(queryLogRepository.count()).isEqualTo(beforePublicLogCount);
     }
 

@@ -10,6 +10,7 @@ import com.homelab.web.domain.ai.dto.AdminAiDtos.PostDraftResponse;
 import com.homelab.web.domain.ai.dto.AdminAiDtos.SuggestedSchedule;
 import com.homelab.web.domain.ai.dto.AdminAiDtos.SuggestedTodo;
 import com.homelab.web.domain.ai.dto.AdminAiDtos.WeeklyReviewResponse;
+import com.homelab.web.domain.ai.dto.AiChatRequest.AiHistoryTurn;
 import com.homelab.web.domain.personal.Diary;
 import com.homelab.web.domain.personal.DiaryRepository;
 import com.homelab.web.domain.personal.Schedule;
@@ -275,6 +276,12 @@ public class AdminAiAssistantService {
 
         int maxTokens = Math.max(properties.getMaxTokens(), LOUIS_CHAT_MIN_MAX_TOKENS);
         double louisTemp = Math.min(0.85, Math.max(0.45, properties.getTemperature() + 0.12));
+        List<AiHistoryTurn> louisHistory = request.history() == null
+                ? List.of()
+                : request.history().stream()
+                        .filter(t -> t != null && StringUtils.hasText(t.content()))
+                        .map(t -> new AiHistoryTurn(t.role(), t.content()))
+                        .toList();
 
         final Future<?> workerTask;
         try {
@@ -307,10 +314,11 @@ public class AdminAiAssistantService {
 
                     llmClient.chatStream(
                             systemPrompt,
-                            request.history(),
+                            louisHistory,
                             request.message().trim(),
                             maxTokens,
                             louisTemp,
+                            OpenAiCompatLlmClient.HistoryWrapConfig.LOUIS_PRIVATE,
                             delta -> {
                                 if (delta == null || delta.isEmpty()) return;
                                 if (!firstDeltaSent.get() && delta.isBlank()) return;

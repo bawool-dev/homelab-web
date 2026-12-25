@@ -332,8 +332,15 @@ export const adminApi = {
       if (!res.ok) {
         let errMessage = '루이가 지금 잠깐 바쁜가 봐... 잠시 후에 다시 불러줘!';
         try {
-          const errJson = (await res.json()) as { message?: string };
-          if (errJson.message) errMessage = errJson.message;
+          const errJson = (await res.json()) as {
+            message?: string;
+            errors?: Array<{ field?: string; reason?: string }>;
+          };
+          if (errJson.errors && errJson.errors.length > 0 && errJson.errors[0].reason) {
+            errMessage = errJson.errors[0].reason;
+          } else if (errJson.message) {
+            errMessage = errJson.message;
+          }
         } catch {
           // ignore non-JSON error body
         }

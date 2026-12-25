@@ -1,10 +1,10 @@
 package com.homelab.web.domain.ai.dto;
 
-import com.homelab.web.domain.ai.dto.AiChatRequest.AiHistoryTurn;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
@@ -87,13 +87,23 @@ public final class AdminAiDtos {
     ) {
     }
 
+    public record LouisHistoryTurn(
+            @NotBlank(message = "대화 역할은 필수입니다.")
+            @Pattern(regexp = "^(user|assistant)$", message = "대화 역할은 user 또는 assistant만 허용됩니다.")
+            String role,
+            @NotBlank(message = "대화 내용은 필수입니다.")
+            @Size(max = 1500, message = "대화 이력 항목은 1,500자 이하로 전달해 주세요.")
+            String content
+    ) {
+    }
+
     public record LouisChatRequest(
             @NotBlank(message = "루이한테 물어볼 내용을 입력해 주세요.")
             @Size(max = 2000, message = "질문은 2,000자 이하로 입력해 주세요.")
             String message,
             @Size(max = 10, message = "대화 이력은 최대 10개까지 전달할 수 있습니다.")
             @Valid
-            List<AiHistoryTurn> history,
+            List<LouisHistoryTurn> history,
             Boolean includePersonalContext
     ) {
     }
