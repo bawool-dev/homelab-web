@@ -98,6 +98,14 @@ public class AiBuddyService {
         concurrencyGuard.release();
     }
 
+    Future<?> submitStreamTask(Runnable task) {
+        return streamExecutor.submit(task);
+    }
+
+    ScheduledFuture<?> scheduleHeartbeat(Runnable task, long intervalSeconds) {
+        return heartbeatScheduler.scheduleAtFixedRate(task, intervalSeconds, intervalSeconds, TimeUnit.SECONDS);
+    }
+
     public SseEmitter streamChat(AiChatRequest request, String clientIp, boolean isAdmin) {
         ensureEnabled();
         String initialBuddy = request.buddyId() != null ? request.buddyId() : "buggy";

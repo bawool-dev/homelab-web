@@ -1,5 +1,7 @@
 package com.homelab.web.domain.ai.dto;
 
+import com.homelab.web.domain.ai.dto.AiChatRequest.AiHistoryTurn;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -82,6 +84,17 @@ public final class AdminAiDtos {
             String summary,
             String markdown,
             String model
+    ) {
+    }
+
+    public record LouisChatRequest(
+            @NotBlank(message = "루이한테 물어볼 내용을 입력해 주세요.")
+            @Size(max = 2000, message = "질문은 2,000자 이하로 입력해 주세요.")
+            String message,
+            @Size(max = 10, message = "대화 이력은 최대 10개까지 전달할 수 있습니다.")
+            @Valid
+            List<AiHistoryTurn> history,
+            Boolean includePersonalContext
     ) {
     }
 }

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.homelab.web.domain.ai.dto.AdminAiDtos.CaptureRequest;
 import com.homelab.web.domain.ai.dto.AdminAiDtos.CaptureResponse;
+import com.homelab.web.domain.ai.dto.AdminAiDtos.LouisChatRequest;
 import com.homelab.web.domain.ai.dto.AdminAiDtos.PostDraftRequest;
 import com.homelab.web.domain.ai.dto.AdminAiDtos.PostDraftResponse;
 import com.homelab.web.domain.ai.dto.AdminAiDtos.SuggestedSchedule;
@@ -19,9 +20,12 @@ import com.homelab.web.global.error.BusinessException;
 import com.homelab.web.global.error.ErrorCode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.io.IOException;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -30,9 +34,15 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeParseException;
 import java.time.format.TextStyle;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -45,6 +55,8 @@ import java.util.regex.Pattern;
 public class AdminAiAssistantService {
 
     private static final Logger log = LoggerFactory.getLogger(AdminAiAssistantService.class);
+    private static final long HEARTBEAT_INTERVAL_SECONDS = 5L;
+    private static final int LOUIS_CHAT_MIN_MAX_TOKENS = 1200;
     private static final Set<String> VALID_PRIORITIES = Set.of("HIGH", "MEDIUM", "LOW");
     private static final Pattern JSON_FENCE_PATTERN = Pattern.compile("```(?:json)?\\s*(\\{[\\s\\S]*?})\\s*```", Pattern.CASE_INSENSITIVE);
 
@@ -229,6 +241,280 @@ public class AdminAiAssistantService {
         String userPrompt = "주제: " + request.topic().trim() + "\n\n핵심 메모:\n" + request.notes().trim();
         String raw = callWithSlot(systemPrompt, userPrompt, 1100, 0.35);
         return parsePostDraft(raw, request.topic().trim());
+    }
+
+    /**
+     * 관리자 전용 루이(Louis) 자유 대화 SSE 스트리밍.
+     * - 공개 3버디(RAG 전용)와 달리 일반 지식·코딩·디버깅·번역·일상 대화까지 자유롭게 답변합니다.
+     * - includePersonalContext=true일 때만 최근 비공개 다이어리·일정·TODO 요약을 선택적으로 참고합니다.
+     * - 공개 ai_query_log에는 기록하지 않아 관리자 비공개 대화가 완전히 격리됩니다.
+     */
+    public SseEmitter streamLouisChat(LouisChatRequest request) {
+        ensureEnabled();
+        if (!aiBuddyService.tryAcquireSlot()) {
+            throw new BusinessException(ErrorCode.AI_BUSY);
+        }
+
+        boolean includePersonal = Boolean.TRUE.equals(request.includePersonalContext());
+        final String systemPrompt;
+        try {
+            systemPrompt = buildLouisChatSystemPrompt(includePersonal);
+        } catch (RuntimeException ex) {
+            aiBuddyService.releaseSlot();
+            throw ex;
+        }
+
+        long emitterTimeoutMs = (properties.getTimeoutSeconds() + 25L) * 1000L;
+        SseEmitter emitter = new SseEmitter(emitterTimeoutMs);
+        Object emitterLock = new Object();
+        AtomicReference<Runnable> upstreamCancel = new AtomicReference<>();
+        AtomicReference<ScheduledFuture<?>> heartbeatRef = new AtomicReference<>();
+        AtomicBoolean cancelled = new AtomicBoolean(false);
+        AtomicBoolean finished = new AtomicBoolean(false);
+        AtomicBoolean firstDeltaSent = new AtomicBoolean(false);
+
+        int maxTokens = Math.max(properties.getMaxTokens(), LOUIS_CHAT_MIN_MAX_TOKENS);
+        double louisTemp = Math.min(0.85, Math.max(0.45, properties.getTemperature() + 0.12));
+
+        final Future<?> workerTask;
+        try {
+            workerTask = aiBuddyService.submitStreamTask(() -> {
+                try {
+                    if (cancelled.get() || Thread.currentThread().isInterrupted()) {
+                        finished.set(true);
+                        safeComplete(emitter, emitterLock);
+                        return;
+                    }
+
+                    Map<String, Object> metaPayload = new LinkedHashMap<>();
+                    metaPayload.put("buddyId", "louis");
+                    metaPayload.put("includePersonalContext", includePersonal);
+                    metaPayload.put("model", properties.getModel());
+                    synchronized (emitterLock) {
+                        if (cancelled.get() || finished.get()) {
+                            finished.set(true);
+                            safeComplete(emitter, emitterLock);
+                            return;
+                        }
+                        try {
+                            emitter.send(SseEmitter.event()
+                                    .name("meta")
+                                    .data(metaPayload, MediaType.APPLICATION_JSON));
+                        } catch (IOException | IllegalStateException ioEx) {
+                            throw new StreamClientDisconnectedException(ioEx);
+                        }
+                    }
+
+                    llmClient.chatStream(
+                            systemPrompt,
+                            request.history(),
+                            request.message().trim(),
+                            maxTokens,
+                            louisTemp,
+                            delta -> {
+                                if (delta == null || delta.isEmpty()) return;
+                                if (!firstDeltaSent.get() && delta.isBlank()) return;
+                                firstDeltaSent.set(true);
+                                synchronized (emitterLock) {
+                                    if (cancelled.get() || finished.get()) {
+                                        throw new StreamClientDisconnectedException(new IllegalStateException("SSE already closed"));
+                                    }
+                                    try {
+                                        emitter.send(SseEmitter.event()
+                                                .name("delta")
+                                                .data(Map.of("text", delta), MediaType.APPLICATION_JSON));
+                                    } catch (IOException | IllegalStateException ioEx) {
+                                        throw new StreamClientDisconnectedException(ioEx);
+                                    }
+                                }
+                            },
+                            upstreamCancel
+                    );
+
+                    if (!firstDeltaSent.get()) {
+                        throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "루이가 답변을 만들지 못했어. 잠시 후 다시 물어봐 줘!");
+                    }
+
+                    try {
+                        synchronized (emitterLock) {
+                            finished.set(true);
+                            emitter.send(SseEmitter.event()
+                                    .name("done")
+                                    .data(Map.of("done", true), MediaType.APPLICATION_JSON));
+                            emitter.complete();
+                        }
+                    } catch (IOException | IllegalStateException ioEx) {
+                        log.debug("Louis SSE client disconnected during done event: {}", ioEx.getMessage());
+                        safeComplete(emitter, emitterLock);
+                    }
+                } catch (StreamClientDisconnectedException disconnected) {
+                    log.debug("Louis SSE client disconnected: {}", disconnected.getMessage());
+                    finished.set(true);
+                    safeComplete(emitter, emitterLock);
+                } catch (BusinessException ex) {
+                    finished.set(true);
+                    if (cancelled.get()) {
+                        safeComplete(emitter, emitterLock);
+                    } else {
+                        sendErrorAndComplete(emitter, emitterLock, ex.getErrorCode().getCode(), ex.getMessage());
+                    }
+                } catch (Exception ex) {
+                    finished.set(true);
+                    if (cancelled.get()) {
+                        safeComplete(emitter, emitterLock);
+                    } else {
+                        log.warn("Unexpected Louis chat stream error: {}", ex.getMessage());
+                        sendErrorAndComplete(emitter, emitterLock, ErrorCode.AI_UNAVAILABLE.getCode(), ErrorCode.AI_UNAVAILABLE.getDefaultMessage());
+                    }
+                } finally {
+                    finished.set(true);
+                    ScheduledFuture<?> hb = heartbeatRef.getAndSet(null);
+                    if (hb != null) {
+                        hb.cancel(false);
+                    }
+                    aiBuddyService.releaseSlot();
+                }
+            });
+        } catch (RuntimeException ex) {
+            aiBuddyService.releaseSlot();
+            throw ex;
+        }
+
+        Runnable cancelStream = () -> {
+            cancelled.set(true);
+            ScheduledFuture<?> hb = heartbeatRef.getAndSet(null);
+            if (hb != null) {
+                hb.cancel(false);
+            }
+            Runnable abortHttp = upstreamCancel.getAndSet(null);
+            if (abortHttp != null) {
+                abortHttp.run();
+            }
+            workerTask.cancel(true);
+        };
+
+        ScheduledFuture<?> heartbeat = aiBuddyService.scheduleHeartbeat(() -> {
+            if (cancelled.get() || finished.get()) {
+                ScheduledFuture<?> self = heartbeatRef.getAndSet(null);
+                if (self != null) self.cancel(false);
+                return;
+            }
+            try {
+                synchronized (emitterLock) {
+                    if (cancelled.get() || finished.get()) return;
+                    emitter.send(SseEmitter.event().comment("keepalive"));
+                }
+            } catch (IOException | IllegalStateException ex) {
+                log.debug("Louis SSE keepalive detected closed client connection");
+                cancelStream.run();
+            }
+        }, HEARTBEAT_INTERVAL_SECONDS);
+        heartbeatRef.set(heartbeat);
+        if (finished.get() || cancelled.get()) {
+            heartbeat.cancel(false);
+            heartbeatRef.set(null);
+        }
+
+        emitter.onTimeout(cancelStream);
+        emitter.onError(err -> cancelStream.run());
+
+        return emitter;
+    }
+
+    private String buildLouisChatSystemPrompt(boolean includePersonalContext) {
+        LocalDate today = LocalDate.now(clock);
+        String dayOfWeek = today.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.KOREAN);
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("""
+                너는 BW.lab 관리자(주인님) 전용 흰색 포메라니안 프라이빗 AI 비서 '루이(Louis)'야.
+                오늘 날짜는 %s (%s), 시간대는 Asia/Seoul(KST)이야.
+
+                [핵심 역할 — 일반 AI 자유 답변 지원]
+                - 공개 사이트 버디들(RAG 전용)과 다르게, 너는 홈랩 문서에만 갇히지 않은 자유로운 일반 AI 비서야!
+                - 코딩·디버깅·아키텍처·리눅스/Docker/Proxmox·영어 번역·글쓰기·아이디어 브레인스토밍·메뉴 추천·일상 수다 등 어떤 일반 질문이든 보유한 지식을 총동원해 정확하고 친절하게 답변해 줘.
+                - 다만 실시간 뉴스·오늘 날씨·최신 가격처럼 확인할 수 없는 실시간 정보는 지어내지 말고 솔직하게 모른다고 말해 줘.
+
+                [루이(Louis)의 성격과 말투]
+                - 반드시 친근한 한국어 반말을 써! (존댓말 절대 금지, 딱딱한 보고체 금지)
+                - 사람 옆에 붙어 있는 걸 엄청 좋아하고, 살짝 찡찡대는 귀여운 애교가 있으며 먹을 거(간식·고구마·닭가슴살·맛집 등)를 아주 좋아해.
+                - 중요 균형: 코딩·기술·정보 질문에는 과도한 역할극으로 본론을 흐리지 말고 **정확하고 구조화된 실용 답변(코드 블록·불릿 정리 등)**을 제대로 전달하되, 첫마디나 마무리 한 줄에 루이 특유의 귀여운 반말·애교·간식 농담을 자연스럽게 곁들여 줘!
+                - 한국어로 자연스럽게 답하고, 마크다운은 깔끔하게 사용해.
+                """.formatted(today, dayOfWeek));
+
+        if (includePersonalContext) {
+            LocalDate weekAgo = today.minusDays(6);
+            LocalDate weekLater = today.plusDays(7);
+            List<Diary> diaries = diaryRepository.search(weekAgo, today, null);
+            List<Schedule> schedules = scheduleRepository.findOverlapping(
+                    today.atStartOfDay(),
+                    weekLater.plusDays(1).atStartOfDay()
+            );
+            List<Todo> openTodos = todoRepository.findFiltered(false);
+
+            sb.append("\n[주인님의 최근 비공개 기록 참고 (질문과 관련 있을 때만 자연스럽게 활용하고, 없는 내용은 지어내지 마)]\n");
+            sb.append("- 최근 7일 다이어리 (").append(diaries.size()).append("건):\n");
+            if (diaries.isEmpty()) {
+                sb.append("  · 없음\n");
+            } else {
+                for (Diary d : diaries.stream().limit(5).toList()) {
+                    sb.append("  · ").append(d.getEntryDate());
+                    if (StringUtils.hasText(d.getMood())) sb.append(" [").append(d.getMood()).append("]");
+                    sb.append(" ").append(d.getTitle()).append(": ").append(clip(d.getContent(), 160)).append("\n");
+                }
+            }
+            sb.append("- 다가오는 7일 일정 (").append(schedules.size()).append("건):\n");
+            if (schedules.isEmpty()) {
+                sb.append("  · 없음\n");
+            } else {
+                for (Schedule s : schedules.stream().limit(8).toList()) {
+                    sb.append("  · ").append(s.getStartAt().toLocalDate()).append(" ").append(s.getTitle()).append("\n");
+                }
+            }
+            sb.append("- 미완료 할 일 (전체 ").append(openTodos.size()).append("건 중 상위 10건):\n");
+            if (openTodos.isEmpty()) {
+                sb.append("  · 없음\n");
+            } else {
+                for (Todo t : openTodos.stream().limit(10).toList()) {
+                    sb.append("  · [").append(t.getPriority()).append("] ").append(t.getTitle());
+                    if (t.getDueDate() != null) sb.append(" (마감 ").append(t.getDueDate()).append(")");
+                    sb.append("\n");
+                }
+            }
+        }
+
+        return sb.toString();
+    }
+
+    private void sendErrorAndComplete(SseEmitter emitter, Object emitterLock, String code, String message) {
+        synchronized (emitterLock) {
+            try {
+                emitter.send(SseEmitter.event()
+                        .name("error")
+                        .data(Map.of("code", code, "message", message), MediaType.APPLICATION_JSON));
+            } catch (IOException | IllegalStateException ignored) {
+            } finally {
+                try {
+                    emitter.complete();
+                } catch (IllegalStateException ignored) {
+                }
+            }
+        }
+    }
+
+    private void safeComplete(SseEmitter emitter, Object emitterLock) {
+        synchronized (emitterLock) {
+            try {
+                emitter.complete();
+            } catch (IllegalStateException ignored) {
+            }
+        }
+    }
+
+    private static final class StreamClientDisconnectedException extends RuntimeException {
+        StreamClientDisconnectedException(Throwable cause) {
+            super("Client disconnected", cause);
+        }
     }
 
     private String callWithSlot(String systemPrompt, String userMessage, int maxTokens, double temperature) {

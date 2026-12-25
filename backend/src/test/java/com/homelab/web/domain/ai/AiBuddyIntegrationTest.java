@@ -1177,6 +1177,37 @@ class AiBuddyIntegrationTest {
                 .andExpect(jsonPath("$.data.title").value("MariaDB DATETIME(0) 경계 버그 해결기"))
                 .andExpect(jsonPath("$.data.summary").value(org.hamcrest.Matchers.containsString("반열린 구간")))
                 .andExpect(jsonPath("$.data.markdown").value(org.hamcrest.Matchers.containsString("## 1. 문제 상황")));
+
+        // 5) 관리자 전용 루이(Louis) 일반 AI 자유 대화 SSE 스트리밍: 비로그인 401 차단 + 공개 ai_query_log 미오염 검증
+        mockMvc.perform(post("/api/v1/admin/ai/chat/stream")
+                        .cookie(anonXsrf)
+                        .header("X-XSRF-TOKEN", anonXsrf.getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"message\":\"저녁 메뉴 추천해 줘\"}"))
+                .andExpect(status().isUnauthorized());
+
+        long beforePublicLogCount = queryLogRepository.count();
+        MvcResult louisAsync = mockMvc.perform(post("/api/v1/admin/ai/chat/stream")
+                        .session(auth.session())
+                        .cookie(auth.xsrfCookie())
+                        .header("X-XSRF-TOKEN", auth.xsrfCookie().getValue())
+                        .header("Accept", "text/event-stream, application/json")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"message\":\"저녁 메뉴 추천해 줘\",\"includePersonalContext\":true}"))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+        MvcResult louisDone = mockMvc.perform(asyncDispatch(louisAsync))
+                .andExpect(status().isOk())
+                .andReturn();
+        String louisSse = louisDone.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(louisSse).contains("event:meta");
+        assertThat(louisSse).contains("\"buddyId\":\"louis\"");
+        assertThat(louisSse).contains("\"includePersonalContext\":true");
+        assertThat(louisSse).contains("event:delta");
+        assertThat(louisSse).contains("event:done");
+        assertThat(lastCapturedRequestBody.get()).contains("일반 AI 자유 답변 지원");
+        assertThat(lastCapturedRequestBody.get()).contains("최근 비공개 기록 참고");
+        assertThat(queryLogRepository.count()).isEqualTo(beforePublicLogCount);
     }
 
     private String performCompletedStream(String jsonBody, String clientIp, TestAuthHelper.AdminAuthContext auth) throws Exception {

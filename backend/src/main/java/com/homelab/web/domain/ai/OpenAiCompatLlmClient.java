@@ -68,7 +68,25 @@ public class OpenAiCompatLlmClient {
             Consumer<String> onDelta,
             AtomicReference<Runnable> cancelHandle
     ) {
-        HttpRequest request = buildStreamRequest(systemPrompt, history, userMessage, temperatureOverride);
+        chatStream(systemPrompt, history, userMessage, null, temperatureOverride, onDelta, cancelHandle);
+    }
+
+    public void chatStream(
+            String systemPrompt,
+            List<AiHistoryTurn> history,
+            String userMessage,
+            Integer maxTokensOverride,
+            Double temperatureOverride,
+            Consumer<String> onDelta,
+            AtomicReference<Runnable> cancelHandle
+    ) {
+        HttpRequest request = buildStreamRequest(
+                systemPrompt,
+                history,
+                userMessage,
+                maxTokensOverride,
+                temperatureOverride
+        );
         if (Thread.currentThread().isInterrupted()) {
             throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "AI 스트리밍이 취소되었습니다.");
         }
@@ -254,17 +272,21 @@ public class OpenAiCompatLlmClient {
             String systemPrompt,
             List<AiHistoryTurn> history,
             String userMessage,
+            Integer maxTokensOverride,
             Double temperatureOverride
     ) {
         double effectiveTemp = temperatureOverride != null
                 ? Math.max(0.0, Math.min(1.5, temperatureOverride))
                 : properties.getTemperature();
+        int effectiveMaxTokens = (maxTokensOverride != null && maxTokensOverride > 0)
+                ? maxTokensOverride
+                : properties.getMaxTokens();
         return buildCompletionRequest(
                 systemPrompt,
                 history,
                 userMessage,
                 true,
-                properties.getMaxTokens(),
+                effectiveMaxTokens,
                 effectiveTemp,
                 properties.getTimeoutSeconds()
         );

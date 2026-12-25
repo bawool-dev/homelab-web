@@ -292,4 +292,134 @@ export const adminApi = {
     );
     return res.data.data;
   },
+
+  async streamLouisChat(
+    payload: {
+      message: string;
+      history?: Array<{ role: 'user' | 'assistant'; content: string }>;
+      includePersonalContext?: boolean;
+    },
+    options?: {
+      signal?: AbortSignal;
+      onDelta?: (delta: string, accumulated: string) => void;
+    },
+  ): Promise<{ answer: string; aborted: boolean }> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream, application/json',
+    };
+    if (typeof document !== 'undefined' && document.cookie) {
+      const xsrfMatch = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+      if (xsrfMatch?.[1]) {
+        headers['X-XSRF-TOKEN'] = decodeURIComponent(xsrfMatch[1]);
+      }
+    }
+
+    let answer = '';
+    try {
+      const res = await fetch('/api/v1/admin/ai/chat/stream', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers,
+        body: JSON.stringify({
+          message: payload.message.trim(),
+          history: payload.history?.slice(-8) ?? [],
+          includePersonalContext: Boolean(payload.includePersonalContext),
+        }),
+        signal: options?.signal,
+      });
+
+      if (!res.ok) {
+        let errMessage = '루이가 지금 잠깐 바쁜가 봐... 잠시 후에 다시 불러줘!';
+        try {
+          const errJson = (await res.json()) as { message?: string };
+          if (errJson.message) errMessage = errJson.message;
+        } catch {
+          // ignore non-JSON error body
+        }
+        if (res.status === 401) {
+          errMessage = '관리자 세션이 만료됐어! 다시 로그인하고 나 보러 와 줘~';
+        }
+        throw new Error(errMessage);
+      }
+
+      if (!res.body) {
+        throw new Error('스트리밍 응답을 받지 못했어. 다시 시도해 줘!');
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+      let currentEvent = 'message';
+      let streamErrorMessage: string | null = null;
+
+      const handleEvent = (eventName: string, dataLine: string) => {
+        if (!dataLine) return;
+        try {
+          const parsed = JSON.parse(dataLine) as Record<string, unknown>;
+          if (eventName === 'delta') {
+            const chunk = typeof parsed.text === 'string' ? parsed.text : '';
+            if (chunk) {
+              answer += chunk;
+              options?.onDelta?.(chunk, answer);
+            }
+          } else if (eventName === 'error') {
+            streamErrorMessage =
+              typeof parsed.message === 'string' && parsed.message
+                ? parsed.message
+                : '답변하다가 잠깐 끊겼어... 다시 한번만 물어봐 줘!';
+          }
+        } catch {
+          // ignore malformed SSE chunk
+        }
+      };
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) {
+          buffer += decoder.decode();
+          break;
+        }
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() ?? '';
+        for (const line of lines) {
+          if (line.startsWith('event:')) {
+            currentEvent = line.slice(6).trim();
+          } else if (line.startsWith('data:')) {
+            handleEvent(currentEvent, line.slice(5).trim());
+          } else if (line === '') {
+            currentEvent = 'message';
+          }
+        }
+      }
+
+      if (buffer.trim().length > 0) {
+        for (const line of buffer.split(/\r?\n/)) {
+          if (line.startsWith('event:')) {
+            currentEvent = line.slice(6).trim();
+          } else if (line.startsWith('data:')) {
+            handleEvent(currentEvent, line.slice(5).trim());
+          }
+        }
+      }
+
+      if (streamErrorMessage && !answer.trim()) {
+        throw new Error(streamErrorMessage);
+      }
+      if (streamErrorMessage && answer.trim()) {
+        answer = `${answer.trim()}\n\n(으앙 중간에 살짝 끊겼어! 이어서 다시 물어봐 줘~ 🐾)`;
+        options?.onDelta?.('', answer);
+      }
+      if (!answer.trim()) {
+        throw new Error('루이가 답변을 만들지 못했어. 한 번만 다시 물어봐 줘!');
+      }
+      return { answer: answer.trim(), aborted: false };
+    } catch (err) {
+      if (options?.signal?.aborted) {
+        return { answer: answer.trim(), aborted: true };
+      }
+      throw err;
+    }
+  },
 };

@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
@@ -10,7 +10,11 @@ import {
   FileEdit,
   ListTodo,
   Lock,
+  MessageCircle,
+  RotateCcw,
+  Send,
   Sparkles,
+  Square,
   Wand2,
 } from 'lucide-react';
 import { adminApi } from '../../api/adminApi';
@@ -21,16 +25,87 @@ import type {
   AdminAiWeeklyReviewResult,
   TodoPriority,
 } from '../../types/api';
+import { BuddyMessageText } from '../../components/common/BuddyMessageText';
 import { PageMeta } from '../../components/common/PageMeta';
 import { ADMIN_BUDDY } from '../../content/buddies';
+import { useGentleWheelScroll } from '../../hooks/useGentleWheelScroll';
 import { copyTextToClipboard } from '../../utils/clipboard';
 import { getLocalToday } from '../../utils/dateUtils';
 
-type AssistantTab = 'capture' | 'weekly' | 'post';
+type AssistantTab = 'chat' | 'capture' | 'weekly' | 'post';
+
+interface LouisChatMessage {
+  id: string;
+  role: 'user' | 'louis';
+  text: string;
+  pending?: boolean;
+  personalContext?: boolean;
+  synthetic?: boolean;
+}
+
+const LOUIS_CHAT_STORAGE_KEY = 'bwlab:louis-chat:v1';
+
+function createInitialLouisMessages(): LouisChatMessage[] {
+  return [
+    {
+      id: 'louis-welcome',
+      role: 'louis',
+      text: ADMIN_BUDDY.chatWelcome,
+      synthetic: true,
+    },
+  ];
+}
+
+function loadPersistedLouisChat(): { messages: LouisChatMessage[]; includePersonal: boolean } {
+  const fallback = { messages: createInitialLouisMessages(), includePersonal: false };
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const raw = window.sessionStorage.getItem(LOUIS_CHAT_STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as {
+      messages?: unknown;
+      includePersonal?: unknown;
+    };
+    const valid = Array.isArray(parsed.messages)
+      ? parsed.messages
+          .filter(
+            (m): m is LouisChatMessage =>
+              Boolean(m) &&
+              typeof m === 'object' &&
+              typeof (m as LouisChatMessage).id === 'string' &&
+              ((m as LouisChatMessage).role === 'user' || (m as LouisChatMessage).role === 'louis') &&
+              typeof (m as LouisChatMessage).text === 'string' &&
+              !(m as LouisChatMessage).pending &&
+              (m as LouisChatMessage).text.trim().length > 0,
+          )
+          .slice(-40)
+      : [];
+    if (valid.length === 0) return fallback;
+    return {
+      messages: valid,
+      includePersonal: Boolean(parsed.includePersonal),
+    };
+  } catch {
+    return fallback;
+  }
+}
 
 export function AdminAssistantPage() {
   const navigate = useNavigate();
-  const [tab, setTab] = useState<AssistantTab>('capture');
+  const [tab, setTab] = useState<AssistantTab>('chat');
+
+  // 0) 루이(Louis) 일반 AI 자유 대화 (RAG 외 일반 질문 + 선택적 개인 기록 참고)
+  const [initialChat] = useState(() => loadPersistedLouisChat());
+  const [chatMessages, setChatMessages] = useState<LouisChatMessage[]>(initialChat.messages);
+  const [chatInput, setChatInput] = useState('');
+  const [includePersonalContext, setIncludePersonalContext] = useState(initialChat.includePersonal);
+  const [chatStreaming, setChatStreaming] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
+  const chatAbortRef = useRef<AbortController | null>(null);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
+  const [chatScrollEl, setChatScrollEl] = useState<HTMLDivElement | null>(null);
+
+  useGentleWheelScroll(chatScrollEl, 0.4, 42);
 
   // 1) 자연어 일정·TODO 추출
   const [captureText, setCaptureText] = useState('');
@@ -64,13 +139,137 @@ export function AdminAssistantPage() {
   const [louisClickCount, setLouisClickCount] = useState(0);
   const louisExcitedTimerRef = useRef<number | null>(null);
 
-  const isAnyAiLoading = captureLoading || reviewLoading || draftLoading;
+  const isAnyAiLoading = chatStreaming || captureLoading || reviewLoading || draftLoading;
 
   useEffect(() => {
     return () => {
+      chatAbortRef.current?.abort();
       if (louisExcitedTimerRef.current) window.clearTimeout(louisExcitedTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (chatStreaming) return;
+    try {
+      const completed = chatMessages.filter((m) => !m.pending && m.text.trim().length > 0).slice(-40);
+      window.sessionStorage.setItem(
+        LOUIS_CHAT_STORAGE_KEY,
+        JSON.stringify({ messages: completed, includePersonal: includePersonalContext }),
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [chatMessages, includePersonalContext, chatStreaming]);
+
+  useEffect(() => {
+    if (tab !== 'chat') return;
+    const el = chatScrollRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [chatMessages, tab]);
+
+  const sendLouisChat = async (rawText: string, overridePersonal?: boolean) => {
+    const text = rawText.trim();
+    if (!text || chatStreaming) return;
+
+    const usePersonal = overridePersonal ?? includePersonalContext;
+    if (overridePersonal !== undefined && overridePersonal !== includePersonalContext) {
+      setIncludePersonalContext(overridePersonal);
+    }
+
+    const history = chatMessages
+      .filter((m) => !m.synthetic && !m.pending && m.text.trim().length > 0)
+      .slice(-8)
+      .map((m) => ({
+        role: m.role === 'user' ? ('user' as const) : ('assistant' as const),
+        content: m.text.slice(0, m.role === 'user' ? 500 : 850),
+      }));
+
+    const userMsgId = `u-${Date.now()}`;
+    const replyMsgId = `l-${Date.now() + 1}`;
+
+    setChatInput('');
+    setChatError(null);
+    setChatStreaming(true);
+    setChatMessages((prev) => [
+      ...prev,
+      { id: userMsgId, role: 'user', text, personalContext: usePersonal },
+      { id: replyMsgId, role: 'louis', text: '', pending: true, personalContext: usePersonal },
+    ]);
+
+    chatAbortRef.current?.abort();
+    const controller = new AbortController();
+    chatAbortRef.current = controller;
+
+    try {
+      const res = await adminApi.streamLouisChat(
+        { message: text, history, includePersonalContext: usePersonal },
+        {
+          signal: controller.signal,
+          onDelta: (_delta, accumulated) => {
+            setChatMessages((prev) =>
+              prev.map((m) => (m.id === replyMsgId ? { ...m, text: accumulated, pending: false } : m)),
+            );
+          },
+        },
+      );
+
+      if (res.aborted && !res.answer.trim()) {
+        setChatMessages((prev) => prev.filter((m) => m.id !== replyMsgId));
+      } else {
+        setChatMessages((prev) =>
+          prev.map((m) =>
+            m.id === replyMsgId
+              ? {
+                  ...m,
+                  text: res.aborted ? `${res.answer}\n\n(응답을 여기서 멈췄어! 이어서 물어볼래? 🐾)` : res.answer,
+                  pending: false,
+                }
+              : m,
+          ),
+        );
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '루이 응답 중 문제가 생겼어. 다시 시도해 줘!';
+      setChatError(msg);
+      setChatMessages((prev) => prev.filter((m) => m.id !== replyMsgId || m.text.trim().length > 0));
+    } finally {
+      if (chatAbortRef.current === controller) {
+        chatAbortRef.current = null;
+      }
+      setChatStreaming(false);
+    }
+  };
+
+  const handleChatFormSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void sendLouisChat(chatInput);
+  };
+
+  const handleChatKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      void sendLouisChat(chatInput);
+    }
+  };
+
+  const handleStopLouisChat = () => {
+    chatAbortRef.current?.abort();
+  };
+
+  const handleResetLouisChat = () => {
+    chatAbortRef.current?.abort();
+    chatAbortRef.current = null;
+    setChatStreaming(false);
+    setChatError(null);
+    setChatMessages(createInitialLouisMessages());
+    try {
+      window.sessionStorage.removeItem(LOUIS_CHAT_STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   useEffect(() => {
     if (!isAnyAiLoading) {
@@ -425,7 +624,19 @@ export function AdminAssistantPage() {
           </div>
         </div>
 
-        <div className="inline-flex rounded-full border border-[#E8DFD3] bg-white p-1 text-xs font-semibold shadow-2xs">
+        <div className="inline-flex flex-wrap rounded-full border border-[#E8DFD3] bg-white p-1 text-xs font-semibold shadow-2xs">
+          <button
+            type="button"
+            onClick={() => setTab('chat')}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 transition-colors ${
+              tab === 'chat'
+                ? 'bg-[#564E85] text-white'
+                : 'text-[#62574D] hover:text-[#2B2520]'
+            }`}
+          >
+            <MessageCircle className="h-3.5 w-3.5" />
+            <span>루이랑 대화</span>
+          </button>
           <button
             type="button"
             onClick={() => setTab('capture')}
@@ -514,6 +725,184 @@ export function AdminAssistantPage() {
           </p>
         </div>
       </div>
+
+      {/* Tab 0: 루이(Louis) 일반 AI 자유 대화 (RAG 외 일반 질문 지원 + 선택적 개인 기록 참고) */}
+      {tab === 'chat' && (
+        <section className="space-y-3.5">
+          <div className="cozy-card overflow-hidden rounded-3xl border border-[#E2DCF3]">
+            {/* Chat Header Controls */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFEAF9] bg-[#F8F6FC] px-4 py-2.5 sm:px-5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#564E85] px-2.5 py-0.5 text-[11px] font-bold text-white">
+                  <Sparkles className="h-3 w-3" />
+                  <span>일반 AI 자유 답변 ON</span>
+                </span>
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#D6D1EC] bg-white px-3 py-1 text-[11px] font-semibold text-[#4E466E] transition-colors hover:border-[#7D76A8]">
+                  <input
+                    type="checkbox"
+                    checked={includePersonalContext}
+                    onChange={(e) => setIncludePersonalContext(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-[#C6BEE2] accent-[#564E85]"
+                  />
+                  <span>내 일정·TODO·다이어리 참고</span>
+                </label>
+              </div>
+              <button
+                type="button"
+                onClick={handleResetLouisChat}
+                className="inline-flex items-center gap-1 rounded-full border border-[#E5DACB] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#6E6257] transition-colors hover:border-[#2B2520] hover:text-[#2B2520]"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>새 대화</span>
+              </button>
+            </div>
+
+            {/* Messages Area */}
+            <div
+              ref={(el) => {
+                chatScrollRef.current = el;
+                setChatScrollEl(el);
+              }}
+              className="cozy-scrollbar max-h-[460px] min-h-[280px] space-y-3.5 overflow-y-auto bg-[#FAF8F3]/60 px-4 py-4 sm:px-5"
+            >
+              {chatMessages.map((msg) => {
+                const isUser = msg.role === 'user';
+                return (
+                  <div
+                    key={msg.id}
+                    className={`flex items-start gap-2.5 ${isUser ? 'justify-end' : 'justify-start'}`}
+                  >
+                    {!isUser && (
+                      <img
+                        src={ADMIN_BUDDY.sprites.avatar}
+                        alt={ADMIN_BUDDY.displayName}
+                        draggable={false}
+                        className={`mt-0.5 h-8 w-8 shrink-0 rounded-full border border-[#D6D1EC] bg-white shadow-2xs ${
+                          msg.pending ? 'animate-louis-thinking' : ''
+                        }`}
+                      />
+                    )}
+                    <div
+                      className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-2xs sm:max-w-[78%] sm:text-[13.5px] ${
+                        isUser
+                          ? 'rounded-tr-md bg-[#2B2520] text-[#FAF8F3]'
+                          : 'rounded-tl-md border border-[#E2DCF3] bg-white text-[#2B2520]'
+                      }`}
+                    >
+                      {!isUser && (
+                        <div className="mb-1 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-display text-[11px] font-extrabold text-[#564E85]">
+                              {ADMIN_BUDDY.displayName}
+                            </span>
+                            {msg.personalContext && (
+                              <span className="rounded-full bg-[#F1EFF9] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-[#564E85]">
+                                기록 참고
+                              </span>
+                            )}
+                          </div>
+                          {!msg.pending && !msg.synthetic && msg.text.trim().length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => void copyText(msg.id, msg.text)}
+                              aria-label="답변 복사"
+                              className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold text-[#8C7E71] transition-colors hover:bg-[#F4EFE6] hover:text-[#2B2520]"
+                            >
+                              {copiedKey === msg.id ? (
+                                <>
+                                  <Check className="h-3 w-3 text-[#4F7253]" />
+                                  <span className="text-[#4F7253]">복사됨</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3 w-3" />
+                                  <span>복사</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                      {msg.pending ? (
+                        <div className="flex items-center gap-2 py-1 text-xs text-[#6E6257]">
+                          <span className="inline-flex items-center gap-1" aria-hidden="true">
+                            <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#7D76A8]" style={{ animationDelay: '0ms' }} />
+                            <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#7D76A8]" style={{ animationDelay: '140ms' }} />
+                            <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#7D76A8]" style={{ animationDelay: '280ms' }} />
+                          </span>
+                          <span>루이가 열심히 생각하는 중이야... 🐾</span>
+                        </div>
+                      ) : isUser ? (
+                        <p className="whitespace-pre-wrap break-words">{msg.text}</p>
+                      ) : (
+                        <BuddyMessageText text={msg.text} className="text-xs leading-relaxed text-[#2B2520] sm:text-[13.5px]" />
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Quick starter chips */}
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-[#F1EAE0] bg-white px-4 py-2.5 sm:px-5">
+              {ADMIN_BUDDY.chatQuickPrompts.map((chip) => (
+                <button
+                  key={chip.label}
+                  type="button"
+                  disabled={chatStreaming}
+                  onClick={() => void sendLouisChat(chip.query, chip.personal)}
+                  className="inline-flex items-center gap-1 rounded-full border border-[#E2DCF3] bg-[#F8F6FC] px-2.5 py-1 text-[11px] font-semibold text-[#4E466E] transition-colors hover:border-[#7D76A8] hover:bg-[#F1EFF9] disabled:opacity-50"
+                >
+                  <span>{chip.label}</span>
+                </button>
+              ))}
+            </div>
+
+            {chatError && (
+              <div className="mx-4 mb-2 rounded-2xl border border-[#F3C8BC] bg-[#FCEEE9] px-3.5 py-2 text-xs font-semibold text-[#B84734] sm:mx-5">
+                {chatError}
+              </div>
+            )}
+
+            {/* Chat Input Form */}
+            <form
+              onSubmit={handleChatFormSubmit}
+              className="flex items-end gap-2 border-t border-[#EFE7DA] bg-white p-3 sm:p-4"
+            >
+              <textarea
+                rows={2}
+                maxLength={2000}
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                onKeyDown={handleChatKeyDown}
+                placeholder="루이한테 뭐든지 물어봐! 코딩·리눅스·번역·메뉴 추천·일상 수다 전부 OK (Enter 전송 · Shift+Enter 줄바꿈)"
+                className="min-h-[44px] max-h-36 flex-1 resize-none rounded-2xl border border-[#E2DCF3] bg-[#FAF8F3] px-3.5 py-2.5 text-sm text-[#2B2520] placeholder-[#9B8E80] outline-none transition-colors focus:border-[#7D76A8] focus:bg-white"
+              />
+              {chatStreaming ? (
+                <button
+                  type="button"
+                  onClick={handleStopLouisChat}
+                  aria-label="응답 중지"
+                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-2xl bg-[#E06D53] px-4 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-[#B84734]"
+                >
+                  <Square className="h-3 w-3 fill-current" />
+                  <span>중지</span>
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={!chatInput.trim()}
+                  aria-label="루이에게 전송"
+                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-2xl bg-[#564E85] px-4 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-[#433C6C] disabled:opacity-40"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  <span>보내기</span>
+                </button>
+              )}
+            </form>
+          </div>
+        </section>
+      )}
 
       {/* Tab 1: 자연어 일정 · TODO 추출 */}
       {tab === 'capture' && (
