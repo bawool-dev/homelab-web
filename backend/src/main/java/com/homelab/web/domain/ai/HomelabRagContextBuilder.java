@@ -53,8 +53,14 @@ public class HomelabRagContextBuilder {
             "정리", "다음", "왜"
     );
 
-    private static final int MAX_FOCUSED_CONTENT_CHARS = 2400;
-    private static final int MAX_SECTION_CHARS = 750;
+    private static final List<String> PROFILE_DETAIL_CUES = List.of(
+            "개발자", "소개", "자기소개", "경력", "이력", "강점", "장점", "역량",
+            "프로필", "누구", "면접", "이직", "협업", "이메일", "연락", "계기",
+            "이유", "철학", "목표", "about", "bw", "성장"
+    );
+
+    private static final int MAX_FOCUSED_CONTENT_CHARS = 1800;
+    private static final int MAX_SECTION_CHARS = 480;
 
     private static final List<String> BUGGY_HINTS = List.of(
             // 개발 · 에러 · 디버깅 · 백엔드/프론트
@@ -179,7 +185,7 @@ public class HomelabRagContextBuilder {
                 .map(p -> scorePost(p, keywords))
                 .filter(sp -> sp.score() > 0)
                 .sorted(Comparator.comparingInt(ScoredPost::score).reversed())
-                .limit(focusedPost != null ? 2 : 3)
+                .limit(focusedPost != null ? 1 : 2)
                 .toList();
 
         List<ScoredProject> matchedProjects = visibleProjects.stream()
@@ -188,7 +194,7 @@ public class HomelabRagContextBuilder {
                 .filter(sp -> sp.score() > 0)
                 .sorted(Comparator.comparingInt(ScoredProject::score).reversed()
                         .thenComparing(sp -> sp.project().isFeatured(), Comparator.reverseOrder()))
-                .limit(focusedProject != null ? 1 : 2)
+                .limit(1)
                 .toList();
 
         // "조금 더 자세히 설명해 줘" 같은 짧은 꼬리 질문으로 현재 문장 매칭이 0건일 때만 직전 사용자 질문의 키워드로 RAG 보조 검색
@@ -218,14 +224,14 @@ public class HomelabRagContextBuilder {
             }
         }
 
-        // "대표 프로젝트 소개" 등 포트폴리오 총괄 질문인데 키워드 직매칭이 없으면 featured 프로젝트 최대 2건 제공
+        // "대표 프로젝트 소개" 등 포트폴리오 총괄 질문인데 키워드 직매칭이 없으면 featured 프로젝트 최대 2건(각 핵심 1섹션) 제공
         if (matchedProjects.isEmpty() && focusedProject == null
                 && (isPortfolioOverviewQuery(userMessage)
                     || (likelyFollowUp && matchedPosts.isEmpty() && StringUtils.hasText(lastUserMessage) && isPortfolioOverviewQuery(lastUserMessage)))) {
             matchedProjects = visibleProjects.stream()
                     .filter(Project::isFeatured)
                     .limit(2)
-                    .map(pr -> new ScoredProject(pr, 1, selectTopSections(splitMarkdownSections(pr.getContent()), keywords, 2)))
+                    .map(pr -> new ScoredProject(pr, 1, selectTopSections(splitMarkdownSections(pr.getContent()), keywords, 1)))
                     .toList();
         }
 
@@ -274,20 +280,19 @@ public class HomelabRagContextBuilder {
             referencedSlugs.add(path);
         }
 
-        // 2) 프로필 (경력 career + 핵심 역량 coreCompetencies + 기술 스택 포함) (#5)
+        // 2) 프로필 — 이름·한줄소개·주요스택은 항상 포함하고, 경력·자기소개 전문은 개발자/소개 질문 또는 매칭 문서가 없을 때만 주입 (CPU prefill 토큰 절감)
+        boolean includeDetailedProfile = shouldIncludeDetailedProfile(
+                userMessage,
+                lastUserMessage,
+                likelyFollowUp,
+                decision.buddyId(),
+                focusedPost != null || focusedProject != null,
+                matchedPosts.isEmpty() && matchedProjects.isEmpty()
+        );
         if (profile != null) {
             ctx.append("[프로필]\n");
             ctx.append("- 이름: ").append(profile.getName()).append("\n");
             ctx.append("- 소개: ").append(profile.getHeadline()).append("\n");
-            if (profile.getCoreCompetencies() != null && !profile.getCoreCompetencies().isEmpty()) {
-                ctx.append("- 핵심 역량: ");
-                for (int i = 0; i < profile.getCoreCompetencies().size(); i++) {
-                    CoreCompetencyDto comp = profile.getCoreCompetencies().get(i);
-                    if (i > 0) ctx.append(" / ");
-                    ctx.append(comp.title()).append("(").append(clip(comp.description(), 80)).append(")");
-                }
-                ctx.append("\n");
-            }
             if (profile.getSkills() != null && !profile.getSkills().isEmpty()) {
                 ctx.append("- 주요 스택: ");
                 profile.getSkills().forEach(group -> ctx.append(group.category())
@@ -296,21 +301,34 @@ public class HomelabRagContextBuilder {
                         .append(") "));
                 ctx.append("\n");
             }
-            if (StringUtils.hasText(profile.getIntro())) {
-                ctx.append("- 자기소개: ").append(clip(profile.getIntro(), 360)).append("\n");
-            }
-            if (StringUtils.hasText(profile.getCareer())) {
-                ctx.append("- 경력 및 이력: ").append(clipPreserveLines(profile.getCareer(), 700)).append("\n");
+            if (includeDetailedProfile) {
+                if (profile.getCoreCompetencies() != null && !profile.getCoreCompetencies().isEmpty()) {
+                    ctx.append("- 핵심 역량: ");
+                    for (int i = 0; i < profile.getCoreCompetencies().size(); i++) {
+                        CoreCompetencyDto comp = profile.getCoreCompetencies().get(i);
+                        if (i > 0) ctx.append(" / ");
+                        ctx.append(comp.title()).append("(").append(clip(comp.description(), 80)).append(")");
+                    }
+                    ctx.append("\n");
+                }
+                if (StringUtils.hasText(profile.getIntro())) {
+                    ctx.append("- 자기소개: ").append(clip(profile.getIntro(), 320)).append("\n");
+                }
+                if (StringUtils.hasText(profile.getCareer())) {
+                    ctx.append("- 경력 및 이력: ").append(clipPreserveLines(profile.getCareer(), 600)).append("\n");
+                }
             }
             ctx.append("\n");
         }
 
-        // 3) 매칭된 공개 프로젝트 (관련 섹션 중심)
+        // 3) 매칭된 공개 프로젝트 (관련 섹션 중심; 포스트도 함께 매칭되면 1섹션으로 압축)
         if (!matchedProjects.isEmpty()) {
             ctx.append("[관련 공개 프로젝트]\n");
+            int projectSectionCap = matchedPosts.isEmpty() ? 2 : 1;
             for (ScoredProject sp : matchedProjects) {
                 Project project = sp.project();
                 String path = "/projects/" + project.getSlug();
+                List<MarkdownSection> trimmedSections = sp.sections().stream().limit(projectSectionCap).toList();
                 ctx.append("- ").append(project.getTitle())
                         .append(" (").append(path).append(", ")
                         .append(project.getType()).append("): ")
@@ -319,13 +337,13 @@ public class HomelabRagContextBuilder {
                     ctx.append(" | 스택: ").append(String.join(", ", project.getTechStack()));
                 }
                 ctx.append("\n");
-                appendSections(ctx, sp.sections());
+                appendSections(ctx, trimmedSections);
                 linkMap.putIfAbsent(path, new AiLinkSuggestion(
                         project.getTitle(),
                         path,
                         "Project · " + project.getType()
                 ));
-                addCitations(citationMap, project.getTitle(), path, "PROJECT", sp.sections(), 1);
+                addCitations(citationMap, project.getTitle(), path, "PROJECT", trimmedSections, 1);
                 if (!referencedSlugs.contains(path)) {
                     referencedSlugs.add(path);
                 }
@@ -333,13 +351,15 @@ public class HomelabRagContextBuilder {
             ctx.append("\n");
         }
 
-        // 4) 매칭된 발행 IT Lab 글 (소제목 섹션 기반)
+        // 4) 매칭된 발행 IT Lab 글 (1위 글 최대 2섹션, 2위 글 핵심 1섹션으로 정예화)
         if (!matchedPosts.isEmpty()) {
             ctx.append("[관련 IT Lab 기술 문서]\n");
-            for (ScoredPost sp : matchedPosts) {
+            for (int i = 0; i < matchedPosts.size(); i++) {
+                ScoredPost sp = matchedPosts.get(i);
                 Post post = sp.post();
                 String catName = post.getCategory() != null ? post.getCategory().getName() : "IT Lab";
                 String path = "/lab/" + post.getSlug();
+                List<MarkdownSection> trimmedSections = sp.sections().stream().limit(i == 0 ? 2 : 1).toList();
                 ctx.append("- ").append(post.getTitle())
                         .append(" (").append(path).append(", ")
                         .append(catName).append(")");
@@ -347,13 +367,13 @@ public class HomelabRagContextBuilder {
                     ctx.append(": ").append(post.getSummary());
                 }
                 ctx.append("\n");
-                appendSections(ctx, sp.sections());
+                appendSections(ctx, trimmedSections);
                 linkMap.putIfAbsent(path, new AiLinkSuggestion(
                         post.getTitle(),
                         path,
                         "IT Lab · " + catName
                 ));
-                addCitations(citationMap, post.getTitle(), path, "POST", sp.sections(), 1);
+                addCitations(citationMap, post.getTitle(), path, "POST", trimmedSections, 1);
                 if (!referencedSlugs.contains(path)) {
                     referencedSlugs.add(path);
                 }
@@ -510,6 +530,39 @@ public class HomelabRagContextBuilder {
         String normalized = safeLower(userMessage);
         for (String trigger : PORTFOLIO_OVERVIEW_TRIGGERS) {
             if (normalized.contains(trigger)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean shouldIncludeDetailedProfile(
+            String userMessage,
+            String lastUserMessage,
+            boolean likelyFollowUp,
+            String buddyId,
+            boolean hasFocusedDocument,
+            boolean noMatchedDocuments
+    ) {
+        if ("lumo".equals(buddyId)) {
+            return true;
+        }
+        if (!hasFocusedDocument && noMatchedDocuments) {
+            return true;
+        }
+        if (containsProfileDetailCue(userMessage)) {
+            return true;
+        }
+        return likelyFollowUp && StringUtils.hasText(lastUserMessage) && containsProfileDetailCue(lastUserMessage);
+    }
+
+    private boolean containsProfileDetailCue(String text) {
+        if (!StringUtils.hasText(text)) {
+            return false;
+        }
+        String normalized = text.trim().toLowerCase(Locale.ROOT);
+        for (String cue : PROFILE_DETAIL_CUES) {
+            if (containsHint(normalized, cue)) {
                 return true;
             }
         }

@@ -885,7 +885,7 @@ class AiBuddyIntegrationTest {
         ));
 
         try {
-            // 1) 400자 이후 섹션에만 있는 키워드로 질문 -> 깊은 섹션과 프로필 경력이 모두 프롬프트에 포함되고 무관 글은 링크에서 제외
+            // 1) 400자 이후 섹션에만 있는 키워드로 기술 질문 -> 깊은 섹션 주입 + 무관 글 제외 + 기술 질문에서는 긴 경력 전문 생략으로 prefill 최적화
             String body = performCompletedStream(
                     """
                             {"message":"ZFS_ARC_MAX_TUNING_KEY_991 해결 방법 알려줘","buddyId":"buggy"}
@@ -897,7 +897,14 @@ class AiBuddyIntegrationTest {
             JsonNode sent = objectMapper.readTree(lastCapturedRequestBody.get());
             String systemPrompt = sent.path("messages").get(0).path("content").asText();
             assertThat(systemPrompt).contains("ZFS_ARC_MAX_TUNING_KEY_991");
-            assertThat(systemPrompt).contains("경력 및 이력:");
+            assertThat(systemPrompt).doesNotContain("경력 및 이력:");
+
+            // 1-2) 개발자 경력·소개 질문에서는 경력 및 이력 전문을 정상 주입
+            HomelabRagContextBuilder.RagPromptBundle careerBundle = ragContextBuilder.build(
+                    "개발자 경력과 강점 소개해줘",
+                    null
+            );
+            assertThat(careerBundle.systemPrompt()).contains("경력 및 이력:");
 
             JsonNode meta = extractEventJson(body, "meta");
             assertThat(meta.path("links").toString()).contains("/lab/rag-deep-section-test");
