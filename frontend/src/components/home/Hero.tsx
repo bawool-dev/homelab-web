@@ -781,12 +781,12 @@ export function Hero({ headline }: HeroProps) {
 
       if (isWinner) {
         return {
-          x: isMobile ? 50 : 24, // Mobile: centered up top above card; Desktop: left-center on desk!
-          y: isMobile ? 21 : 55,
-          scale: isMobile ? 1.06 : 1.28,
+          x: isMobile ? 50 : 14, // Mobile: centered up top above card; Desktop: clean left lane beside card!
+          y: isMobile ? 21 : 54,
+          scale: isMobile ? 1.06 : 1.18,
           opacity: 1,
           rotate: 0,
-          zIndex: 45,
+          zIndex: 35,
           sprite: thinking ? profile.sprites.active : profile.sprites.react,
           flip: false,
           motionClass: thinking ? 'animate-buddy-hop' : 'animate-buddy-react',
@@ -801,7 +801,7 @@ export function Hero({ headline }: HeroProps) {
       );
       const waitIdx = waiters.indexOf(id);
       return {
-        x: isMobile ? (waitIdx === 0 ? 18 : 82) : waitIdx === 0 ? 89 : 92,
+        x: isMobile ? (waitIdx === 0 ? 18 : 82) : waitIdx === 0 ? 92 : 94,
         y: isMobile ? 23 : waitIdx === 0 ? 38 : 65,
         scale: isMobile ? 0.64 : 0.72,
         opacity: isMobile ? 0.6 : 0.72,
@@ -1194,7 +1194,7 @@ export function Hero({ headline }: HeroProps) {
                 exit={{ opacity: 0, y: 6, scale: 0.97 }}
                 transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                 onClick={(e) => e.stopPropagation()}
-                className="relative z-40 mx-3 mb-2.5 mt-auto rounded-3xl border-2 bg-white/96 p-4 shadow-[0_20px_44px_-18px_rgba(43,37,32,0.24)] backdrop-blur-md sm:mx-0 sm:mb-4 sm:ml-[34%] sm:mr-[17%] sm:self-end sm:p-5"
+                className="relative z-40 mb-2.5 ml-3 mr-3 mt-auto rounded-3xl border-2 bg-white/96 p-4 shadow-[0_20px_44px_-18px_rgba(43,37,32,0.24)] backdrop-blur-md sm:mb-4 sm:ml-[26%] sm:mr-[13%] sm:self-stretch sm:p-5"
                 style={{ borderColor: activeThinkingBuddy.borderColor }}
               >
                 <div className="flex items-center justify-between gap-3">
@@ -1255,7 +1255,7 @@ export function Hero({ headline }: HeroProps) {
                 exit={{ opacity: 0, y: 8, scale: 0.96 }}
                 transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
                 onClick={(e) => e.stopPropagation()}
-                className="relative z-40 mx-3 mb-2.5 mt-auto flex max-h-[250px] cursor-auto select-text flex-col rounded-3xl border-2 bg-white/96 p-3.5 shadow-[0_20px_44px_-18px_rgba(43,37,32,0.28)] backdrop-blur-md sm:mx-0 sm:mb-4 sm:ml-[34%] sm:mr-[17%] sm:max-h-[340px] sm:self-end sm:p-5 lg:max-h-[380px]"
+                className="relative z-40 mb-2.5 ml-3 mr-3 mt-auto flex max-h-[250px] cursor-auto select-text flex-col rounded-3xl border-2 bg-white/96 p-3.5 shadow-[0_20px_44px_-18px_rgba(43,37,32,0.28)] backdrop-blur-md sm:mb-4 sm:ml-[26%] sm:mr-[13%] sm:max-h-[340px] sm:self-stretch sm:p-5 lg:max-h-[380px]"
                 style={{ borderColor: spotlightBuddy.borderColor }}
               >
                 <div className="flex shrink-0 items-start justify-between gap-3">
