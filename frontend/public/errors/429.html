@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#FAF8F3" />
+  <title>BW.lab — 429 요청이 너무 빨라요! 잠깐만 숨 좀 고를게요</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background-color: #FAF8F3;
+      color: #2B2520;
+      font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      background-image: radial-gradient(rgba(181, 165, 146, 0.28) 1px, transparent 1px);
+      background-size: 22px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+    @keyframes buddyHop {
+      0%, 100% { transform: translateY(0) scale(1, 1); }
+      45% { transform: translateY(-8px) scale(0.97, 1.04); }
+      75% { transform: translateY(0) scale(1.03, 0.97); }
+    }
+    @keyframes buddyWaddle {
+      0%, 100% { transform: translateY(0) rotate(-3deg); }
+      50% { transform: translateY(-5px) rotate(3deg); }
+    }
+    @keyframes shadowPulse {
+      0%, 100% { transform: translateX(-50%) scale(1); opacity: 0.22; }
+      50% { transform: translateX(-50%) scale(0.84); opacity: 0.12; }
+    }
+    .card {
+      position: relative;
+      width: 100%;
+      max-width: 540px;
+      background: rgba(255, 255, 255, 0.97);
+      border: 1.5px solid #E5DACB;
+      border-radius: 30px;
+      padding: 36px 26px 30px;
+      box-shadow: 0 24px 52px -26px rgba(64, 48, 34, 0.22);
+      text-align: center;
+      overflow: hidden;
+    }
+    .brand {
+      font-weight: 800;
+      font-size: 15px;
+      letter-spacing: -0.02em;
+      color: #2B2520;
+    }
+    .brand span { color: #7A9E7E; }
+    .buddy-stage {
+      position: relative;
+      margin: 18px auto 12px;
+      width: 132px;
+      height: 124px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .buddy-aura {
+      position: absolute;
+      inset: 6px;
+      border-radius: 9999px;
+      background: radial-gradient(circle, #E06D5338, transparent 70%);
+      pointer-events: none;
+    }
+    .buddy-shadow {
+      position: absolute;
+      bottom: 4px;
+      left: 50%;
+      width: 68px;
+      height: 12px;
+      border-radius: 9999px;
+      background: #2B2520;
+      filter: blur(3px);
+      animation: shadowPulse 1.6s ease-in-out infinite;
+    }
+    .buddy-img {
+      position: relative;
+      z-index: 2;
+      height: 108px;
+      width: auto;
+      object-fit: contain;
+      filter: drop-shadow(0 6px 10px rgba(64, 48, 34, 0.16));
+      animation: buddyHop 0.9s ease-in-out infinite;
+    }
+    .bubble {
+      display: inline-block;
+      margin-bottom: 12px;
+      padding: 6px 13px;
+      border-radius: 16px;
+      border: 1px solid #F3C8BC;
+      background: #FCEEE9;
+      color: #B84734;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 9999px;
+      border: 1px solid #E5DACB;
+      background: #FAF8F3;
+      color: #6E6257;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    h1 {
+      margin: 12px 0 0;
+      font-size: clamp(1.32rem, 4vw, 1.68rem);
+      line-height: 1.3;
+      letter-spacing: -0.025em;
+      font-weight: 800;
+      color: #2B2520;
+      word-break: keep-all;
+    }
+    .desc {
+      margin: 10px auto 0;
+      max-width: 420px;
+      font-size: 13.5px;
+      line-height: 1.65;
+      color: #62574D;
+      word-break: keep-all;
+    }
+    .actions {
+      margin-top: 24px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 10px 20px;
+      border-radius: 9999px;
+      font-size: 13px;
+      font-weight: 700;
+      text-decoration: none;
+      transition: transform 0.16s ease, background-color 0.18s ease, border-color 0.18s ease;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn-primary { background: #2B2520; color: #FAF8F3; }
+    .btn-primary:hover { background: #4F7253; }
+    .btn-secondary { background: #FFFFFF; color: #2B2520; border: 1.5px solid #DFD4C4; }
+    .btn-secondary:hover { border-color: #E06D53; color: #B84734; }
+  </style>
+</head>
+<body>
+  <main class="card" role="main">
+    <div class="brand">BW<span>.</span>lab</div>
+    <div class="buddy-stage">
+      <div class="buddy-aura" aria-hidden="true"></div>
+      <div class="buddy-shadow" aria-hidden="true"></div>
+      <img class="buddy-img" src="data:image/webp;base64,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" alt="바쁘게 뛰어다니는 pip" />
+    </div>
+    <div><span class="bubble">“우와 엄청 빠르시네요! 잠깐만 기다렸다가 다시 눌러주세요!”</span></div>
+    <div><span class="badge">HTTP 429 · Too Many Requests</span></div>
+    <h1>요청이 너무 빨라요! 잠깐만 숨 좀 고를게요</h1>
+    <p class="desc">홈랩 미니 PC 자원을 안정적으로 지키기 위해 짧은 시간 내 과도한 요청을 잠시 제한하고 있어요. 몇 초 뒤에 다시 시도해 주세요!</p>
+    <div class="actions">
+      <a href="" class="btn btn-primary">↻ 다시 시도하기</a>
+      <a href="/" class="btn btn-secondary">← Home으로 돌아가기</a>
+    </div>
+  </main>
+</body>
+</html>
