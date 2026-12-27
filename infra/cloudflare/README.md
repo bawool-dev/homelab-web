@@ -6,7 +6,7 @@
 
 - **완전 무료 · 완전 자동:** Cloudflare Workers 무료 티어(일 10만 요청)로 동작합니다. 서버를 끄면 자동 전환되고, 다시 켜면 별도 조작 없이 자동 복구됩니다.
 - **외부 의존성 0:** `desk_scene.webp`가 Base64로 인라인 내장(전체 약 24 KB)되어 있어 집 서버가 완전히 꺼져 있어도 캐릭터 이미지가 깨지지 않습니다.
-- **SSE · 관리자 무영향:** 평상시에는 원본 응답을 그대로 통과시키고, `520~530 / 502~504` 또는 연결 실패 시에만 개입합니다. `/api/*` 요청에는 HTML 대신 깔끔한 JSON `503`을 내려줍니다.
+- **SSE · 관리자 무영향:** 평상시에는 원본 응답을 그대로 통과시키며, Cloudflare 원본 장애(`520~530`)·연결 실패 또는 비-JSON `502~504` 시에만 개입합니다. 살아있는 원본(Spring Boot `502 AI_UNAVAILABLE` / `503 AI_DISABLED`, Nginx `@api_unavailable`)의 JSON 응답은 그대로 통과시키고, 서버 완전 오프라인 시 `/api/*`에는 깔끔한 JSON `503`을 내려줍니다.
 - **SEO 안전장치:** `HTTP 503 Service Unavailable` + `Retry-After` + `Cache-Control: no-store` + `X-Robots-Tag: noindex, nofollow`를 반환해 검색엔진 인덱스를 보호하고, 서버 복구 즉시 새 화면이 보이도록 합니다.
 
 ---
@@ -22,7 +22,7 @@
 ### 2) 도메인 Route 연결 (`bwlab.dev/*`)
 1. Cloudflare 대시보드 → `bwlab.dev` 도메인 선택 → 좌측 메뉴 **Workers Routes** → **Add route**
 2. 아래처럼 등록합니다:
-   - **Route:** `bwlab.dev/*`
+   - **Route:** `bwlab.dev/*` *(만약 `www.bwlab.dev`도 Cloudflare 프록시를 사용한다면 `*bwlab.dev/*`로 등록하거나 `www.bwlab.dev/*` Route를 함께 추가하세요)*
    - **Worker:** `bwlab-offline-fallback`
    - **Failure mode:** **Fail open (proceed)** 권장 (무료 일일 한도 초과 시에도 사이트가 막히지 않고 원본으로 통과)
 3. *(선택)* API 요청이 Worker 호출 횟수를 쓰지 않게 하려면 Route를 1개 더 추가할 수 있습니다:
@@ -37,7 +37,7 @@
 | 변수명 | 기본값 | 설명 |
 | :--- | :--- | :--- |
 | `MAINTENANCE_MODE` | `false` | `true`로 설정 시 즉시 점검 화면 표시 |
-| `ALLOW_ADMIN_DURING_MAINTENANCE` | `true` | `true`면 점검 중에도 `/admin*`·`/api/v1/admin/*` 접근 허용 |
+| `ALLOW_ADMIN_DURING_MAINTENANCE` | `true` | `true`면 점검 중에도 `/admin*`·`/api/v1/admin/*` 및 관리자 SPA 구동용 정적 에셋(`/assets/*`, `/uploads/*`, `/favicon.*`) 접근 허용 |
 | `MAINTENANCE_TITLE` | *(기본 문구)* | 점검 화면 제목 커스텀 |
 | `MAINTENANCE_MESSAGE` | *(기본 문구)* | 점검 안내 본문 커스텀 |
 | `MAINTENANCE_ETA` | *(비움)* | 예: `오늘 밤 11:00 KST` (입력 시 녹색 복구 예정 배지 표시) |
