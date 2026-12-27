@@ -6,7 +6,7 @@
 - 배포: Proxmox VE(pve01) → Ubuntu Server VM → Docker Compose, Nginx, Let's Encrypt
 - 상세 기획서: 노션 '개인 홈랩 웹사이트 개발 요구사항 정의서' 참조
 
-## 2. 현재 진행 상태 (2026-12-25 기준)
+## 2. 현재 진행 상태 (2026-12-27 기준)
 - [완료] 요구사항 정의서 작성
 - [완료] M1-1 화면별 필요 항목 검토 및 4가지 설계 체크포인트 확정
 - [완료] M1-2 MariaDB 11.4 ERD 확정([ERD.md](ERD.md)) 및 Flyway 마이그레이션 SQL 작성(`backend/src/main/resources/db/migration/`)
@@ -56,10 +56,11 @@
   - **대시보드·비서실 애니메이션 & 반말 페르소나:** 대시보드 인터랙티브 컴패니언([LouisCompanionBanner.tsx](../frontend/src/components/admin/LouisCompanionBanner.tsx) — 오늘 일정/할 일/다이어리 기반 실시간 멘트·쓰다듬기·간식 주기·파티클), 로그인·사이드바·비서실 애니메이션 및 친근한 반말·애교·간식 페르소나 적용
   - **루이 일반 AI 자유 대화 SSE 스트리밍(`POST /api/v1/admin/ai/chat/stream`):** 공개 3버디(RAG 전용)와 달리 코딩·인프라·번역·일상 질문까지 자유 답변 지원, 선택적 비공개 기록 참고(`includePersonalContext`), `LouisHistoryTurn`(1,500자) 및 `주인님`/`루이` 화자·줄바꿈 보존, 공개 `ai_query_log` 완전 격리, Nginx `/api/v1/admin/ai/` 스트리밍 버퍼링 해제, 4차 감사 5건 일괄 보완 — 백엔드 **47/47** · 프론트 Vitest **34/34** · 빌드 통과
   - **실서버 배포 & 24h 야간 안정성 검증 개시(`2026-12-25 22:34 KST`):** `ubuntu-web01` 최신 `3068d26` 반영 완료(`homelab-nginx`/`homelab-app`/`homelab-db`/`uptime-kuma` 전 컨테이너 `healthy`, 메모리 `1.3Gi / 3.8Gi`, `Swap 268Ki`)
-- [완료] Cloudflare Workers 서버 휴식·점검 자동 안내 페이지 및 커스텀 캐릭터 에러 페이지 일괄 구축(`2026-12-27`):
-  - **Cloudflare Workers 자동 폴백([offline-fallback-worker.js](../infra/cloudflare/offline-fallback-worker.js), [README.md](../infra/cloudflare/README.md)):** 집 서버 OFF/절전(`520~530`/`502~504`/연결 실패) 시 `desk_scene.webp` Base64 내장(25 KB, 외부 요청 0) Cozy Desk 휴식 화면(`HTTP 503 + Retry-After + Cache-Control: no-store + X-Robots-Tag: noindex`) 자동 응답, `/api/*`는 JSON `503` 유지, 수동 `MAINTENANCE_MODE`·`MAINTENANCE_ETA` 스위치 및 `*.workers.dev` 미리보기 지원
-  - **Nginx 커스텀 캐릭터 에러 페이지([default.conf.template](../infra/nginx/templates/default.conf.template), `frontend/public/errors/`):** `50x.html`(`buggy` 점검) · `403.html`(`buggy` 보안 구역) · `429.html`(`pip` 속도 제한) 정적 에러 페이지(인라인 JS 0 · 엄격 CSP 준수 · `X-BWLab-Error-Page: 1`), `/api/*` 블록은 `@api_unavailable`/`@api_rate_limited`/`@api_forbidden` JSON 폴백으로 분리
-  - **React 에러 화면 캐릭터화([StateViews.tsx](../frontend/src/components/common/StateViews.tsx), [ErrorBoundary.tsx](../frontend/src/components/common/ErrorBoundary.tsx)):** `NotFoundPage` 3버디(`lumo · buggy · pip`) 협업 404 씬 + `버디에게 길 묻기`, `ErrorView` `pip` 복구 카드, `ErrorBoundary` `lumo` 배포 복구 로딩 및 `buggy + pip` 오류 화면 통일 — 프론트 Vitest **34/34** · Worker 7시나리오 · 빌드 통과
+- [완료] Cloudflare Workers 서버 휴식·점검 자동 안내 페이지 및 커스텀 캐릭터 에러 페이지 일괄 구축·감사 보완·실서버 적용(`2026-12-27`, `9625c0c` · `3e65f04`):
+  - **Cloudflare Workers 자동 폴백([offline-fallback-worker.js](../infra/cloudflare/offline-fallback-worker.js), [README.md](../infra/cloudflare/README.md)):** 집 서버 OFF/절전(`520~530`/연결 실패/비-JSON `502~504`) 시 `desk_scene.webp` Base64 내장(25 KB, 외부 요청 0) Cozy Desk 휴식 화면(`HTTP 503 + Retry-After + Cache-Control: no-store + X-Robots-Tag: noindex`) 자동 응답, `/api/*`는 JSON `503`(`HEAD` 빈 바디 포함) 유지, 살아있는 원본 JSON `502/503`(Spring Boot `AI_UNAVAILABLE`/`AI_DISABLED` · Nginx `@api_unavailable`) 투명 통과, 수동 점검 모드(`ALLOW_ADMIN_DURING_MAINTENANCE=true`) 시 `/admin` SPA 정적 에셋(`/assets/*`, `/uploads/*`, `/favicon.*`, `/manifest.webmanifest`) 허용, `*.workers.dev` 미리보기 지원 — Node 회귀 테스트 **12/12 통과**
+  - **Nginx 커스텀 캐릭터 에러 페이지([default.conf.template](../infra/nginx/templates/default.conf.template), `frontend/public/errors/`):** `50x.html`(`buggy` 점검) · `403.html`(`buggy` 보안 구역) · `429.html`(`pip` 속도 제한) 정적 에러 페이지(인라인 JS 0 · 엄격 CSP · `X-Robots-Tag: noindex` · `X-BWLab-Error-Page: 1`), `/api/*` 블록은 `@api_unavailable`(`X-BWLab-Error-Page: 1` 포함)/`@api_rate_limited`/`@api_forbidden` JSON 폴백으로 분리
+  - **React 에러 화면 캐릭터화([StateViews.tsx](../frontend/src/components/common/StateViews.tsx), [ErrorBoundary.tsx](../frontend/src/components/common/ErrorBoundary.tsx)):** `NotFoundPage` 3버디(`lumo · buggy · pip`) 협업 404 씬 + `버디에게 길 묻기`, `ErrorView` `pip` 복구 카드, `ErrorBoundary` `lumo` 배포 복구 로딩 및 `buggy + pip` 오류 화면 통일 — 프론트 Vitest **34/34** · 빌드 통과
+  - **실서버 & Cloudflare Edge 최종 적용 완료:** `ubuntu-web01` 무중단 배포(`3e65f04`, `/actuator` 403 커스텀 헤더 및 AI 상태 정상 확인) + Cloudflare 대시보드 Worker(`bwlab-offline-fallback`) 및 `*bwlab.dev/*` Route(`Fail open`) 연결 완료 + Git 이력 공개 전환 사전 보안 스캔 통과
 - [진행 예정] `CT 101` 64GB 환경 리소스 조정 및 `ai-benchmark.mjs` 실측 비교, **`06. 가상화 전산실 및 통합 관제` Phase 1~4 구축**
 - [미착수] 후속 과제(64GB 환경 Q4 vs Q6/Q8·대형 MoE 모델 비교, VLAN 50 CORP 확장, Spring Boot 4.x 마이그레이션)
 
