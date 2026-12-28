@@ -38,6 +38,10 @@ DB_USERNAME="$(read_env_var DB_USERNAME "homelab")"
 DB_NAME="$(read_env_var DB_NAME "homelab")"
 BACKUP_DIR="$(read_env_var BACKUP_DIR "/var/backups/homelab-web")"
 RETENTION_DAYS="$(read_env_var BACKUP_RETENTION_DAYS "7")"
+if ! [[ "$RETENTION_DAYS" =~ ^[1-9][0-9]*$ ]]; then
+  echo "[ERROR] BACKUP_RETENTION_DAYS는 1 이상의 정수여야 합니다: ${RETENTION_DAYS}" >&2
+  exit 1
+fi
 UPLOAD_SRC="$(read_env_var HOST_UPLOAD_DIR "./data/uploads")"
 OFFSITE_BACKUP_DIR="$(read_env_var OFFSITE_BACKUP_DIR "")"
 HOST_APP_LOG_DIR="$(read_env_var HOST_APP_LOG_DIR "./data/logs/app")"
@@ -54,6 +58,8 @@ cleanup_tmp() {
 }
 trap cleanup_tmp EXIT
 
+# 임시 덤프 생성 순간부터 600 권한을 보장해 chmod 전 짧은 노출 윈도우를 제거합니다.
+umask 077
 mkdir -p "$BACKUP_DIR"
 
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] 1) MariaDB 백업 시작 -> ${DB_ARCHIVE}"

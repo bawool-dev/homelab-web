@@ -25,6 +25,7 @@ public record ProjectSaveRequest(
         String summary,
 
         @NotBlank(message = "프로젝트 상세 본문을 입력해 주세요.")
+        @Size(max = 200_000, message = "본문은 200,000자 이하로 입력해 주세요.")
         String content,
 
         List<@NotBlank(message = "기술 스택 항목은 비어 있을 수 없습니다.") @Size(max = 50) String> techStack,

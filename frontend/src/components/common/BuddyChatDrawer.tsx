@@ -102,6 +102,48 @@ function loadDrawerSession(): PersistedDrawerState {
     const parsed = JSON.parse(raw) as Partial<PersistedDrawerState>;
     const validBuddy = (id: unknown): id is BuddyId =>
       id === 'buggy' || id === 'lumo' || id === 'pip';
+    const isSafeRoute = (to: unknown): to is string =>
+      typeof to === 'string' && to.startsWith('/') && !to.startsWith('//');
+    const sanitizeLinks = (rawLinks: unknown): BuddyLinkSuggestion[] | undefined => {
+      if (!Array.isArray(rawLinks)) return undefined;
+      const safe = rawLinks
+        .filter(
+          (item): item is BuddyLinkSuggestion =>
+            Boolean(item) &&
+            typeof item === 'object' &&
+            typeof (item as BuddyLinkSuggestion).label === 'string' &&
+            (item as BuddyLinkSuggestion).label.trim().length > 0 &&
+            isSafeRoute((item as BuddyLinkSuggestion).to),
+        )
+        .map((item) => ({
+          label: item.label,
+          to: item.to,
+          meta: typeof item.meta === 'string' ? item.meta : undefined,
+        }));
+      return safe.length > 0 ? safe : undefined;
+    };
+    const sanitizeCitations = (rawCitations: unknown): BuddyCitation[] | undefined => {
+      if (!Array.isArray(rawCitations)) return undefined;
+      const safe = rawCitations
+        .filter(
+          (item): item is BuddyCitation =>
+            Boolean(item) &&
+            typeof item === 'object' &&
+            typeof (item as BuddyCitation).title === 'string' &&
+            (item as BuddyCitation).title.trim().length > 0 &&
+            typeof (item as BuddyCitation).section === 'string' &&
+            isSafeRoute((item as BuddyCitation).to) &&
+            typeof (item as BuddyCitation).type === 'string' &&
+            (item as BuddyCitation).type.trim().length > 0,
+        )
+        .map((item) => ({
+          title: item.title,
+          section: item.section,
+          to: item.to,
+          type: item.type,
+        }));
+      return safe.length > 0 ? safe : undefined;
+    };
     const validMessages = Array.isArray(parsed.messages)
       ? parsed.messages
           .filter(
@@ -113,7 +155,12 @@ function loadDrawerSession(): PersistedDrawerState {
               typeof m.text === 'string' &&
               !m.pending,
           )
-          .map((m) => ({ ...m, feedbackPending: false }))
+          .map((m) => ({
+            ...m,
+            links: sanitizeLinks(m.links),
+            citations: sanitizeCitations(m.citations),
+            feedbackPending: false,
+          }))
       : [];
     if (validMessages.length === 0) return fallback;
     return {

@@ -34,14 +34,20 @@ export function registerUnauthorizedHandler(handler: () => void) {
   unauthorizedHandler = handler;
 }
 
+export function notifyUnauthorized() {
+  if (unauthorizedHandler) {
+    unauthorizedHandler();
+  }
+}
+
 httpClient.interceptors.response.use(
   (response) => response,
   (error: AxiosError<ErrorResponse>) => {
     const status = error.response?.status;
     const reqUrl = error.config?.url || '';
     // 로그인 실패·세션 조회(/auth/me)가 아닌 관리자 요청의 401 세션 만료만 강제 로그아웃 처리
-    if (status === 401 && reqUrl.startsWith('/admin/') && unauthorizedHandler) {
-      unauthorizedHandler();
+    if (status === 401 && reqUrl.startsWith('/admin/')) {
+      notifyUnauthorized();
     }
     return Promise.reject(error);
   },

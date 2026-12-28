@@ -12,6 +12,17 @@ interface AuthContextValue {
   logout: () => Promise<void>;
 }
 
+const LOUIS_CHAT_STORAGE_KEY = 'bwlab:louis-chat:v1';
+
+function clearPrivateAdminStorage() {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(LOUIS_CHAT_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -36,6 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     registerUnauthorizedHandler(() => {
+      clearPrivateAdminStorage();
       setUser(null);
     });
   }, []);
@@ -58,6 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await authApi.logout();
     } finally {
+      clearPrivateAdminStorage();
       setUser(null);
     }
   }, []);

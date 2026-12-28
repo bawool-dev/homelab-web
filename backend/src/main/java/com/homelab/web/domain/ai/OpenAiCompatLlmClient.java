@@ -29,6 +29,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 /**
  * OpenAI 호환 API 클라이언트 (Magnitude :10100/inference/v1 및 Ollama :11434/v1 공용).
@@ -37,6 +38,8 @@ import java.util.function.Consumer;
 public class OpenAiCompatLlmClient {
 
     private static final Logger log = LoggerFactory.getLogger(OpenAiCompatLlmClient.class);
+    private static final Pattern BOUNDARY_TAG_PATTERN =
+            Pattern.compile("(?i)</?(conversation_history|current_question)\\b[^>]*>");
 
     private final AiProperties properties;
     private final ObjectMapper objectMapper;
@@ -385,7 +388,15 @@ public class OpenAiCompatLlmClient {
         while (base.endsWith("/")) {
             base = base.substring(0, base.length() - 1);
         }
-        URI endpoint = URI.create(base + "/chat/completions");
+        final URI endpoint;
+        try {
+            endpoint = URI.create(base + "/chat/completions");
+        } catch (IllegalArgumentException ex) {
+            throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "로컬 AI 서버 주소(AI_BASE_URL) 형식이 올바르지 않습니다.");
+        }
+        if (!StringUtils.hasText(endpoint.getHost())) {
+            throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "로컬 AI 서버 주소(AI_BASE_URL)에 호스트가 지정되지 않았습니다.");
+        }
 
         // 신뢰 경계 분리: role:"system"은 오직 서버 프롬프트(+ 공개 RAG)만 유지하고,
         // 클라이언트 전달 history는 raw role:"assistant" 턴이나 system 메시지에 섞지 않고
@@ -428,8 +439,9 @@ public class OpenAiCompatLlmClient {
             List<AiHistoryTurn> history,
             HistoryWrapConfig config
     ) {
+        String safeUserMessage = sanitizeBoundaryTags(userMessage);
         if (history == null || history.isEmpty()) {
-            return userMessage;
+            return safeUserMessage;
         }
         HistoryWrapConfig cfg = config != null ? config : HistoryWrapConfig.PUBLIC_DEFAULT;
         StringBuilder sb = new StringBuilder();
@@ -440,11 +452,7 @@ public class OpenAiCompatLlmClient {
                 continue;
             }
             String speaker = "user".equalsIgnoreCase(turn.role()) ? cfg.userLabel() : cfg.assistantLabel();
-            String sanitized = turn.content()
-                    .replace("<conversation_history>", "")
-                    .replace("</conversation_history>", "")
-                    .replace("<current_question>", "")
-                    .replace("</current_question>", "");
+            String sanitized = sanitizeBoundaryTags(turn.content());
             String compact = cfg.preserveNewlines()
                     ? sanitized.replace("\r\n", "\n").replaceAll("\n{3,}", "\n\n").trim()
                     : sanitized.replaceAll("\\s+", " ").trim();
@@ -457,11 +465,25 @@ public class OpenAiCompatLlmClient {
             }
         }
         if (included == 0) {
-            return userMessage;
+            return safeUserMessage;
         }
         sb.append("</conversation_history>\n");
-        sb.append("<current_question>\n").append(userMessage).append("\n</current_question>");
+        sb.append("<current_question>\n").append(safeUserMessage).append("\n</current_question>");
         return sb.toString();
+    }
+
+    static String sanitizeBoundaryTags(String text) {
+        if (text == null || text.isEmpty()) {
+            return "";
+        }
+        String current = text;
+        while (true) {
+            String next = BOUNDARY_TAG_PATTERN.matcher(current).replaceAll("");
+            if (next.equals(current)) {
+                return current;
+            }
+            current = next;
+        }
     }
 
     /**

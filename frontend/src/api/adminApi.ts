@@ -1,4 +1,4 @@
-import { httpClient } from './client';
+import { httpClient, notifyUnauthorized } from './client';
 import type {
   AdminAiCaptureResult,
   AdminAiPostDraftResult,
@@ -345,6 +345,7 @@ export const adminApi = {
           // ignore non-JSON error body
         }
         if (res.status === 401) {
+          notifyUnauthorized();
           errMessage = '관리자 세션이 만료됐어! 다시 로그인하고 나 보러 와 줘~';
         }
         throw new Error(errMessage);

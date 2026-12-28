@@ -91,6 +91,7 @@ export function AdminLayout() {
         }
         draftKeys.forEach((key) => sessionStorage.removeItem(key));
       }
+      sessionStorage.removeItem('bwlab:louis-chat:v1');
     } catch {
       // ignore storage errors
     }

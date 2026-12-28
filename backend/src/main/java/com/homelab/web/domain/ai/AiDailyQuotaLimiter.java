@@ -4,11 +4,16 @@ import com.homelab.web.global.error.BusinessException;
 import com.homelab.web.global.error.ErrorCode;
 import org.springframework.stereotype.Component;
 
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Pattern;
 
 /**
  * KST 자정 기준 인메모리 3단 AI 호출 제한기:
@@ -20,6 +25,7 @@ import java.util.concurrent.atomic.AtomicLong;
 public class AiDailyQuotaLimiter {
 
     static final int MAX_TRACKED_IPS = 2_000;
+    private static final Pattern NUMERIC_IPV6_PATTERN = Pattern.compile("^[0-9a-fA-F:.]+$");
 
     private final AiProperties properties;
     private final Clock clock;
@@ -110,8 +116,42 @@ public class AiDailyQuotaLimiter {
         busyCount.incrementAndGet();
     }
 
-    private String normalizeKey(String clientIp) {
-        return (clientIp == null || clientIp.isBlank()) ? "unknown" : clientIp.trim();
+    /**
+     * 방문자 IP를 집계 키로 정규화합니다.
+     * - IPv6는 /64 프리픽스 단위로 정규화해 단일 /64 대역 내 호스트 비트 회전으로 IP 일일 한도를 우회하는 것을 방지합니다.
+     * - DNS 역조회를 피하기 위해 숫자 IPv6 리터럴 형태일 때만 InetAddress 파싱을 수행합니다.
+     */
+    String normalizeKey(String clientIp) {
+        if (clientIp == null || clientIp.isBlank()) {
+            return "unknown";
+        }
+        String trimmed = clientIp.trim();
+        String candidate = trimmed;
+        if (candidate.startsWith("[") && candidate.endsWith("]") && candidate.length() > 2) {
+            candidate = candidate.substring(1, candidate.length() - 1);
+        }
+        int zoneIdx = candidate.indexOf('%');
+        if (zoneIdx > 0) {
+            candidate = candidate.substring(0, zoneIdx);
+        }
+        if (candidate.indexOf(':') >= 0 && NUMERIC_IPV6_PATTERN.matcher(candidate).matches()) {
+            try {
+                InetAddress addr = InetAddress.getByName(candidate);
+                if (addr instanceof Inet6Address) {
+                    byte[] bytes = addr.getAddress();
+                    return String.format(
+                            Locale.ROOT,
+                            "%02x%02x:%02x%02x:%02x%02x:%02x%02x::/64",
+                            bytes[0], bytes[1], bytes[2], bytes[3],
+                            bytes[4], bytes[5], bytes[6], bytes[7]
+                    );
+                }
+                return addr.getHostAddress();
+            } catch (UnknownHostException ignored) {
+                return trimmed;
+            }
+        }
+        return trimmed;
     }
 
     public synchronized QuotaSnapshot snapshot() {

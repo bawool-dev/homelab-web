@@ -267,12 +267,44 @@ public class AdminAiAssistantService {
 
         long emitterTimeoutMs = (properties.getTimeoutSeconds() + 25L) * 1000L;
         SseEmitter emitter = new SseEmitter(emitterTimeoutMs);
+        // 요청 스레드에서 ResponseBodyEmitter 초기화 시 응답 헤더(Content-Type + 보안 헤더)를 동기 커밋해
+        // 워커 가상 스레드와 필터 체인 종료 시점 간 HttpServletResponse 헤더 동시 수정 레이스를 방지합니다.
+        try {
+            emitter.send(SseEmitter.event().comment("open"));
+        } catch (IOException | IllegalStateException ignored) {
+            // initialize() 이전의 조기 send는 내부 큐에 버퍼링됩니다.
+        }
         Object emitterLock = new Object();
         AtomicReference<Runnable> upstreamCancel = new AtomicReference<>();
         AtomicReference<ScheduledFuture<?>> heartbeatRef = new AtomicReference<>();
+        AtomicReference<Future<?>> workerTaskRef = new AtomicReference<>();
         AtomicBoolean cancelled = new AtomicBoolean(false);
         AtomicBoolean finished = new AtomicBoolean(false);
         AtomicBoolean firstDeltaSent = new AtomicBoolean(false);
+
+        Runnable cancelStream = () -> {
+            cancelled.set(true);
+            ScheduledFuture<?> hb = heartbeatRef.getAndSet(null);
+            if (hb != null) {
+                hb.cancel(false);
+            }
+            Runnable abortHttp = upstreamCancel.getAndSet(null);
+            if (abortHttp != null) {
+                abortHttp.run();
+            }
+            Future<?> task = workerTaskRef.get();
+            if (task != null) {
+                task.cancel(true);
+            }
+        };
+
+        emitter.onTimeout(cancelStream);
+        emitter.onError(err -> cancelStream.run());
+        emitter.onCompletion(() -> {
+            if (!finished.get()) {
+                cancelStream.run();
+            }
+        });
 
         int maxTokens = Math.max(properties.getMaxTokens(), LOUIS_CHAT_MIN_MAX_TOKENS);
         double louisTemp = Math.min(0.85, Math.max(0.45, properties.getTemperature() + 0.12));
@@ -283,9 +315,8 @@ public class AdminAiAssistantService {
                         .map(t -> new AiHistoryTurn(t.role(), t.content()))
                         .toList();
 
-        final Future<?> workerTask;
         try {
-            workerTask = aiBuddyService.submitStreamTask(() -> {
+            Future<?> submitted = aiBuddyService.submitStreamTask(() -> {
                 try {
                     if (cancelled.get() || Thread.currentThread().isInterrupted()) {
                         finished.set(true);
@@ -383,23 +414,14 @@ public class AdminAiAssistantService {
                     aiBuddyService.releaseSlot();
                 }
             });
+            workerTaskRef.set(submitted);
+            if (cancelled.get()) {
+                submitted.cancel(true);
+            }
         } catch (RuntimeException ex) {
             aiBuddyService.releaseSlot();
             throw ex;
         }
-
-        Runnable cancelStream = () -> {
-            cancelled.set(true);
-            ScheduledFuture<?> hb = heartbeatRef.getAndSet(null);
-            if (hb != null) {
-                hb.cancel(false);
-            }
-            Runnable abortHttp = upstreamCancel.getAndSet(null);
-            if (abortHttp != null) {
-                abortHttp.run();
-            }
-            workerTask.cancel(true);
-        };
 
         ScheduledFuture<?> heartbeat = aiBuddyService.scheduleHeartbeat(() -> {
             if (cancelled.get() || finished.get()) {
@@ -422,9 +444,6 @@ public class AdminAiAssistantService {
             heartbeat.cancel(false);
             heartbeatRef.set(null);
         }
-
-        emitter.onTimeout(cancelStream);
-        emitter.onError(err -> cancelStream.run());
 
         return emitter;
     }

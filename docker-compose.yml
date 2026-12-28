@@ -110,6 +110,12 @@ services:
       - ${HOST_NGINX_LOG_DIR:-./data/logs/nginx}:/var/log/nginx
       - ${HOST_CERTBOT_CONF:-./data/certbot/conf}:/etc/letsencrypt:ro
       - ${HOST_CERTBOT_WWW:-./data/certbot/www}:/var/www/certbot:ro
+    healthcheck:
+      test: ["CMD-SHELL", "test -s /var/run/nginx.pid && kill -0 \"$(cat /var/run/nginx.pid)\" && nginx -t >/dev/null 2>&1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     networks:
       - homelab-net
 
@@ -117,6 +123,8 @@ services:
     image: certbot/certbot:latest
     container_name: homelab-certbot
     profiles: ["certbot"]
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - ${HOST_CERTBOT_CONF:-./data/certbot/conf}:/etc/letsencrypt
       - ${HOST_CERTBOT_WWW:-./data/certbot/www}:/var/www/certbot

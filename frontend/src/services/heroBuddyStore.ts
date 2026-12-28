@@ -6,7 +6,9 @@ import {
   streamBuddyAgent,
   submitBuddyFeedback,
   type BuddyAgentResponse,
+  type BuddyCitation,
   type BuddyHistoryTurn,
+  type BuddyLinkSuggestion,
 } from './buddyRouter';
 
 const STORAGE_KEY = 'bwlab:hero-session:v1';
@@ -62,6 +64,56 @@ function isValidFeedback(val: unknown): val is 'UP' | 'DOWN' {
   return val === 'UP' || val === 'DOWN';
 }
 
+function isSafeInternalRoute(to: unknown): to is string {
+  return typeof to === 'string' && to.startsWith('/') && !to.startsWith('//');
+}
+
+function sanitizeLinks(raw: unknown): BuddyLinkSuggestion[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const safe: BuddyLinkSuggestion[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const candidate = item as Partial<BuddyLinkSuggestion>;
+    if (
+      typeof candidate.label === 'string' &&
+      candidate.label.trim().length > 0 &&
+      isSafeInternalRoute(candidate.to)
+    ) {
+      safe.push({
+        label: candidate.label,
+        to: candidate.to,
+        meta: typeof candidate.meta === 'string' ? candidate.meta : undefined,
+      });
+    }
+  }
+  return safe.length > 0 ? safe : undefined;
+}
+
+function sanitizeCitations(raw: unknown): BuddyCitation[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const safe: BuddyCitation[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const candidate = item as Partial<BuddyCitation>;
+    if (
+      typeof candidate.title === 'string' &&
+      candidate.title.trim().length > 0 &&
+      typeof candidate.section === 'string' &&
+      isSafeInternalRoute(candidate.to) &&
+      typeof candidate.type === 'string' &&
+      candidate.type.trim().length > 0
+    ) {
+      safe.push({
+        title: candidate.title,
+        section: candidate.section,
+        to: candidate.to,
+        type: candidate.type,
+      });
+    }
+  }
+  return safe.length > 0 ? safe : undefined;
+}
+
 function sanitizeAgentReply(raw: unknown): BuddyAgentResponse | null {
   if (!raw || typeof raw !== 'object') return null;
   const candidate = raw as Partial<BuddyAgentResponse>;
@@ -97,8 +149,8 @@ function sanitizeAgentReply(raw: unknown): BuddyAgentResponse | null {
     route: safeRoute,
     leadLine: typeof candidate.leadLine === 'string' ? candidate.leadLine : '',
     answer: candidate.answer,
-    links: Array.isArray(candidate.links) ? candidate.links : undefined,
-    citations: Array.isArray(candidate.citations) ? candidate.citations : undefined,
+    links: sanitizeLinks(candidate.links),
+    citations: sanitizeCitations(candidate.citations),
     model: typeof candidate.model === 'string' ? candidate.model : undefined,
     source: candidate.source === 'mock-router' ? 'mock-router' : 'rag-api',
     queryLogId: typeof candidate.queryLogId === 'number' ? candidate.queryLogId : undefined,
@@ -126,8 +178,8 @@ function sanitizeTurns(raw: unknown): BuddyChatHandoff[] {
           buddyId: candidate.reply.buddyId,
           leadLine: typeof candidate.reply.leadLine === 'string' ? candidate.reply.leadLine : undefined,
           answer: candidate.reply.answer,
-          links: Array.isArray(candidate.reply.links) ? candidate.reply.links : undefined,
-          citations: Array.isArray(candidate.reply.citations) ? candidate.reply.citations : undefined,
+          links: sanitizeLinks(candidate.reply.links),
+          citations: sanitizeCitations(candidate.reply.citations),
           model: typeof candidate.reply.model === 'string' ? candidate.reply.model : undefined,
           source: candidate.reply.source === 'mock-router' ? 'mock-router' : 'rag-api',
           queryLogId: typeof candidate.reply.queryLogId === 'number' ? candidate.reply.queryLogId : undefined,

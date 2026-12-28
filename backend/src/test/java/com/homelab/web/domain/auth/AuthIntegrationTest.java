@@ -14,6 +14,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,6 +40,9 @@ class AuthIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private Clock clock;
 
     @BeforeEach
     void resetAdminLockState() {
@@ -131,7 +135,7 @@ class AuthIntegrationTest {
 
         AdminUser lockedAdmin = adminUserRepository.findByUsername(TEST_USERNAME).orElseThrow();
         assertThat(lockedAdmin.getFailedCount()).isEqualTo(5);
-        assertThat(lockedAdmin.getLockedUntil()).isAfter(LocalDateTime.now().plusMinutes(9));
+        assertThat(lockedAdmin.getLockedUntil()).isAfter(LocalDateTime.now(clock).plusMinutes(9));
 
         // 5회 실패 직후 올바른 비밀번호로 시도해도 423 ACCOUNT_LOCKED 차단
         mockMvc.perform(post("/api/v1/auth/login")
@@ -145,7 +149,7 @@ class AuthIntegrationTest {
         // 10분 경과 시뮬레이션 후 올바른 비밀번호 로그인 성공 및 failed_count 초기화
         jdbcTemplate.update(
                 "UPDATE admin_user SET locked_until = ? WHERE username = ?",
-                LocalDateTime.now().minusSeconds(1),
+                LocalDateTime.now(clock).minusSeconds(1),
                 TEST_USERNAME
         );
 

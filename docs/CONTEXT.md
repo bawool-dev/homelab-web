@@ -6,7 +6,7 @@
 - 배포: Proxmox VE(pve01) → Ubuntu Server VM → Docker Compose, Nginx, Let's Encrypt
 - 상세 기획서: 노션 '개인 홈랩 웹사이트 개발 요구사항 정의서' 참조
 
-## 2. 현재 진행 상태 (2026-12-27 기준)
+## 2. 현재 진행 상태 (2026-12-28 기준)
 - [완료] 요구사항 정의서 작성
 - [완료] M1-1 화면별 필요 항목 검토 및 4가지 설계 체크포인트 확정
 - [완료] M1-2 MariaDB 11.4 ERD 확정([ERD.md](ERD.md)) 및 Flyway 마이그레이션 SQL 작성(`backend/src/main/resources/db/migration/`)
@@ -60,7 +60,12 @@
   - **Cloudflare Workers 자동 폴백([offline-fallback-worker.js](../infra/cloudflare/offline-fallback-worker.js), [README.md](../infra/cloudflare/README.md)):** 집 서버 OFF/절전(`520~530`/연결 실패/비-JSON `502~504`) 시 `desk_scene.webp` Base64 내장(25 KB, 외부 요청 0) Cozy Desk 휴식 화면(`HTTP 503 + Retry-After + Cache-Control: no-store + X-Robots-Tag: noindex`) 자동 응답, `/api/*`는 JSON `503`(`HEAD` 빈 바디 포함) 유지, 살아있는 원본 JSON `502/503`(Spring Boot `AI_UNAVAILABLE`/`AI_DISABLED` · Nginx `@api_unavailable`) 투명 통과, 수동 점검 모드(`ALLOW_ADMIN_DURING_MAINTENANCE=true`) 시 `/admin` SPA 정적 에셋(`/assets/*`, `/uploads/*`, `/favicon.*`, `/manifest.webmanifest`) 허용, `*.workers.dev` 미리보기 지원 — Node 회귀 테스트 **12/12 통과**
   - **Nginx 커스텀 캐릭터 에러 페이지([default.conf.template](../infra/nginx/templates/default.conf.template), `frontend/public/errors/`):** `50x.html`(`buggy` 점검) · `403.html`(`buggy` 보안 구역) · `429.html`(`pip` 속도 제한) 정적 에러 페이지(인라인 JS 0 · 엄격 CSP · `X-Robots-Tag: noindex` · `X-BWLab-Error-Page: 1`), `/api/*` 블록은 `@api_unavailable`(`X-BWLab-Error-Page: 1` 포함)/`@api_rate_limited`/`@api_forbidden` JSON 폴백으로 분리
   - **React 에러 화면 캐릭터화([StateViews.tsx](../frontend/src/components/common/StateViews.tsx), [ErrorBoundary.tsx](../frontend/src/components/common/ErrorBoundary.tsx)):** `NotFoundPage` 3버디(`lumo · buggy · pip`) 협업 404 씬 + `버디에게 길 묻기`, `ErrorView` `pip` 복구 카드, `ErrorBoundary` `lumo` 배포 복구 로딩 및 `buggy + pip` 오류 화면 통일 — 프론트 Vitest **34/34** · 빌드 통과
-  - **실서버 & Cloudflare Edge 최종 적용 완료:** `ubuntu-web01` 무중단 배포(`3e65f04`, `/actuator` 403 커스텀 헤더 및 AI 상태 정상 확인) + Cloudflare 대시보드 Worker(`bwlab-offline-fallback`) 및 `*bwlab.dev/*` Route(`Fail open`) 연결 완료 + Git 이력 공개 전환 사전 보안 스캔 통과
+  - **실서버 & Cloudflare Edge 최종 적용 완료:** `ubuntu-web01` 무중단 배포(`3e65f04`, `/actuator` 403 커스텀 에러 및 AI 상태 정상 확인) + Cloudflare 대시보드 Worker(`bwlab-offline-fallback`) 및 `*bwlab.dev/*` Route(`Fail open`) 연결 완료 + Git 이력 공개 전환 사전 보안 스캔 통과
+- [완료] CI 백엔드 SSE 레이스 수정 & 5차 보안·안정성 감사(8개 항목) 반영 및 GitHub Public 전환(`2026-12-28`):
+  - **CI SSE 동시성 레이스 근본 해결:** `AiBuddyService`·`AdminAiAssistantService`에서 `SseEmitter` 생성 직후 초기 `:open` SSE 주석을 동기 예약해 요청 스레드에서 응답 헤더(`Content-Type` + `HeaderWriterFilter`)를 커밋하도록 개선(가상 스레드 `sendMeta()`와 `MockHttpServletResponse` 헤더 동시 수정 `ConcurrentModificationException` 원천 차단), `submit()` 전 `onTimeout`/`onError`/`onCompletion` 등록 및 `AiBuddyService` `sendMeta`/`sendDelta` 취소 가드 통일, `AiBuddyIntegrationTest`(`getAsyncResult(5000)`)·`AuthIntegrationTest`(`Clock` 주입) 보강
+  - **AI 보안·한도·예외 방어 심화:** `OpenAiCompatLlmClient` 대소문자 무시·중첩 경계 태그(`<conversation_history>`, `<current_question>`) 반복 제거(`history` + `userMessage`) 및 잘못된 `AI_BASE_URL` 500→503(`AI_UNAVAILABLE`) 변환, `AiDailyQuotaLimiter` 및 `infra/nginx/nginx.conf` IPv6 `/64` 프리픽스 정규화
+  - **프론트엔드 프라이버시·세션·스키마 보강:** 로그아웃 및 401 세션 만료 시 `sessionStorage`의 관리자 루이 비공개 대화(`bwlab:louis-chat:v1`) 자동 삭제(`AuthContext`, `AdminLayout`), `adminApi.streamLouisChat` 401 시 `notifyUnauthorized()` 인증 상태 동기화, `heroBuddyStore`·`BuddyChatDrawer` 복원 시 `links`/`citations` 원소 타입 및 내부 경로(`/`) 검증 추가
+  - **인프라·DTO 하드닝:** `PostSaveRequest`·`ProjectSaveRequest` 본문 `@Size(max = 200_000)` 추가, Nginx `proxy_hide_header` 중복 보안 헤더 정리 및 `@api_*` 폴백 블록 `Referrer-Policy`/`Permissions-Policy` 일관화, `backup.sh` `umask 077` 선적용 및 `RETENTION_DAYS` 양의 정수 검증, `docker-compose.yml` `nginx` 헬스체크(`nginx.pid` + `nginx -t`) 및 `certbot` `no-new-privileges:true` 추가 — 백엔드 **48/48** (`en_US + UTC`) · 프론트 Vitest **34/34** · 빌드 통과 *(실서버 반영은 집 PC에서 `git pull && ./infra/scripts/deploy.sh` 예정)*
 - [진행 예정] `CT 101` 64GB 환경 리소스 조정 및 `ai-benchmark.mjs` 실측 비교, **`06. 가상화 전산실 및 통합 관제` Phase 1~4 구축**
 - [미착수] 후속 과제(64GB 환경 Q4 vs Q6/Q8·대형 MoE 모델 비교, VLAN 50 CORP 확장, Spring Boot 4.x 마이그레이션)
 

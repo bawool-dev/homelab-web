@@ -153,18 +153,52 @@ public class AiBuddyService {
         // Pass-1 분류(최대 15초) + Pass-2 본 스트리밍(timeoutSeconds) + 여유 10초 확보
         long emitterTimeoutMs = (properties.getTimeoutSeconds() + 25L) * 1000L;
         SseEmitter emitter = new SseEmitter(emitterTimeoutMs);
+        // ResponseBodyEmitterReturnValueHandler.initialize()가 요청 스레드에서 응답 헤더(Content-Type 및
+        // Spring Security HeaderWriterFilter 보안 헤더)를 동기 커밋하도록 초기 SSE 주석을 예약합니다.
+        // 워커 가상 스레드의 sendMeta()가 필터 체인 종료 시점과 HttpServletResponse 헤더를 동시에 수정해
+        // 발생하는 ConcurrentModificationException 레이스를 원천 차단합니다.
+        try {
+            emitter.send(SseEmitter.event().comment("open"));
+        } catch (IOException | IllegalStateException ignored) {
+            // initialize() 이전의 조기 send는 내부 큐에 버퍼링됩니다.
+        }
         Object emitterLock = new Object();
         AtomicReference<Runnable> upstreamCancel = new AtomicReference<>();
         AtomicReference<ScheduledFuture<?>> heartbeatRef = new AtomicReference<>();
+        AtomicReference<Future<?>> workerTaskRef = new AtomicReference<>();
         AtomicBoolean cancelled = new AtomicBoolean(false);
         AtomicBoolean finished = new AtomicBoolean(false);
         AtomicBoolean firstDeltaSent = new AtomicBoolean(false);
 
+        Runnable cancelStream = () -> {
+            cancelled.set(true);
+            ScheduledFuture<?> hb = heartbeatRef.getAndSet(null);
+            if (hb != null) {
+                hb.cancel(false);
+            }
+            Runnable abortHttp = upstreamCancel.getAndSet(null);
+            if (abortHttp != null) {
+                abortHttp.run();
+            }
+            Future<?> task = workerTaskRef.get();
+            if (task != null) {
+                task.cancel(true);
+            }
+        };
+
+        // 콜백을 submit() 전에 먼저 등록해 조기 타임아웃·오류·비정상 완료 누락을 방지합니다.
+        emitter.onTimeout(cancelStream);
+        emitter.onError(err -> cancelStream.run());
+        emitter.onCompletion(() -> {
+            if (!finished.get()) {
+                cancelStream.run();
+            }
+        });
+
         // permit은 작업 스레드 finally에서만 반환합니다. 타임아웃/클라이언트 종료 시에는
         // 진행 중인 LLM HTTP 스트림과 작업 스레드를 실제로 취소해 동시 추론 누적을 방지합니다.
-        final Future<?> workerTask;
         try {
-            workerTask = streamExecutor.submit(() -> {
+            Future<?> submitted = streamExecutor.submit(() -> {
                 AtomicReference<String> finalBuddy = new AtomicReference<>(bundle.buddyId());
                 StringBuilder answerAccumulator = new StringBuilder();
                 try {
@@ -195,13 +229,13 @@ public class AiBuddyService {
                     }
 
                     finalBuddy.set(chosenPersona.id());
-                    sendMeta(emitter, emitterLock, chosenPersona.id(), bundle);
+                    sendMeta(emitter, emitterLock, chosenPersona.id(), bundle, cancelled, finished);
                     llmClient.chatStream(
                             bundle.systemPromptFor(chosenPersona.id()),
                             request.history(),
                             request.message(),
                             chosenPersona.resolveTemperature(properties.getTemperature()),
-                            delta -> emitDelta(emitter, emitterLock, delta, answerAccumulator, firstDeltaSent),
+                            delta -> emitDelta(emitter, emitterLock, delta, answerAccumulator, firstDeltaSent, cancelled, finished),
                             upstreamCancel
                     );
 
@@ -284,24 +318,15 @@ public class AiBuddyService {
                     concurrencyGuard.release();
                 }
             });
+            workerTaskRef.set(submitted);
+            if (cancelled.get()) {
+                submitted.cancel(true);
+            }
         } catch (RuntimeException ex) {
             quotaLimiter.refund(clientIp, isAdmin, consumedDate);
             concurrencyGuard.release();
             throw ex;
         }
-
-        Runnable cancelStream = () -> {
-            cancelled.set(true);
-            ScheduledFuture<?> hb = heartbeatRef.getAndSet(null);
-            if (hb != null) {
-                hb.cancel(false);
-            }
-            Runnable abortHttp = upstreamCancel.getAndSet(null);
-            if (abortHttp != null) {
-                abortHttp.run();
-            }
-            workerTask.cancel(true);
-        };
 
         // 추론 대기 중 브라우저가 탭을 닫은 경우 5초 안에 연결 종료를 감지해 슬롯을 조기 회수
         ScheduledFuture<?> heartbeat = heartbeatScheduler.scheduleAtFixedRate(() -> {
@@ -329,9 +354,6 @@ public class AiBuddyService {
             heartbeat.cancel(false);
             heartbeatRef.set(null);
         }
-
-        emitter.onTimeout(cancelStream);
-        emitter.onError(err -> cancelStream.run());
 
         return emitter;
     }
@@ -453,7 +475,14 @@ public class AiBuddyService {
         return (int) Math.min(Integer.MAX_VALUE, Math.max(0L, ms));
     }
 
-    private void sendMeta(SseEmitter emitter, Object emitterLock, String buddyId, RagPromptBundle bundle) {
+    private void sendMeta(
+            SseEmitter emitter,
+            Object emitterLock,
+            String buddyId,
+            RagPromptBundle bundle,
+            AtomicBoolean cancelled,
+            AtomicBoolean finished
+    ) {
         try {
             Map<String, Object> metaPayload = Map.of(
                     "buddyId", buddyId,
@@ -464,6 +493,9 @@ public class AiBuddyService {
                     "source", "rag-api"
             );
             synchronized (emitterLock) {
+                if (cancelled.get() || finished.get()) {
+                    throw new StreamClientDisconnectedException(new IllegalStateException("SSE already closed"));
+                }
                 emitter.send(SseEmitter.event()
                         .name("meta")
                         .data(metaPayload, MediaType.APPLICATION_JSON));
@@ -478,18 +510,29 @@ public class AiBuddyService {
             Object emitterLock,
             String delta,
             StringBuilder answerAccumulator,
-            AtomicBoolean firstDeltaSent
+            AtomicBoolean firstDeltaSent,
+            AtomicBoolean cancelled,
+            AtomicBoolean finished
     ) {
-        sendDelta(emitter, emitterLock, delta);
+        sendDelta(emitter, emitterLock, delta, cancelled, finished);
         appendAnswer(answerAccumulator, delta);
         if (StringUtils.hasText(delta)) {
             firstDeltaSent.set(true);
         }
     }
 
-    private void sendDelta(SseEmitter emitter, Object emitterLock, String delta) {
+    private void sendDelta(
+            SseEmitter emitter,
+            Object emitterLock,
+            String delta,
+            AtomicBoolean cancelled,
+            AtomicBoolean finished
+    ) {
         try {
             synchronized (emitterLock) {
+                if (cancelled.get() || finished.get()) {
+                    throw new StreamClientDisconnectedException(new IllegalStateException("SSE already closed"));
+                }
                 emitter.send(SseEmitter.event()
                         .name("delta")
                         .data(Map.of("text", delta), MediaType.APPLICATION_JSON));

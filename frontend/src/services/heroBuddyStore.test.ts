@@ -110,6 +110,40 @@ describe('heroBuddyStore background streaming & persistence', () => {
     expect(restored.agentReply?.route.matchedKeywords).toEqual([]);
     expect(restored.heroTurns).toHaveLength(1);
     expect(restored.heroTurns[0].reply.buddyId).toBe('lumo');
+
+    // 3) 손상된 links/citations 배열 원소(필드 누락·외부/프로토콜 상대 경로)는 안전하게 필터링
+    mockSessionStorage.setItem(
+      'bwlab:hero-session:v1',
+      JSON.stringify({
+        submittedQuestion: '배열 스키마 검증',
+        agentReply: {
+          buddyId: 'buggy',
+          leadLine: '확인!',
+          answer: '스키마 검증 통과',
+          source: 'rag-api',
+          links: [
+            { label: '정상 링크', to: '/lab/valid-post', meta: 'IT Lab' },
+            { label: '외부 경로', to: 'https://evil.example' },
+            { label: '프로토콜 상대', to: '//evil.example' },
+            { label: 123, to: '/lab/broken' },
+            null,
+          ],
+          citations: [
+            { title: '정상 문서', section: '1. 개요', to: '/lab/valid-post', type: 'POST' },
+            { title: '누락 문서', to: '/lab/missing-section', type: 'POST' },
+            { title: '외부 인용', section: 'x', to: 'javascript:alert(1)', type: 'POST' },
+          ],
+        },
+        heroTurns: [],
+      }),
+    );
+    const sanitized = hydrateHeroStoreFromStorage();
+    expect(sanitized.agentReply?.links).toEqual([
+      { label: '정상 링크', to: '/lab/valid-post', meta: 'IT Lab' },
+    ]);
+    expect(sanitized.agentReply?.citations).toEqual([
+      { title: '정상 문서', section: '1. 개요', to: '/lab/valid-post', type: 'POST' },
+    ]);
   });
 
   it('멀티턴 바통터치 중 빈 중지 시 직전 턴과 피드백을 복원하고, 부분 답변 중지 시 부분 답변을 커밋한다', async () => {

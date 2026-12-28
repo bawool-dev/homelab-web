@@ -24,6 +24,7 @@ public record PostSaveRequest(
         String summary,
 
         @NotBlank(message = "본문 내용을 입력해 주세요.")
+        @Size(max = 200_000, message = "본문은 200,000자 이하로 입력해 주세요.")
         String content,
 
         Long thumbnailId,
