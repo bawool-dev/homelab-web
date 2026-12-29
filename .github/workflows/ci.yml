@@ -64,3 +64,18 @@ jobs:
 
       - name: Type-check and production build
         run: npm run build
+
+  edge-worker:
+    name: Edge Worker Test (Node 22 / Cloudflare Workers)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Run Cloudflare Worker fallback regression tests
+        run: node --test infra/cloudflare/offline-fallback-worker.test.mjs

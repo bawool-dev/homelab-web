@@ -70,6 +70,7 @@
   - **채용 담당자 관점 [README.md](../README.md) 전면 리뉴얼:** 상단 30초 핵심 지표표(`At a Glance`), `og-cover.png` 배너, 3계층 격리 아키텍처, Private Local AI(루이) Zero-Leak 리프레이밍, 단일 노드 선택 이유 및 다중 노드 스케일아웃 확장 전략(`Intentional Trade-offs & Scale-out Path`) 추가
   - **최신 ERD 문서 동기화:** [ERD.md](ERD.md) · [homelab-erd.html](homelab-erd.html)을 Flyway `V1~V4` 전체 10개 테이블(`ai_query_log` 피드백 + `diary`/`schedule`/`todo` 비공개 스튜디오) 기준으로 최신화(로컬 브라우저 라이트/다크 CSS 변수 폴백 포함)
   - **Dependabot PR & CI 정비:** `.github/workflows/ci.yml` Actions 메이저 업그레이드(`checkout@v7`·`setup-java@v6`·`setup-node@v7`·`gradle/actions@v6`), 프론트 의존성 5건 마이너/패치 업데이트(`vite 8.4.6`·`typescript 7.1.2`·`lucide-react 1.94.0`·`highlight.js 11.13.0`·`@types/react 19.3.4`, Vitest 34/34 · 빌드 `index.js 133.74 kB` · `npm audit` 취약점 0건), `.github/dependabot.yml` 백엔드 메이저(`org.springframework.boot`·`gradle-wrapper`) 분리 규칙 추가
+  - **Spring Boot 3.5.16 · Gradle 8.14.9 업그레이드 & Edge Worker CI 편입:** Spring Boot `3.4.13 → 3.5.16`(3.4 OSS 종료 대응) 및 Gradle Wrapper `8.14 → 8.14.9` 업그레이드(열린 Dependabot PR 0건 달성), [offline-fallback-worker.test.mjs](../infra/cloudflare/offline-fallback-worker.test.mjs) 12건 Node 회귀 테스트 추가 및 `.github/workflows/ci.yml` `edge-worker` 잡 편입 (전체 자동화 테스트 **94건**: 백엔드 48 + 프론트 34 + Worker 12)
 - [진행 예정] `CT 101` 64GB 환경 리소스 조정 및 `ai-benchmark.mjs` 실측 비교, **`06. 가상화 전산실 및 통합 관제` Phase 1~4 구축**
 - [미착수] 후속 과제(64GB 환경 Q4 vs Q6/Q8·대형 MoE 모델 비교, VLAN 50 CORP 확장, Spring Boot 4.x 마이그레이션)
 
