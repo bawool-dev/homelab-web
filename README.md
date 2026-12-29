@@ -17,7 +17,7 @@
 | 영역 | 핵심 성과 · 검증 지표 | 근거 / 구현 위치 |
 | --- | --- | --- |
 | **로컬 AI & 격리** | 외부 LLM API 비용 **0원** · 비공개 데이터 외부 전송 **0건** (사설망 LXC `Gemma 4 26B A4B`) | [AiBuddyService.java](backend/src/main/java/com/homelab/web/domain/ai/AiBuddyService.java), [AdminAiAssistantService.java](backend/src/main/java/com/homelab/web/domain/ai/AdminAiAssistantService.java) |
-| **테스트 & CI** | 자동화 테스트 **94건 통과** (백엔드 통합 **48** + 프론트 Vitest **34** + Edge Worker **12**), GitHub Actions CI 자동 검증 | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
+| **테스트 & CI** | 자동화 테스트 **111건 통과** (백엔드 통합 **48** + 프론트 Vitest **51** + Edge Worker **12**), GitHub Actions CI 자동 검증 | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
 | **프론트 최적화** | 초기 JS 번들 **`1,003 kB → 134 kB` (86.6%↓)**, 이미지 17종 WebP **`882 KB → 129 KB` (85.3%↓)** | [vite.config.ts](frontend/vite.config.ts), [App.tsx](frontend/src/App.tsx) |
 | **장애 복원력** | **3계층 에러 복구**: Cloudflare Workers 엣지 503 폴백(25 KB, 외부요청 0) + Nginx 커스텀 에러 + React ErrorBoundary | [offline-fallback-worker.js](infra/cloudflare/offline-fallback-worker.js), [default.conf.template](infra/nginx/templates/default.conf.template) |
 | **보안·안정성 감사** | **5차 코드 감사** 완료 (SSE 가상 스레드 레이스, IPv6 `/64` 한도, 프롬프트 경계 인젝션, 비관적 락, 쉘 인젝션 제거) | [SecurityConfig.java](backend/src/main/java/com/homelab/web/global/config/SecurityConfig.java), [backup.sh](infra/scripts/backup.sh) |
@@ -107,8 +107,8 @@ GitHub Actions CI([.github/workflows/ci.yml](.github/workflows/ci.yml))가 `main
 
 - **Backend Integration Tests (JUnit 5 + MockMvc + H2 MariaDB Mode — 48건):**
   - 인증·비관적 락 잠금·CSRF, 게시글/프로젝트/미디어 2단계 삭제, 개인 스튜디오 & `DATETIME(0)` 반열린 구간 경계, `LIKE` 이스케이프, SSE 스트리밍·슬롯 회수·경계 태그 인젝션·IPv6 `/64` 한도·잘못된 `AI_BASE_URL` 503·Private AI 격리, 동적 `/sitemap.xml`.
-- **Frontend Tests & Build (Vitest 34건 + `tsc` + `vite build`):**
-  - 버디 라우팅 회귀 30건 + 백그라운드 SSE 스토어·`sessionStorage` 스키마 검증 4건.
+- **Frontend Tests & Build (Vitest 51건 + `tsc` + `vite build`):**
+  - 버디 라우팅 회귀 30건, 백그라운드 SSE 스토어·`sessionStorage` 스키마 검증 4건, CSRF·401 세션 만료·비공개 스토리지 정리 6건, 루이 SSE 스트리밍·401 동기화·취소 5건, 마크다운 XSS·프로토콜 상대 URL(`//`) 차단 6건.
 - **Edge Worker Regression Tests (Node `node:test` — 12건):**
   - Cloudflare Workers 오프라인(`520~530`/연결 실패) 503 폴백, 살아있는 원본 JSON 502/503 및 Nginx 커스텀 에러 투명 통과, 수동 점검 모드 관리자 SPA 정적 에셋 우회, `HEAD` 빈 바디, XSS 이스케이프 검증.
 

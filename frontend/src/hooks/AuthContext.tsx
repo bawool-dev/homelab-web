@@ -12,9 +12,9 @@ interface AuthContextValue {
   logout: () => Promise<void>;
 }
 
-const LOUIS_CHAT_STORAGE_KEY = 'bwlab:louis-chat:v1';
+export const LOUIS_CHAT_STORAGE_KEY = 'bwlab:louis-chat:v1';
 
-function clearPrivateAdminStorage() {
+export function clearPrivateAdminStorage() {
   if (typeof window === 'undefined') return;
   try {
     window.sessionStorage.removeItem(LOUIS_CHAT_STORAGE_KEY);
@@ -50,6 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearPrivateAdminStorage();
       setUser(null);
     });
+    return () => registerUnauthorizedHandler(null);
   }, []);
 
   // 공개 방문자 페이지에서는 불필요한 /api/v1/auth/me (401) 요청을 보내지 않고 /admin 진입 시에만 확인
