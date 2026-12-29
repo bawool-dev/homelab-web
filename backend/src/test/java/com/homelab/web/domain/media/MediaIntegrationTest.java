@@ -1,7 +1,7 @@
 package com.homelab.web.domain.media;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.homelab.web.domain.category.CategoryRepository;
 import com.homelab.web.domain.post.PostRepository;
 import com.homelab.web.domain.project.ProjectRepository;
@@ -10,7 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -90,7 +90,7 @@ class MediaIntegrationTest {
                 .andReturn();
 
         JsonNode pngNode = objectMapper.readTree(pngRes.getResponse().getContentAsString()).get("data");
-        String publicUrl = pngNode.get("url").asText();
+        String publicUrl = pngNode.get("url").asString();
         assertThat(publicUrl).startsWith("/uploads/");
 
         // 정적 리소스 경로 조회 확인

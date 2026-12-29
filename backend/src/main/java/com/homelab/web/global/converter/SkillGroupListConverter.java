@@ -1,6 +1,6 @@
 package com.homelab.web.global.converter;
 
-import com.fasterxml.jackson.core.type.TypeReference;
+import tools.jackson.core.type.TypeReference;
 import com.homelab.web.domain.profile.dto.SkillGroupDto;
 import jakarta.persistence.Converter;
 

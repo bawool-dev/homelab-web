@@ -1,6 +1,6 @@
 package com.homelab.web.global.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.homelab.web.global.error.ErrorCode;
 import com.homelab.web.global.error.ErrorResponse;
 import jakarta.servlet.DispatcherType;

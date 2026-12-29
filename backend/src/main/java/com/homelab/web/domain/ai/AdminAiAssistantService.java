@@ -1,7 +1,7 @@
 package com.homelab.web.domain.ai;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.homelab.web.domain.ai.dto.AdminAiDtos.CaptureRequest;
 import com.homelab.web.domain.ai.dto.AdminAiDtos.CaptureResponse;
 import com.homelab.web.domain.ai.dto.AdminAiDtos.LouisChatRequest;
@@ -566,11 +566,11 @@ public class AdminAiAssistantService {
             JsonNode schedNodes = root.path("schedules");
             if (schedNodes.isArray()) {
                 for (JsonNode n : schedNodes) {
-                    String title = n.path("title").asText("").trim();
-                    LocalDateTime startAt = parseDateTime(n.path("startAt").asText(null));
+                    String title = n.path("title").asString("").trim();
+                    LocalDateTime startAt = parseDateTime(n.path("startAt").asString(null));
                     if (title.isEmpty() || startAt == null) continue;
                     boolean allDay = n.path("allDay").asBoolean(false);
-                    LocalDateTime endAt = parseDateTime(n.path("endAt").asText(null));
+                    LocalDateTime endAt = parseDateTime(n.path("endAt").asString(null));
                     if (allDay) {
                         startAt = startAt.toLocalDate().atStartOfDay();
                         endAt = (endAt != null && !endAt.isBefore(startAt))
@@ -579,7 +579,7 @@ public class AdminAiAssistantService {
                     } else if (endAt == null || endAt.isBefore(startAt)) {
                         endAt = startAt.plusHours(1);
                     }
-                    String memo = n.path("memo").isNull() ? null : n.path("memo").asText("").trim();
+                    String memo = n.path("memo").isNull() ? null : n.path("memo").asString("").trim();
                     schedules.add(new SuggestedSchedule(
                             clip(title, 120),
                             startAt,
@@ -594,10 +594,10 @@ public class AdminAiAssistantService {
             JsonNode todoNodes = root.path("todos");
             if (todoNodes.isArray()) {
                 for (JsonNode n : todoNodes) {
-                    String title = n.path("title").asText("").trim();
+                    String title = n.path("title").asString("").trim();
                     if (title.isEmpty()) continue;
-                    LocalDate dueDate = parseDate(n.path("dueDate").asText(null));
-                    String rawPriority = n.path("priority").asText("MEDIUM").trim().toUpperCase(Locale.ROOT);
+                    LocalDate dueDate = parseDate(n.path("dueDate").asString(null));
+                    String rawPriority = n.path("priority").asString("MEDIUM").trim().toUpperCase(Locale.ROOT);
                     String priority = VALID_PRIORITIES.contains(rawPriority) ? rawPriority : "MEDIUM";
                     todos.add(new SuggestedTodo(clip(title, 150), dueDate, priority));
                     if (todos.size() >= 10) break;
@@ -605,7 +605,7 @@ public class AdminAiAssistantService {
             }
 
             if (root.has("note") && !root.get("note").isNull()) {
-                String rawNote = root.get("note").asText("").trim();
+                String rawNote = root.get("note").asString("").trim();
                 if (!rawNote.isEmpty()) {
                     note = clip(rawNote, 200);
                 }

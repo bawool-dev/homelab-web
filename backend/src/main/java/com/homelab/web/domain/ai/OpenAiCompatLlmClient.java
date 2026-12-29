@@ -1,7 +1,8 @@
 package com.homelab.web.domain.ai;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.homelab.web.domain.ai.dto.AiChatRequest.AiHistoryTurn;
 import com.homelab.web.global.error.BusinessException;
 import com.homelab.web.global.error.ErrorCode;
@@ -182,7 +183,7 @@ public class OpenAiCompatLlmClient {
                         continue;
                     }
                     JsonNode node = objectMapper.readTree(payload);
-                    String chunk = node.path("choices").path(0).path("delta").path("content").asText("");
+                    String chunk = node.path("choices").path(0).path("delta").path("content").asString("");
                     if (!chunk.isEmpty()) {
                         String safeChunk = filter.process(chunk);
                         if (!safeChunk.isEmpty()) {
@@ -209,7 +210,7 @@ public class OpenAiCompatLlmClient {
         } catch (ExecutionException ex) {
             log.warn("Local LLM stream request failed: {}", ex.getCause() != null ? ex.getCause().getMessage() : ex.getMessage());
             throw new BusinessException(ErrorCode.AI_UNAVAILABLE);
-        } catch (IOException ex) {
+        } catch (IOException | JacksonException ex) {
             log.warn("Local LLM stream failed: {}", ex.getMessage());
             throw new BusinessException(ErrorCode.AI_UNAVAILABLE);
         } catch (java.util.concurrent.CancellationException ex) {
@@ -238,7 +239,7 @@ public class OpenAiCompatLlmClient {
                 throw new BusinessException(ErrorCode.AI_UNAVAILABLE);
             }
             JsonNode root = objectMapper.readTree(response.body());
-            String rawContent = root.path("choices").path(0).path("message").path("content").asText("");
+            String rawContent = root.path("choices").path(0).path("message").path("content").asString("");
             ThinkTagStreamFilter filter = new ThinkTagStreamFilter();
             String cleaned = (filter.process(rawContent) + filter.flush()).trim();
             if (cleaned.isEmpty()) {
@@ -250,7 +251,7 @@ public class OpenAiCompatLlmClient {
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new BusinessException(ErrorCode.AI_UNAVAILABLE, "AI 요청이 중단되었습니다.");
-        } catch (IOException ex) {
+        } catch (IOException | JacksonException ex) {
             log.warn("Local LLM completion request failed: {}", ex.getMessage());
             throw new BusinessException(ErrorCode.AI_UNAVAILABLE);
         }
@@ -290,7 +291,7 @@ public class OpenAiCompatLlmClient {
                 return null;
             }
             JsonNode root = objectMapper.readTree(response.body());
-            String rawContent = root.path("choices").path(0).path("message").path("content").asText("");
+            String rawContent = root.path("choices").path(0).path("message").path("content").asString("");
             ThinkTagStreamFilter filter = new ThinkTagStreamFilter();
             String cleaned = (filter.process(rawContent) + filter.flush()).trim();
             return cleaned.isEmpty() ? null : cleaned;
@@ -298,7 +299,7 @@ public class OpenAiCompatLlmClient {
             future.cancel(true);
             Thread.currentThread().interrupt();
             return null;
-        } catch (ExecutionException | IOException | java.util.concurrent.CancellationException ex) {
+        } catch (ExecutionException | JacksonException | java.util.concurrent.CancellationException ex) {
             log.debug("Pass-1 buddy classification skipped: {}", ex.getMessage());
             return null;
         }
@@ -429,7 +430,7 @@ public class OpenAiCompatLlmClient {
                 builder.header("Authorization", "Bearer " + properties.getApiKey().trim());
             }
             return builder.build();
-        } catch (IOException ex) {
+        } catch (JacksonException ex) {
             throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "AI 요청 직렬화에 실패했습니다.");
         }
     }

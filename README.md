@@ -32,7 +32,7 @@ flowchart LR
     U["Visitor / Admin"] --> CF["Cloudflare Proxy & Access\n(Full Strict TLS · WAF · Admin 2FA)"]
     CF -->|Origin Offline / Maintenance| WK["Cloudflare Workers\n(Edge 503 Fallback · 25KB Inline WebP)"]
     CF -->|Normal Traffic| NG["Nginx 1.27 (VM 100 · 256MB)\n(TLS 1.2+ ECDHE · CSP · IPv6 /64 Rate Limit · SSE)"]
-    NG --> APP["Spring Boot 3.5.16 · Java 21 (VM 100 · 1.5GB)\nPublic RAG · CMS · Private AI Studio"]
+    NG --> APP["Spring Boot 4.2.1 · Java 21 LTS (VM 100 · 1.5GB)\nPublic RAG · CMS · Private AI Studio"]
     APP --> DB["MariaDB 11.4 (VM 100 · 1GB)\nFlyway V1~V4 (10 Tables) · Daily Backup + NAS"]
     APP -->|Private LAN Only + Bearer Key| AI["Proxmox LXC (CT 101 · 64GB Host)\nMagnitude 0.3.48 + Gemma 4 26B A4B (Q4_0)"]
 ```
@@ -94,7 +94,7 @@ flowchart LR
 
 | Layer | Stack |
 | --- | --- |
-| **Backend** | Java 21, Spring Boot 3.5.16, Spring Security 6, Spring Data JPA, Flyway (`V1~V4`), MariaDB 11.4 |
+| **Backend** | Java 21 LTS (`noble`), Spring Boot 4.2.1 (Spring Framework 7 · Jackson 3), Spring Security 7, Spring Data JPA (Hibernate 7), Flyway (`V1~V4`), MariaDB 11.4, Gradle 9.9.4 |
 | **Frontend** | React 19, TypeScript, Vite 8 (Rolldown), Tailwind CSS v4, Motion, React Markdown (`rehype-sanitize`), Vitest |
 | **AI / RAG** | Proxmox LXC (`CT 101`), Magnitude `0.3.48` (OpenAI-compatible), Gemma 4 26B A4B, 2-Pass Routing & Section-Chunking RAG |
 | **Infra / Edge** | Proxmox VE, Docker Compose, Nginx 1.27, Cloudflare Proxy · Access · Workers, GitHub Actions CI, Dependabot |

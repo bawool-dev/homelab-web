@@ -1,16 +1,17 @@
 package com.homelab.web.global.converter;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.AttributeConverter;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public abstract class AbstractJsonListConverter<T> implements AttributeConverter<List<T>, String> {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = JsonMapper.builder().build();
 
     protected abstract TypeReference<List<T>> typeReference();
 
@@ -18,7 +19,7 @@ public abstract class AbstractJsonListConverter<T> implements AttributeConverter
     public String convertToDatabaseColumn(List<T> attribute) {
         try {
             return MAPPER.writeValueAsString(attribute == null ? List.of() : attribute);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new IllegalStateException("JSON 리스트 직렬화에 실패했습니다.", ex);
         }
     }
@@ -30,7 +31,7 @@ public abstract class AbstractJsonListConverter<T> implements AttributeConverter
         }
         try {
             return new ArrayList<>(MAPPER.readValue(dbData, typeReference()));
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new IllegalStateException("JSON 리스트 역직렬화에 실패했습니다.", ex);
         }
     }

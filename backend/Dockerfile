@@ -1,5 +1,5 @@
 # Stage 1: Gradle build (production bootJar, 테스트 및 H2 제외)
-FROM eclipse-temurin:21-jdk-jammy AS builder
+FROM eclipse-temurin:21-jdk-noble AS builder
 WORKDIR /build
 
 COPY gradlew settings.gradle build.gradle ./
@@ -10,7 +10,7 @@ COPY src ./src
 RUN ./gradlew bootJar -x test --no-daemon
 
 # Stage 2: Minimal non-root JRE runtime
-FROM eclipse-temurin:21-jre-jammy
+FROM eclipse-temurin:21-jre-noble
 WORKDIR /app
 
 RUN apt-get update \

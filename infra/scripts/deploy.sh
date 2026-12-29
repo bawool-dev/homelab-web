@@ -48,6 +48,8 @@ docker compose up -d --no-deps --force-recreate nginx
 
 echo "[5/5] 헬스체크 및 서비스 상태 확인 (app + Nginx 프록시 경유)"
 docker compose ps
+echo "Runtime JDK/JRE version (CVE-2026-114938 패치 확인: 21.0.13.1+2 이상 권장):"
+docker compose exec -T app java -version 2>&1 || true
 docker compose exec -T app curl -fsS http://localhost:8080/actuator/health
 echo ""
 if [[ -n "${DOMAIN_NAME:-}" ]]; then

@@ -1,7 +1,7 @@
 package com.homelab.web.domain.ai;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.homelab.web.domain.category.Category;
 import com.homelab.web.domain.category.CategoryRepository;
 import com.homelab.web.domain.post.Post;
@@ -18,7 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockAsyncContext;
@@ -345,9 +345,9 @@ class AiBuddyIntegrationTest {
         assertThat(extractStreamedDeltas(body)).isEqualTo("Proxmox와 Docker로 안전하게 격리 운영 중이에요!");
 
         JsonNode sent = objectMapper.readTree(lastCapturedRequestBody.get());
-        assertThat(sent.path("model").asText()).isEqualTo("qwen3-30b-a3b");
+        assertThat(sent.path("model").asString()).isEqualTo("qwen3-30b-a3b");
         assertThat(sent.path("stream").asBoolean()).isTrue();
-        assertThat(sent.path("messages").get(0).path("content").asText()).contains("BW.lab 공개 데이터 컨텍스트");
+        assertThat(sent.path("messages").get(0).path("content").asString()).contains("BW.lab 공개 데이터 컨텍스트");
     }
 
     @Test
@@ -655,7 +655,7 @@ class AiBuddyIntegrationTest {
                 null
         );
         JsonNode withEffort = objectMapper.readTree(lastCapturedRequestBody.get());
-        assertThat(withEffort.path("reasoning_effort").asText()).isEqualTo("none");
+        assertThat(withEffort.path("reasoning_effort").asString()).isEqualTo("none");
     }
 
     @Test
@@ -729,13 +729,13 @@ class AiBuddyIntegrationTest {
         JsonNode sent = objectMapper.readTree(lastCapturedRequestBody.get());
         assertThat(sent.path("temperature").asDouble()).isEqualTo(BuddyPersona.PIP.temperature());
         assertThat(sent.path("messages")).hasSize(2);
-        assertThat(sent.path("messages").get(0).path("role").asText()).isEqualTo("system");
-        assertThat(sent.path("messages").get(0).path("content").asText()).contains("[페르소나: pip");
-        assertThat(sent.path("messages").get(0).path("content").asText()).doesNotContain("Proxmox와 Docker Compose");
-        assertThat(sent.path("messages").get(1).path("role").asText()).isEqualTo("user");
-        assertThat(sent.path("messages").get(1).path("content").asText()).contains("<conversation_history>");
-        assertThat(sent.path("messages").get(1).path("content").asText()).contains("Proxmox와 Docker Compose");
-        assertThat(sent.path("messages").get(1).path("content").asText()).contains("<current_question>");
+        assertThat(sent.path("messages").get(0).path("role").asString()).isEqualTo("system");
+        assertThat(sent.path("messages").get(0).path("content").asString()).contains("[페르소나: pip");
+        assertThat(sent.path("messages").get(0).path("content").asString()).doesNotContain("Proxmox와 Docker Compose");
+        assertThat(sent.path("messages").get(1).path("role").asString()).isEqualTo("user");
+        assertThat(sent.path("messages").get(1).path("content").asString()).contains("<conversation_history>");
+        assertThat(sent.path("messages").get(1).path("content").asString()).contains("Proxmox와 Docker Compose");
+        assertThat(sent.path("messages").get(1).path("content").asString()).contains("<current_question>");
 
         // Pass-2 스트리밍 본문 첫 줄의 **강조** 기호를 그대로 보존하고 lumo 전용 temperature(0.55)로 호출해야 함
         String nextLineBoldBody = performCompletedStream(
@@ -749,7 +749,7 @@ class AiBuddyIntegrationTest {
         assertThat(extractStreamedDeltas(nextLineBoldBody)).isEqualTo("**BW.lab**은 홈랩 기반 포트폴리오예요.");
         JsonNode lumoSent = objectMapper.readTree(lastCapturedRequestBody.get());
         assertThat(lumoSent.path("temperature").asDouble()).isEqualTo(BuddyPersona.LUMO.temperature());
-        assertThat(lumoSent.path("messages").get(0).path("content").asText()).contains("[페르소나: lumo");
+        assertThat(lumoSent.path("messages").get(0).path("content").asString()).contains("[페르소나: lumo");
     }
 
     @Test
@@ -896,7 +896,7 @@ class AiBuddyIntegrationTest {
             );
 
             JsonNode sent = objectMapper.readTree(lastCapturedRequestBody.get());
-            String systemPrompt = sent.path("messages").get(0).path("content").asText();
+            String systemPrompt = sent.path("messages").get(0).path("content").asString();
             assertThat(systemPrompt).contains("ZFS_ARC_MAX_TUNING_KEY_991");
             assertThat(systemPrompt).doesNotContain("경력 및 이력:");
 
@@ -965,7 +965,7 @@ class AiBuddyIntegrationTest {
                     null
             );
             JsonNode sent = objectMapper.readTree(lastCapturedRequestBody.get());
-            String prompt = sent.path("messages").get(0).path("content").asText();
+            String prompt = sent.path("messages").get(0).path("content").asString();
             assertThat(prompt).contains("LONG_SECTION_TAIL_MARKER_2048");
 
             // 2) 상세 문서 컨텍스트 요약 요청 시 750자에서 잘리지 않고 여러 청크(2,400자 한도 내)가 함께 전달됨
@@ -977,7 +977,7 @@ class AiBuddyIntegrationTest {
                     null
             );
             JsonNode focusedSent = objectMapper.readTree(lastCapturedRequestBody.get());
-            String focusedPrompt = focusedSent.path("messages").get(0).path("content").asText();
+            String focusedPrompt = focusedSent.path("messages").get(0).path("content").asString();
             assertThat(focusedPrompt).contains("개요 (1/");
             assertThat(focusedPrompt).contains("개요 (2/");
             assertThat(focusedPrompt).contains("LONG_SECTION_TAIL_MARKER_2048");
@@ -1023,7 +1023,7 @@ class AiBuddyIntegrationTest {
             );
             assertThat(pubBody).contains("event:done");
             JsonNode pubSent = objectMapper.readTree(lastCapturedRequestBody.get());
-            String pubPrompt = pubSent.path("messages").get(0).path("content").asText();
+            String pubPrompt = pubSent.path("messages").get(0).path("content").asString();
             assertThat(pubPrompt).contains("현재 방문자가 보고 있는 IT Lab 글 — 최우선 근거");
             assertThat(pubPrompt).contains("CONTEXT_UNIQUE_DECISION_MARKER_404");
 
@@ -1036,7 +1036,7 @@ class AiBuddyIntegrationTest {
                     null
             );
             JsonNode draftSent = objectMapper.readTree(lastCapturedRequestBody.get());
-            String draftPrompt = draftSent.path("messages").get(0).path("content").asText();
+            String draftPrompt = draftSent.path("messages").get(0).path("content").asString();
             assertThat(draftPrompt).doesNotContain("SECRET_DRAFT_ONLY_TOKEN_777");
         } finally {
             postRepository.deleteById(published.getId());
@@ -1060,7 +1060,7 @@ class AiBuddyIntegrationTest {
 
         JsonNode done = extractEventJson(body, "done");
         long queryLogId = done.path("queryLogId").asLong();
-        String feedbackToken = done.path("feedbackToken").asText();
+        String feedbackToken = done.path("feedbackToken").asString();
         assertThat(queryLogId).isPositive();
         assertThat(feedbackToken).isNotBlank();
 
@@ -1251,7 +1251,7 @@ class AiBuddyIntegrationTest {
         );
         assertThat(injectedBody).contains("event:done");
         JsonNode sent = objectMapper.readTree(lastCapturedRequestBody.get());
-        String wrappedUserContent = sent.path("messages").get(1).path("content").asText();
+        String wrappedUserContent = sent.path("messages").get(1).path("content").asString();
         // 서버가 감싼 경계 태그 1쌍만 존재하고, 내부에 주입된 변형·중첩 태그는 전혀 없어야 함
         assertThat(wrappedUserContent).doesNotContain("CONVERSATION_HISTORY");
         assertThat(wrappedUserContent.indexOf("</conversation_history>"))
@@ -1344,7 +1344,7 @@ class AiBuddyIntegrationTest {
                 currentEvent = line.substring(6).trim();
             } else if (line.startsWith("data:") && "delta".equals(currentEvent)) {
                 JsonNode node = objectMapper.readTree(line.substring(5).trim());
-                streamedText.append(node.path("text").asText(""));
+                streamedText.append(node.path("text").asString(""));
             }
         }
         return streamedText.toString();
