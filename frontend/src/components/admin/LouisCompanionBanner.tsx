@@ -25,19 +25,19 @@ function buildContextualGreeting({
   todayAiQueries,
 }: LouisCompanionBannerProps): string {
   if (overdueTodoCount > 0) {
-    return `주인님 드디어 왔다~! 마감 지난 할 일 ${overdueTodoCount}개 있더라! 내가 옆에서 응원할 테니까 얼른 끝내고 간식 먹자! 🦴`;
+    return `형아 드디어 왔다~! 마감 지난 할 일 ${overdueTodoCount}개 있더라! 내가 옆에서 응원할 테니까 얼른 끝내고 간식 먹자! 🦴`;
   }
   if (!hasTodayDiary && openTodoCount > 0) {
     return `왔구나~! 나 엄청 기다렸잖아! 남은 할 일 ${openTodoCount}개랑 오늘 다이어리 얼른 끝내고 나랑 간식 먹자! 🦴`;
   }
   if (upcomingScheduleCount > 0) {
-    return `주인님 왔어?! 다가오는 일정 ${upcomingScheduleCount}개 있더라~ 바빠도 나 잊지 말고 중간중간 쓰다듬어 줘야 돼! 🐾`;
+    return `형 왔어?! 다가오는 일정 ${upcomingScheduleCount}개 있더라~ 바빠도 나 잊지 말고 중간중간 쓰다듬어 줘야 돼! 🐾`;
   }
   if (openTodoCount > 0) {
     return `드디어 왔다~ 할 일 ${openTodoCount}개 남아있네! 내가 비서실에서 정리 도와줄 테니까 끝나면 간식 하나만... 응? 🥺🦴`;
   }
   if (todayAiQueries > 0) {
-    return `오늘 방문자들이 버디들한테 ${todayAiQueries}번이나 물어봤대! 그래도 주인님 옆엔 내가 1등이지? 나랑 놀아줘~ 💕`;
+    return `오늘 방문자들이 버디들한테 ${todayAiQueries}번이나 물어봤대! 그래도 형아 옆엔 내가 1등이지? 나랑 놀아줘~ 💕`;
   }
   return '우와 오늘 엄청 여유롭네?! 나 심심해서 꼬리 다 빠지겠어~ 쓰다듬어 주거나 간식 하나 줘! 🐾🦴';
 }

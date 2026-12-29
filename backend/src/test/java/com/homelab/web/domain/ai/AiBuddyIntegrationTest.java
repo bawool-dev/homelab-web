@@ -1219,7 +1219,7 @@ class AiBuddyIntegrationTest {
         assertThat(louisSse).contains("event:done");
         assertThat(lastCapturedRequestBody.get()).contains("일반 AI 자유 답변 지원");
         assertThat(lastCapturedRequestBody.get()).contains("최근 비공개 기록 참고");
-        assertThat(lastCapturedRequestBody.get()).contains("- 주인님:");
+        assertThat(lastCapturedRequestBody.get()).contains("- 형:");
         assertThat(lastCapturedRequestBody.get()).contains("- 루이:");
         assertThat(queryLogRepository.count()).isEqualTo(beforePublicLogCount);
     }

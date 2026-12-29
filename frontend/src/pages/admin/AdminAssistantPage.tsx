@@ -645,7 +645,7 @@ export function AdminAssistantPage() {
               Private Local AI · {ADMIN_BUDDY.displayName}
             </p>
             <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[#2B2520]">
-              루이(Louis)의 프라이빗 비서실
+              루이의 프라이빗 비서실
             </h1>
             <p className="mt-0.5 text-xs text-[#6E6257]">
               집 서버 로컬 LLM에서만 추론되어 비공개 일정·다이어리·메모가 외부로 나가지 않습니다.

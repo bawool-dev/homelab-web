@@ -82,7 +82,7 @@ public class OpenAiCompatLlmClient {
             boolean preserveNewlines
     ) {
         static final HistoryWrapConfig PUBLIC_DEFAULT = new HistoryWrapConfig("방문자", "이전 답변", 320, false);
-        static final HistoryWrapConfig LOUIS_PRIVATE = new HistoryWrapConfig("주인님", "루이", 900, true);
+        static final HistoryWrapConfig LOUIS_PRIVATE = new HistoryWrapConfig("형", "루이", 900, true);
     }
 
     public void chatStream(
