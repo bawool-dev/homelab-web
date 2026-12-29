@@ -735,7 +735,7 @@ export function AdminAssistantPage() {
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-center gap-2">
             <span className="rounded-full bg-[#7D76A8] px-2 py-0.5 text-[10px] font-bold text-white">
-              {isAnyAiLoading ? '루이가 열심히 작업 중!' : '루이 · Louis'}
+              {isAnyAiLoading ? '루이가 열심히 작업 중!' : ADMIN_BUDDY.displayName}
             </span>
             {isAnyAiLoading && (
               <span className="inline-flex items-center gap-1" aria-hidden="true">
