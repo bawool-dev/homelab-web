@@ -6,7 +6,7 @@
 - 배포: Proxmox VE(pve01) → Ubuntu Server VM → Docker Compose, Nginx, Let's Encrypt
 - 상세 기획서: 노션 '개인 홈랩 웹사이트 개발 요구사항 정의서' 참조
 
-## 2. 현재 진행 상태 (2026-12-28 기준)
+## 2. 현재 진행 상태 (2026-12-29 기준)
 - [완료] 요구사항 정의서 작성
 - [완료] M1-1 화면별 필요 항목 검토 및 4가지 설계 체크포인트 확정
 - [완료] M1-2 MariaDB 11.4 ERD 확정([ERD.md](ERD.md)) 및 Flyway 마이그레이션 SQL 작성(`backend/src/main/resources/db/migration/`)
@@ -66,6 +66,10 @@
   - **AI 보안·한도·예외 방어 심화:** `OpenAiCompatLlmClient` 대소문자 무시·중첩 경계 태그(`<conversation_history>`, `<current_question>`) 반복 제거(`history` + `userMessage`) 및 잘못된 `AI_BASE_URL` 500→503(`AI_UNAVAILABLE`) 변환, `AiDailyQuotaLimiter` 및 `infra/nginx/nginx.conf` IPv6 `/64` 프리픽스 정규화
   - **프론트엔드 프라이버시·세션·스키마 보강:** 로그아웃 및 401 세션 만료 시 `sessionStorage`의 관리자 루이 비공개 대화(`bwlab:louis-chat:v1`) 자동 삭제(`AuthContext`, `AdminLayout`), `adminApi.streamLouisChat` 401 시 `notifyUnauthorized()` 인증 상태 동기화, `heroBuddyStore`·`BuddyChatDrawer` 복원 시 `links`/`citations` 원소 타입 및 내부 경로(`/`) 검증 추가
   - **인프라·DTO 하드닝:** `PostSaveRequest`·`ProjectSaveRequest` 본문 `@Size(max = 200_000)` 추가, Nginx `proxy_hide_header` 중복 보안 헤더 정리 및 `@api_*` 폴백 블록 `Referrer-Policy`/`Permissions-Policy` 일관화, `backup.sh` `umask 077` 선적용 및 `RETENTION_DAYS` 양의 정수 검증, `docker-compose.yml` `nginx` 헬스체크(`nginx.pid` + `nginx -t`) 및 `certbot` `no-new-privileges:true` 추가 — 백엔드 **48/48** (`en_US + UTC`) · 프론트 Vitest **34/34** · 빌드 통과 *(실서버 반영은 집 PC에서 `git pull && ./infra/scripts/deploy.sh` 예정)*
+- [완료] 포트폴리오 쇼케이스 정비 · 최신 10테이블 ERD 동기화 · Dependabot PR 일괄 정리(`2026-12-29`):
+  - **채용 담당자 관점 [README.md](../README.md) 전면 리뉴얼:** 상단 30초 핵심 지표표(`At a Glance`), `og-cover.png` 배너, 3계층 격리 아키텍처, Private Local AI(루이) Zero-Leak 리프레이밍, 단일 노드 선택 이유 및 다중 노드 스케일아웃 확장 전략(`Intentional Trade-offs & Scale-out Path`) 추가
+  - **최신 ERD 문서 동기화:** [ERD.md](ERD.md) · [homelab-erd.html](homelab-erd.html)을 Flyway `V1~V4` 전체 10개 테이블(`ai_query_log` 피드백 + `diary`/`schedule`/`todo` 비공개 스튜디오) 기준으로 최신화(로컬 브라우저 라이트/다크 CSS 변수 폴백 포함)
+  - **Dependabot PR & CI 정비:** `.github/workflows/ci.yml` Actions 메이저 업그레이드(`checkout@v7`·`setup-java@v6`·`setup-node@v7`·`gradle/actions@v6`), 프론트 의존성 5건 마이너/패치 업데이트(`vite 8.4.6`·`typescript 7.1.2`·`lucide-react 1.94.0`·`highlight.js 11.13.0`·`@types/react 19.3.4`, Vitest 34/34 · 빌드 `index.js 133.74 kB` · `npm audit` 취약점 0건), `.github/dependabot.yml` 백엔드 메이저(`org.springframework.boot`·`gradle-wrapper`) 분리 규칙 추가
 - [진행 예정] `CT 101` 64GB 환경 리소스 조정 및 `ai-benchmark.mjs` 실측 비교, **`06. 가상화 전산실 및 통합 관제` Phase 1~4 구축**
 - [미착수] 후속 과제(64GB 환경 Q4 vs Q6/Q8·대형 MoE 모델 비교, VLAN 50 CORP 확장, Spring Boot 4.x 마이그레이션)
 

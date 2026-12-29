@@ -3,18 +3,50 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>홈랩 웹사이트 ERD — 1차 MVP (MariaDB 11.4)</title>
+  <title>BW.lab DB ERD — Flyway V1~V4 (10 Tables · MariaDB 11.4)</title>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
+    :root {
+      --background: #faf8f3;
+      --card: #ffffff;
+      --border: #e5ddd0;
+      --foreground: #2b2520;
+      --muted-foreground: #6e6358;
+      --primary: #4f7958;
+      --primary-foreground: #ffffff;
+      --secondary: #f3ede2;
+      --secondary-foreground: #3f3730;
+      --link: #2563eb;
+      --success: #16a34a;
+      --warning: #d97706;
+      --error: #dc2626;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #171512;
+        --card: #211e1a;
+        --border: #352f29;
+        --foreground: #f4efe8;
+        --muted-foreground: #a99f93;
+        --primary: #7ca884;
+        --primary-foreground: #121712;
+        --secondary: #2b2621;
+        --secondary-foreground: #e8e1d8;
+        --link: #60a5fa;
+        --success: #4ade80;
+        --warning: #fbbf24;
+        --error: #f87171;
+      }
+    }
     .erd-card {
       transition: border-color 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
     }
     .erd-card.is-selected {
       border-color: var(--primary);
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 25%, transparent);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 28%, transparent);
     }
     .erd-card.is-dimmed {
-      opacity: 0.42;
+      opacity: 0.35;
     }
     .rel-path {
       transition: stroke-opacity 150ms ease, stroke-width 150ms ease;
@@ -24,25 +56,26 @@
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
   <div class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
     <!-- Header -->
-    <header class="flex flex-col md:flex-row md:items-end justify-between gap-3 pb-4 border-b border-[var(--border)]">
+    <header class="flex flex-col lg:flex-row lg:items-end justify-between gap-3 pb-4 border-b border-[var(--border)]">
       <div class="space-y-1.5">
         <div class="flex flex-wrap items-center gap-2">
-          <h1 class="text-lg font-bold tracking-tight text-[var(--foreground)]">홈랩 웹사이트 ERD (1차 MVP)</h1>
+          <h1 class="text-lg font-bold tracking-tight text-[var(--foreground)]">BW.lab 최신 DB ERD (V1 ~ V4)</h1>
           <span class="px-2 py-0.5 text-xs font-medium rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)]">MariaDB 11.4</span>
           <span class="px-2 py-0.5 text-xs font-medium rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)]">utf8mb4 · KST</span>
-          <span class="px-2 py-0.5 text-xs font-medium rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)]">6 Tables</span>
+          <span class="px-2 py-0.5 text-xs font-medium rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)]">10 Tables</span>
         </div>
         <p class="text-xs text-[var(--muted-foreground)]">
-          테이블 카드를 클릭하면 하단에서 전체 컬럼·제약조건·인덱스·설계 근거를 확인할 수 있습니다.
+          Flyway SQL(V1~V4) 기준 단일 진실 공급원입니다. 테이블 카드를 클릭하면 하단에서 전체 컬럼·제약조건·인덱스·보안 격리 규칙을 확인할 수 있습니다.
         </p>
       </div>
 
       <!-- Filter Tabs -->
       <div class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-0.5" role="tablist">
-        <button data-filter="all" class="filter-btn px-3 py-1.5 text-xs font-medium rounded-md border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">전체 (6)</button>
-        <button data-filter="content" class="filter-btn px-3 py-1.5 text-xs font-medium rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer">콘텐츠 관계 (4)</button>
-        <button data-filter="system" class="filter-btn px-3 py-1.5 text-xs font-medium rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer">인증·프로필 (2)</button>
-        <button id="toggle-v2" class="px-3 py-1.5 text-xs font-medium rounded-md border border-dashed border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] cursor-pointer">2차 예정(V2) 보기</button>
+        <button data-filter="all" class="filter-btn px-3 py-1.5 text-xs font-medium rounded-md border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">전체 (10)</button>
+        <button data-filter="content" class="filter-btn px-3 py-1.5 text-xs font-medium rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer">공개 CMS · 관계 (4)</button>
+        <button data-filter="system" class="filter-btn px-3 py-1.5 text-xs font-medium rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer">인증 · 프로필 (2)</button>
+        <button data-filter="ai" class="filter-btn px-3 py-1.5 text-xs font-medium rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer">AI 분석 · 피드백 (1)</button>
+        <button data-filter="personal" class="filter-btn px-3 py-1.5 text-xs font-medium rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer">비공개 개인 스튜디오 (3)</button>
       </div>
     </header>
 
@@ -65,67 +98,95 @@
         <span class="inline-block w-5 h-0.5 border-t-2 border-dashed border-[var(--link)]"></span>
         <span>ON DELETE <strong class="text-[var(--foreground)]">SET NULL</strong> (삭제 시 썸네일 자동 해제)</span>
       </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="px-1.5 py-0.5 rounded text-xs font-semibold border border-[var(--error)] text-[var(--error)]">PRIVATE</span> 공개 RAG 원천 차단
+      </span>
     </div>
 
-    <!-- Interactive Diagram Canvas -->
-    <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 overflow-x-auto">
-      <div id="erd-stage" class="relative min-w-[920px] grid grid-cols-3 gap-x-16 gap-y-8 items-start py-2">
-        <!-- SVG Overlay for Relationships -->
+    <!-- Section 1: Core Relational ERD -->
+    <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3 overflow-x-auto">
+      <div class="flex items-center justify-between min-w-[920px]">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">
+          1. 공개 CMS · 포트폴리오 관계도 &amp; 인증/프로필 (Flyway V1 + V2)
+        </h2>
+        <span class="text-xs text-[var(--muted-foreground)]">FK 관계선 3개 · 단일 행 프로필 · 조회수(view_count) 포함</span>
+      </div>
+
+      <div id="erd-stage" class="relative min-w-[920px] grid grid-cols-3 gap-x-16 gap-y-6 items-start py-2">
         <svg id="erd-svg" class="absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true"></svg>
 
-        <!-- Column 1: Referenced Entities (category, media) -->
-        <div class="space-y-8 relative z-10">
+        <div class="space-y-6 relative z-10">
           <div id="card-category"></div>
           <div id="card-media"></div>
         </div>
 
-        <!-- Column 2: Main Content Entities (post, project) -->
-        <div class="space-y-8 relative z-10">
+        <div class="space-y-6 relative z-10">
           <div id="card-post"></div>
           <div id="card-project"></div>
         </div>
 
-        <!-- Column 3: Standalone Entities (profile, admin_user) -->
-        <div class="space-y-8 relative z-10">
-          <div id="card-profile"></div>
+        <div class="space-y-6 relative z-10">
           <div id="card-admin_user"></div>
-        </div>
-      </div>
-
-      <!-- Optional 2nd Phase Preview -->
-      <div id="v2-section" class="hidden mt-5 pt-4 border-t border-dashed border-[var(--border)]">
-        <div class="flex items-center justify-between mb-3">
-          <h2 class="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wider">2차 확장 완료 — V3__personal_management.sql (M6 범위)</h2>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div class="rounded-lg border border-dashed border-[var(--border)] bg-[var(--background)] p-3 space-y-1.5">
-            <div class="flex items-center justify-between">
-              <span class="font-mono text-xs font-bold text-[var(--foreground)]">diary</span>
-              <span class="text-xs text-[var(--muted-foreground)]">FR-031 ~ 032</span>
-            </div>
-            <p class="text-xs text-[var(--muted-foreground)] font-mono">id PK, entry_date UK, title, content(MD), mood, created_at, updated_at</p>
-          </div>
-          <div class="rounded-lg border border-dashed border-[var(--border)] bg-[var(--background)] p-3 space-y-1.5">
-            <div class="flex items-center justify-between">
-              <span class="font-mono text-xs font-bold text-[var(--foreground)]">schedule</span>
-              <span class="text-xs text-[var(--muted-foreground)]">FR-033 ~ 034</span>
-            </div>
-            <p class="text-xs text-[var(--muted-foreground)] font-mono">id PK, title, start_at, end_at (CHECK &gt;= start_at), all_day, memo, created_at, updated_at</p>
-          </div>
-          <div class="rounded-lg border border-dashed border-[var(--border)] bg-[var(--background)] p-3 space-y-1.5">
-            <div class="flex items-center justify-between">
-              <span class="font-mono text-xs font-bold text-[var(--foreground)]">todo</span>
-              <span class="text-xs text-[var(--muted-foreground)]">FR-035 ~ 036</span>
-            </div>
-            <p class="text-xs text-[var(--muted-foreground)] font-mono">id PK, title, due_date, done, done_at, created_at, updated_at</p>
-          </div>
+          <div id="card-profile"></div>
         </div>
       </div>
     </section>
 
-    <!-- Selected Table Detail Inspector -->
-    <section id="detail-panel" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-4">
-      <!-- Rendered by JS -->
+    <!-- Section 2: Standalone Domain Tables -->
+    <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">
+          2. AI 질의·피드백 로그 (V2 + V4) &amp; 비공개 개인 스튜디오 (V3)
+        </h2>
+        <span class="text-xs text-[var(--muted-foreground)]">외래키 없이 독립 운영 · 개인 스튜디오 3개 테이블은 공개 API/RAG에서 완전 격리</span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div id="card-ai_query_log"></div>
+        <div id="card-diary"></div>
+        <div id="card-schedule"></div>
+        <div id="card-todo"></div>
+      </div>
+    </section>
+
+    <!-- Detail Inspector Panel -->
+    <section id="inspector" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[var(--border)]">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-mono uppercase tracking-wider text-[var(--muted-foreground)]">Table Inspector</span>
+          <h3 id="ins-title" class="text-base font-bold font-mono text-[var(--foreground)]"></h3>
+          <span id="ins-version" class="px-2 py-0.5 text-xs font-mono rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)]"></span>
+          <span id="ins-scope" class="px-2 py-0.5 text-xs font-semibold rounded-full border"></span>
+        </div>
+        <p id="ins-summary" class="text-xs text-[var(--muted-foreground)]"></p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2 overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                <th class="py-2 pr-3 font-semibold">컬럼명</th>
+                <th class="py-2 pr-3 font-semibold">타입</th>
+                <th class="py-2 pr-3 font-semibold">속성</th>
+                <th class="py-2 font-semibold">설명</th>
+              </tr>
+            </thead>
+            <tbody id="ins-columns" class="divide-y divide-[var(--border)]"></tbody>
+          </table>
+        </div>
+
+        <div class="space-y-3 text-xs">
+          <div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] space-y-1.5">
+            <h4 class="font-semibold text-[var(--foreground)]">인덱스 &amp; 제약조건</h4>
+            <ul id="ins-constraints" class="space-y-1 text-[var(--muted-foreground)] list-disc list-inside"></ul>
+          </div>
+          <div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] space-y-1.5">
+            <h4 class="font-semibold text-[var(--foreground)]">운영 · 보안 설계 포인트</h4>
+            <p id="ins-note" class="text-[var(--muted-foreground)] leading-relaxed"></p>
+          </div>
+        </div>
+      </div>
     </section>
   </div>
 
@@ -133,400 +194,442 @@
     const TABLES = {
       category: {
         name: 'category',
-        label: 'IT Lab 카테고리',
         group: 'content',
-        badge: 'Seed 3건',
-        reqs: 'FR-011, FR-026',
-        summary: 'IT Lab 게시글 분류용 카테고리. Flyway V1에 기본 3종(홈랩 구축기, 기술 문서, 트러블슈팅)을 넣고, /admin/posts 경량 모달에서 관리합니다.',
+        version: 'V1',
+        scope: 'PUBLIC',
+        summary: 'IT Lab 게시글 카테고리 (초기 Seed 3종: homelab, tech-docs, troubleshooting)',
+        previewCols: ['id', 'name', 'slug', 'sort_order'],
         columns: [
-          { name: 'id', type: 'BIGINT', nullable: false, keys: ['PK'], defaultVal: 'AUTO_INC', note: '기본키' },
-          { name: 'name', type: 'VARCHAR(50)', nullable: false, keys: ['UK'], defaultVal: '-', note: '표시명 (중복 불가)' },
-          { name: 'slug', type: 'VARCHAR(80)', nullable: false, keys: ['UK'], defaultVal: '-', note: 'URL 쿼리용 (?category=homelab)' },
-          { name: 'sort_order', type: 'INT', nullable: false, keys: [], defaultVal: '100', note: '탭 표시 순서 (오름차순)' },
-          { name: 'created_at', type: 'DATETIME', nullable: false, keys: [], defaultVal: 'NOW()', note: '생성 시각 (KST)' },
-          { name: 'updated_at', type: 'DATETIME', nullable: false, keys: [], defaultVal: 'NOW()', note: '수정 시각 (KST)' }
+          { name: 'id', type: 'BIGINT', tags: ['PK'], desc: 'AUTO_INCREMENT 기본키' },
+          { name: 'name', type: 'VARCHAR(50)', tags: ['UK', 'NN'], desc: '카테고리 표시명' },
+          { name: 'slug', type: 'VARCHAR(80)', tags: ['UK', 'NN'], desc: 'URL 슬러그 (영소문자·숫자·하이픈)' },
+          { name: 'sort_order', type: 'INT', tags: ['NN'], desc: '정렬 우선순위 (기본 100)' },
+          { name: 'created_at', type: 'DATETIME', tags: ['NN'], desc: '생성 시각 (KST)' },
+          { name: 'updated_at', type: 'DATETIME', tags: ['NN'], desc: '수정 시각 (KST)' },
         ],
-        indexes: [
-          { name: 'uk_category_name (name)', purpose: '카테고리명 중복 방지 (409)' },
-          { name: 'uk_category_slug (slug)', purpose: '필터 쿼리 조회 및 slug 중복 방지' },
-          { name: 'idx_category_sort_order (sort_order ASC, id ASC)', purpose: 'IT Lab 탭·관리자 목록 정렬' }
+        constraints: [
+          'UK: uk_category_name (name)',
+          'UK: uk_category_slug (slug)',
+          'IDX: idx_category_sort_order (sort_order ASC, id ASC)',
+          'FK 참조됨: post.category_id → ON DELETE RESTRICT',
         ],
-        notes: [
-          'post.category_id와 ON DELETE RESTRICT로 연결되어 게시글이 존재하는 카테고리는 삭제할 수 없습니다(409 CATEGORY_IN_USE).',
-          '초기 데이터: 홈랩 구축기(homelab, 10), 기술 문서(tech-docs, 20), 트러블슈팅(troubleshooting, 30).'
-        ]
+        note: '게시글이 1건이라도 연결된 카테고리는 ON DELETE RESTRICT로 보호되어 409 CATEGORY_IN_USE 응답으로 삭제를 차단합니다.',
       },
       media: {
         name: 'media',
-        label: '업로드 이미지',
         group: 'content',
-        badge: '5MB 제한',
-        reqs: 'FR-028 ~ 030',
-        summary: '서버 로컬 디스크(YYYY/MM/UUID.ext)에 저장된 이미지 메타데이터. Nginx가 /uploads/{file_path}로 정적 서빙합니다.',
+        version: 'V1',
+        scope: 'PUBLIC',
+        summary: '업로드 이미지 메타데이터 (최대 5MB, JPEG/PNG/WebP/GIF 매직 바이트 검증)',
+        previewCols: ['id', 'original_name', 'stored_name', 'content_type', 'file_size'],
         columns: [
-          { name: 'id', type: 'BIGINT', nullable: false, keys: ['PK'], defaultVal: 'AUTO_INC', note: '기본키' },
-          { name: 'original_name', type: 'VARCHAR(255)', nullable: false, keys: [], defaultVal: '-', note: '원본 파일명 (경로 문자 제거)' },
-          { name: 'stored_name', type: 'VARCHAR(255)', nullable: false, keys: ['UK'], defaultVal: '-', note: 'UUID 저장 파일명' },
-          { name: 'file_path', type: 'VARCHAR(500)', nullable: false, keys: ['UK'], defaultVal: '-', note: '업로드 루트 상대 경로 (2026/12/uuid.webp)' },
-          { name: 'content_type', type: 'VARCHAR(100)', nullable: false, keys: ['CHK'], defaultVal: '-', note: 'image/jpeg, png, webp, gif만 허용' },
-          { name: 'file_size', type: 'BIGINT', nullable: false, keys: ['CHK'], defaultVal: '-', note: '1 ~ 5,242,880 bytes (최대 5MB)' },
-          { name: 'created_at', type: 'DATETIME', nullable: false, keys: [], defaultVal: 'NOW()', note: '업로드 시각 (KST)' }
+          { name: 'id', type: 'BIGINT', tags: ['PK'], desc: 'AUTO_INCREMENT 기본키' },
+          { name: 'original_name', type: 'VARCHAR(255)', tags: ['NN'], desc: '원본 파일명 (경로 정규화)' },
+          { name: 'stored_name', type: 'VARCHAR(255)', tags: ['UK', 'NN'], desc: 'UUID 기반 저장 파일명' },
+          { name: 'file_path', type: 'VARCHAR(500)', tags: ['UK', 'NN'], desc: '로컬 업로드 상대 경로 (/uploads/...)' },
+          { name: 'content_type', type: 'VARCHAR(100)', tags: ['NN'], desc: 'MIME 타입 (4종만 허용)' },
+          { name: 'file_size', type: 'BIGINT', tags: ['NN'], desc: '바이트 크기 (1 ~ 5,242,880)' },
+          { name: 'created_at', type: 'DATETIME', tags: ['NN'], desc: '업로드 시각 (KST)' },
         ],
-        indexes: [
-          { name: 'uk_media_stored_name (stored_name)', purpose: 'UUID 파일명 유일성 보장' },
-          { name: 'uk_media_file_path (file_path)', purpose: '정적 경로 유일성 보장' },
-          { name: 'idx_media_created_at (created_at DESC, id DESC)', purpose: '/admin/media 최신순 목록 조회' }
+        constraints: [
+          'UK: uk_media_stored_name, uk_media_file_path',
+          'IDX: idx_media_created_at (created_at DESC, id DESC)',
+          'CHECK: file_size > 0 AND file_size <= 5242880',
+          'CHECK: content_type IN (jpeg, png, webp, gif)',
+          'FK 참조됨: post/project.thumbnail_id → ON DELETE SET NULL',
         ],
-        notes: [
-          'post.thumbnail_id, project.thumbnail_id 모두 ON DELETE SET NULL로 연결되어 삭제 확정 시 썸네일 참조가 자동 해제됩니다.',
-          '대표 이미지로 사용 중인 경우 1차 DELETE 호출은 409 MEDIA_IN_USE로 경고하고, 모달 확인 후 ?force=true로 삭제합니다.',
-          '디스크 파일 삭제는 DB 트랜잭션 커밋 이후(afterCommit)에 실행해 롤백 시 파일 유실을 방지합니다.'
-        ]
+        note: '사용 중인 이미지 삭제 시 1차로 409 MEDIA_IN_USE와 참조 목록을 반환하고, 관리자 확인(?force=true) 시 썸네일 FK를 NULL 해제한 뒤 디스크 파일을 삭제합니다.',
       },
       post: {
         name: 'post',
-        label: 'IT Lab 게시글',
         group: 'content',
-        badge: '발행일순',
-        reqs: 'FR-006, 010~013, 020~023',
-        summary: '홈랩 구축기·기술 문서·트러블슈팅 게시글. project와 테이블·도메인·API·화면을 완전 분리합니다.',
+        version: 'V1 + V2',
+        scope: 'PUBLIC (PUBLISHED)',
+        summary: 'IT Lab 기술 블로그 게시글 (초안 DRAFT는 공개 API·RAG·Sitemap에서 원천 차단)',
+        previewCols: ['id', 'category_id', 'thumbnail_id', 'title', 'slug', 'status', 'view_count'],
         columns: [
-          { name: 'id', type: 'BIGINT', nullable: false, keys: ['PK'], defaultVal: 'AUTO_INC', note: '기본키' },
-          { name: 'category_id', type: 'BIGINT', nullable: false, keys: ['FK'], defaultVal: '-', note: '→ category.id (ON DELETE RESTRICT)' },
-          { name: 'thumbnail_id', type: 'BIGINT', nullable: true, keys: ['FK'], defaultVal: 'NULL', note: '→ media.id (ON DELETE SET NULL)' },
-          { name: 'title', type: 'VARCHAR(200)', nullable: false, keys: [], defaultVal: '-', note: '게시글 제목' },
-          { name: 'slug', type: 'VARCHAR(150)', nullable: false, keys: ['UK'], defaultVal: '-', note: 'URL 슬러그 (^[a-z0-9-]+$)' },
-          { name: 'summary', type: 'VARCHAR(500)', nullable: true, keys: [], defaultVal: 'NULL', note: '요약 (목록 카드·검색·SEO)' },
-          { name: 'content', type: 'MEDIUMTEXT', nullable: false, keys: [], defaultVal: '-', note: 'Markdown 본문 (최대 16MB)' },
-          { name: 'status', type: 'VARCHAR(20)', nullable: false, keys: ['CHK'], defaultVal: "'DRAFT'", note: 'DRAFT | PUBLISHED' },
-          { name: 'published_at', type: 'DATETIME', nullable: true, keys: [], defaultVal: 'NULL', note: '최초 발행 시각 (재발행 시 유지)' },
-          { name: 'created_at', type: 'DATETIME', nullable: false, keys: [], defaultVal: 'NOW()', note: '생성 시각 (KST)' },
-          { name: 'updated_at', type: 'DATETIME', nullable: false, keys: [], defaultVal: 'NOW()', note: '수정 시각 (KST)' }
+          { name: 'id', type: 'BIGINT', tags: ['PK'], desc: 'AUTO_INCREMENT 기본키' },
+          { name: 'category_id', type: 'BIGINT', tags: ['FK', 'NN'], desc: 'category.id (ON DELETE RESTRICT)' },
+          { name: 'thumbnail_id', type: 'BIGINT', tags: ['FK'], desc: 'media.id (ON DELETE SET NULL)' },
+          { name: 'title', type: 'VARCHAR(200)', tags: ['NN'], desc: '게시글 제목' },
+          { name: 'slug', type: 'VARCHAR(150)', tags: ['UK', 'NN'], desc: '공개 URL 슬러그' },
+          { name: 'summary', type: 'VARCHAR(500)', tags: [], desc: '목록 요약문' },
+          { name: 'content', type: 'MEDIUMTEXT', tags: ['NN'], desc: '마크다운 본문 (DTO 최대 200,000자)' },
+          { name: 'status', type: 'VARCHAR(20)', tags: ['NN'], desc: 'DRAFT | PUBLISHED' },
+          { name: 'published_at', type: 'DATETIME', tags: [], desc: '최초 발행 시각 (재발행 시 보존)' },
+          { name: 'view_count', type: 'BIGINT', tags: ['NN', 'V2'], desc: '방문자 조회수 (updated_at 미변경)' },
+          { name: 'created_at', type: 'DATETIME', tags: ['NN'], desc: '생성 시각 (KST)' },
+          { name: 'updated_at', type: 'DATETIME', tags: ['NN'], desc: '수정 시각 (KST)' },
         ],
-        indexes: [
-          { name: 'uk_post_slug (slug)', purpose: '상세 조회 (/lab/{slug}) 및 중복 검증' },
-          { name: 'idx_post_public_list (status, published_at DESC, id DESC)', purpose: 'Home 최신 5건, /lab 공개 목록, 이전/다음 글' },
-          { name: 'idx_post_public_category (status, category_id, published_at DESC, id DESC)', purpose: '/lab?category= 필터 조회' },
-          { name: 'idx_post_admin_updated (updated_at DESC, id DESC)', purpose: '관리자 목록 및 대시보드 최근 수정 5건' },
-          { name: 'idx_post_category / idx_post_thumbnail', purpose: 'FK 및 삭제 전 참조 여부 조회' }
+        constraints: [
+          'UK: uk_post_slug (slug)',
+          'FK: category_id → category(id) RESTRICT',
+          'FK: thumbnail_id → media(id) SET NULL',
+          'IDX: idx_post_public_list (status, published_at DESC, id DESC)',
+          'IDX: idx_post_public_category (status, category_id, published_at DESC, id DESC)',
+          'CHECK: status IN (DRAFT, PUBLISHED)',
         ],
-        notes: [
-          '공개 정렬: published_at DESC, id DESC / 관리자 정렬: updated_at DESC, id DESC.',
-          '초안(DRAFT) 게시글은 공개 목록·상세·Home 어디에도 노출되지 않으며 직접 접근 시 404를 반환합니다.'
-        ]
+        note: '공개 AI 버디 RAG는 status = PUBLISHED 게시글만 스캔해 소제목(#~###)·750자 청크 단위로 검색·인용합니다. 조회수 증가는 updated_at을 덮어쓰지 않도록 별도 JPQL로 갱신합니다.',
       },
       project: {
         name: 'project',
-        label: '포트폴리오 프로젝트',
         group: 'content',
-        badge: '수동순서 + 최신순',
-        reqs: 'FR-005, 014~015, 024~025',
-        summary: '개발(DEV)·인프라(INFRA) 프로젝트 포트폴리오. sort_order ASC, id DESC(기본값 100)로 대표작 상단 고정과 최신순을 함께 지원합니다.',
+        version: 'V1 + V2',
+        scope: 'PUBLIC (visible=true)',
+        summary: '포트폴리오 프로젝트 (DEV/INFRA 분류, 대표작 Home 노출 및 sort_order 제어)',
+        previewCols: ['id', 'thumbnail_id', 'title', 'slug', 'type', 'featured', 'visible', 'view_count'],
         columns: [
-          { name: 'id', type: 'BIGINT', nullable: false, keys: ['PK'], defaultVal: 'AUTO_INC', note: '기본키' },
-          { name: 'thumbnail_id', type: 'BIGINT', nullable: true, keys: ['FK'], defaultVal: 'NULL', note: '→ media.id (ON DELETE SET NULL)' },
-          { name: 'title', type: 'VARCHAR(200)', nullable: false, keys: [], defaultVal: '-', note: '프로젝트명' },
-          { name: 'slug', type: 'VARCHAR(150)', nullable: false, keys: ['UK'], defaultVal: '-', note: 'URL 슬러그 (^[a-z0-9-]+$)' },
-          { name: 'type', type: 'VARCHAR(20)', nullable: false, keys: ['CHK'], defaultVal: '-', note: 'DEV | INFRA' },
-          { name: 'summary', type: 'VARCHAR(500)', nullable: false, keys: [], defaultVal: '-', note: '카드·Home 요약' },
-          { name: 'content', type: 'MEDIUMTEXT', nullable: false, keys: [], defaultVal: '-', note: 'Markdown 상세 본문' },
-          { name: 'tech_stack', type: 'JSON', nullable: false, keys: [], defaultVal: "'[]'", note: '기술 스택 배열 (["Java 17", ...])' },
-          { name: 'role', type: 'VARCHAR(100)', nullable: true, keys: [], defaultVal: 'NULL', note: '담당 역할' },
-          { name: 'start_date', type: 'DATE', nullable: true, keys: [], defaultVal: 'NULL', note: '시작일' },
-          { name: 'end_date', type: 'DATE', nullable: true, keys: ['CHK'], defaultVal: 'NULL', note: '종료일 (NULL=진행 중, >= start_date)' },
-          { name: 'github_url', type: 'VARCHAR(500)', nullable: true, keys: [], defaultVal: 'NULL', note: 'GitHub 저장소 URL' },
-          { name: 'demo_url', type: 'VARCHAR(500)', nullable: true, keys: [], defaultVal: 'NULL', note: '데모/서비스 URL' },
-          { name: 'featured', type: 'TINYINT(1)', nullable: false, keys: [], defaultVal: '0', note: 'Home 대표 노출 여부' },
-          { name: 'visible', type: 'TINYINT(1)', nullable: false, keys: [], defaultVal: '0', note: '공개 여부 (기본값 0: 비공개)' },
-          { name: 'sort_order', type: 'INT', nullable: false, keys: [], defaultVal: '100', note: '노출 순서 (작을수록 상단)' },
-          { name: 'created_at', type: 'DATETIME', nullable: false, keys: [], defaultVal: 'NOW()', note: '생성 시각 (KST)' },
-          { name: 'updated_at', type: 'DATETIME', nullable: false, keys: [], defaultVal: 'NOW()', note: '수정 시각 (KST)' }
+          { name: 'id', type: 'BIGINT', tags: ['PK'], desc: 'AUTO_INCREMENT 기본키' },
+          { name: 'thumbnail_id', type: 'BIGINT', tags: ['FK'], desc: 'media.id (ON DELETE SET NULL)' },
+          { name: 'title', type: 'VARCHAR(200)', tags: ['NN'], desc: '프로젝트명' },
+          { name: 'slug', type: 'VARCHAR(150)', tags: ['UK', 'NN'], desc: '공개 URL 슬러그' },
+          { name: 'type', type: 'VARCHAR(20)', tags: ['NN'], desc: 'DEV | INFRA' },
+          { name: 'summary', type: 'VARCHAR(500)', tags: ['NN'], desc: '한 줄 요약' },
+          { name: 'content', type: 'MEDIUMTEXT', tags: ['NN'], desc: '마크다운 상세 본문 (DTO 최대 200,000자)' },
+          { name: 'tech_stack', type: 'LONGTEXT', tags: ['NN'], desc: '기술 스택 JSON 배열' },
+          { name: 'role', type: 'VARCHAR(100)', tags: [], desc: '담당 역할' },
+          { name: 'start_date / end_date', type: 'DATE', tags: [], desc: '진행 기간 (end_date >= start_date)' },
+          { name: 'github_url / demo_url', type: 'VARCHAR(500)', tags: [], desc: '외부 링크 (http/https만 허용)' },
+          { name: 'featured / visible', type: 'BOOLEAN', tags: ['NN'], desc: '대표작 여부 / 공개 여부' },
+          { name: 'sort_order', type: 'INT', tags: ['NN'], desc: '정렬 순서 (기본 100, ASC)' },
+          { name: 'view_count', type: 'BIGINT', tags: ['NN', 'V2'], desc: '방문자 조회수' },
+          { name: 'created_at / updated_at', type: 'DATETIME', tags: ['NN'], desc: '생성/수정 시각 (KST)' },
         ],
-        indexes: [
-          { name: 'uk_project_slug (slug)', purpose: '상세 조회 (/projects/{slug}) 및 중복 검증' },
-          { name: 'idx_project_home_featured (visible, featured, sort_order ASC, id DESC)', purpose: 'Home 대표 프로젝트 최대 3건 조회' },
-          { name: 'idx_project_public_list (visible, sort_order ASC, id DESC)', purpose: '/projects 전체 공개 목록' },
-          { name: 'idx_project_public_type (visible, type, sort_order ASC, id DESC)', purpose: '/projects?type=dev|infra 필터 목록' },
-          { name: 'idx_project_admin_updated / idx_project_thumbnail', purpose: '대시보드 최근 수정 5건 및 미디어 삭제 참조 확인' }
+        constraints: [
+          'UK: uk_project_slug (slug)',
+          'FK: thumbnail_id → media(id) SET NULL',
+          'IDX: idx_project_home_featured (visible, featured, sort_order ASC, id DESC)',
+          'IDX: idx_project_public_type (visible, type, sort_order ASC, id DESC)',
+          'CHECK: type IN (DEV, INFRA), end_date >= start_date',
         ],
-        notes: [
-          'sort_order 기본값이 100이므로 순서를 따로 지정하지 않으면 최신 등록순(id DESC)이 되고, 핵심 대표작만 1, 2, 3으로 올릴 수 있습니다.',
-          'visible 기본값이 0(비공개)이라 작성 도중 의도치 않은 공개 노출을 방지합니다.'
-        ]
-      },
-      profile: {
-        name: 'profile',
-        label: '개인 프로필 (단일 행)',
-        group: 'system',
-        badge: 'id = 1 고정',
-        reqs: 'FR-004, 007~009, 027',
-        summary: 'Home 소개·핵심 역량과 About 자기소개·경력·기술 스택·연락처를 통합 관리하는 단일 행(Singleton) 테이블입니다.',
-        columns: [
-          { name: 'id', type: 'BIGINT', nullable: false, keys: ['PK', 'CHK'], defaultVal: '1', note: 'CHECK (id = 1) 단일 행 강제' },
-          { name: 'name', type: 'VARCHAR(100)', nullable: false, keys: [], defaultVal: '-', note: '이름 (Home·About·푸터)' },
-          { name: 'headline', type: 'VARCHAR(255)', nullable: false, keys: [], defaultVal: '-', note: '한 줄 소개 (Home 상단)' },
-          { name: 'core_competencies', type: 'JSON', nullable: false, keys: [], defaultVal: "'[]'", note: 'Home 핵심 역량 1~5개 [{title, description}]' },
-          { name: 'intro', type: 'TEXT', nullable: false, keys: [], defaultVal: '-', note: 'About 자기소개 (Markdown)' },
-          { name: 'career', type: 'TEXT', nullable: false, keys: [], defaultVal: '-', note: 'About 경력 (Markdown)' },
-          { name: 'skills', type: 'JSON', nullable: false, keys: [], defaultVal: "'[]'", note: '분야별 기술 스택 [{category, items[]}]' },
-          { name: 'email', type: 'VARCHAR(255)', nullable: true, keys: [], defaultVal: 'NULL', note: '연락처 이메일 (비어 있으면 미노출)' },
-          { name: 'github_url', type: 'VARCHAR(500)', nullable: true, keys: [], defaultVal: 'NULL', note: 'GitHub URL (비어 있으면 미노출)' },
-          { name: 'created_at', type: 'DATETIME', nullable: false, keys: [], defaultVal: 'NOW()', note: '생성 시각 (KST)' },
-          { name: 'updated_at', type: 'DATETIME', nullable: false, keys: [], defaultVal: 'NOW()', note: '수정 시각 (KST)' }
-        ],
-        indexes: [
-          { name: 'PRIMARY KEY (id)', purpose: '단일 행 조회 (id = 1)' }
-        ],
-        notes: [
-          'Flyway V1에서 기본 1행을 Seed하므로 초기 배포 직후에도 Home/About이 404 없이 정상 표시됩니다.',
-          '추가 외부 링크(extra_links)나 프로필 사진(avatar_media_id)은 1차에서 제외하고 추후 필요 시 Flyway 마이그레이션으로 확장합니다.'
-        ]
+        note: 'Home 화면은 visible=true AND featured=true 상위 3건만 노출합니다. visible=false 프로젝트는 공개 API·RAG·Sitemap에서 완전히 제외됩니다.',
       },
       admin_user: {
         name: 'admin_user',
-        label: '관리자 계정 (1인)',
         group: 'system',
-        badge: 'BCrypt · 잠금',
-        reqs: 'FR-016~019, NFR-001, 004',
-        summary: '관리자 1인 로그인 인증 및 5회 연속 실패 시 10분 계정 잠금을 관리합니다.',
+        version: 'V1',
+        scope: 'PRIVATE',
+        summary: '관리자 1인 인증 계정 (환경변수 최초 1회 부트스트랩, 5회 실패 시 10분 잠금)',
+        previewCols: ['id', 'username', 'password_hash', 'failed_count', 'locked_until'],
         columns: [
-          { name: 'id', type: 'BIGINT', nullable: false, keys: ['PK'], defaultVal: 'AUTO_INC', note: '기본키' },
-          { name: 'username', type: 'VARCHAR(50)', nullable: false, keys: ['UK'], defaultVal: '-', note: '관리자 로그인 아이디' },
-          { name: 'password_hash', type: 'VARCHAR(255)', nullable: false, keys: [], defaultVal: '-', note: 'BCrypt 해시 ($2a$/$2b$), 평문 금지' },
-          { name: 'failed_count', type: 'INT', nullable: false, keys: ['CHK'], defaultVal: '0', note: '연속 실패 횟수 (>= 0, 5회 시 잠금)' },
-          { name: 'locked_until', type: 'DATETIME', nullable: true, keys: [], defaultVal: 'NULL', note: '10분 잠금 해제 시각' },
-          { name: 'last_login_at', type: 'DATETIME', nullable: true, keys: [], defaultVal: 'NULL', note: '마지막 로그인 시각' },
-          { name: 'created_at', type: 'DATETIME', nullable: false, keys: [], defaultVal: 'NOW()', note: '생성 시각 (KST)' },
-          { name: 'updated_at', type: 'DATETIME', nullable: false, keys: [], defaultVal: 'NOW()', note: '수정 시각 (KST)' }
+          { name: 'id', type: 'BIGINT', tags: ['PK'], desc: 'AUTO_INCREMENT 기본키' },
+          { name: 'username', type: 'VARCHAR(50)', tags: ['UK', 'NN'], desc: '관리자 로그인 아이디' },
+          { name: 'password_hash', type: 'VARCHAR(255)', tags: ['NN'], desc: 'BCrypt 단방향 해시' },
+          { name: 'failed_count', type: 'INT', tags: ['NN'], desc: '연속 로그인 실패 횟수 (>= 0)' },
+          { name: 'locked_until', type: 'DATETIME', tags: [], desc: '5회 실패 시 10분 잠금 만료 시각' },
+          { name: 'last_login_at', type: 'DATETIME', tags: [], desc: '마지막 로그인 성공 시각' },
+          { name: 'created_at / updated_at', type: 'DATETIME', tags: ['NN'], desc: '생성/수정 시각 (KST)' },
         ],
-        indexes: [
-          { name: 'uk_admin_user_username (username)', purpose: '로그인 조회 및 아이디 유일성 보장' }
+        constraints: [
+          'UK: uk_admin_user_username (username)',
+          'CHECK: failed_count >= 0',
+          'JPA Lock: @Lock(PESSIMISTIC_WRITE) 동시 로그인 실패 경쟁 방지',
         ],
-        notes: [
-          '보안 원칙(NFR-004)에 따라 V1__init.sql에는 초기 계정을 하드코딩하지 않고, 앱 기동 시 환경변수(ADMIN_USERNAME, ADMIN_INITIAL_PASSWORD)로 1회 생성합니다.',
-          '로그인 실패 시 아이디/비밀번호 중 어느 쪽이 틀렸는지 구분하지 않고 동일 메시지를 반환합니다.'
-        ]
-      }
+        note: '초기 계정은 SQL에 하드코딩하지 않고 ADMIN_USERNAME / ADMIN_INITIAL_PASSWORD 환경변수로 최초 1회만 생성합니다. 로그인 성공 시 XSRF-TOKEN을 회전합니다.',
+      },
+      profile: {
+        name: 'profile',
+        group: 'system',
+        version: 'V1',
+        scope: 'PUBLIC',
+        summary: '운영자 단일 프로필 행 (id = 1 고정, Home·About·AI RAG 공통 데이터)',
+        previewCols: ['id', 'name', 'headline', 'core_competencies', 'skills'],
+        columns: [
+          { name: 'id', type: 'BIGINT', tags: ['PK'], desc: '단일 행 고정 (CHECK id = 1)' },
+          { name: 'name', type: 'VARCHAR(100)', tags: ['NN'], desc: '표시 이름 (BW)' },
+          { name: 'headline', type: 'VARCHAR(255)', tags: ['NN'], desc: '홈 히어로 한 줄 소개' },
+          { name: 'core_competencies', type: 'LONGTEXT', tags: ['NN'], desc: '핵심 역량 JSON ({title, description}[])' },
+          { name: 'intro', type: 'TEXT', tags: ['NN'], desc: 'About 자기소개 마크다운' },
+          { name: 'career', type: 'TEXT', tags: ['NN'], desc: '경력/이력 마크다운 (RAG 경력 질문 시 조건부 주입)' },
+          { name: 'skills', type: 'LONGTEXT', tags: ['NN'], desc: '기술 스택 그룹 JSON ({category, items}[])' },
+          { name: 'email / github_url', type: 'VARCHAR', tags: [], desc: '공개 연락처 / GitHub URL' },
+          { name: 'created_at / updated_at', type: 'DATETIME', tags: ['NN'], desc: '생성/수정 시각 (KST)' },
+        ],
+        constraints: [
+          'PK: id',
+          'CHECK: chk_profile_singleton (id = 1)',
+          'DTO 검증: intro/career @Size(max = 20000)',
+        ],
+        note: '관리자(/admin/profile)에서 수정하면 Home 핵심 역량, About 페이지, 공개 AI 버디 프로필 컨텍스트에 즉시 반영됩니다.',
+      },
+      ai_query_log: {
+        name: 'ai_query_log',
+        group: 'ai',
+        version: 'V2 + V4',
+        scope: 'ADMIN ANALYTICS',
+        summary: '공개 AI 버디 질의·답변·참고문서·모델 성능·👍/👎 피드백 로그 (IP 비저장, 90일 자동 정리)',
+        previewCols: ['id', 'buddy_id', 'model_name', 'status', 'latency_ms', 'feedback'],
+        columns: [
+          { name: 'id', type: 'BIGINT', tags: ['PK'], desc: 'AUTO_INCREMENT 기본키' },
+          { name: 'buddy_id', type: 'VARCHAR(20)', tags: ['NN'], desc: '확정 버디 (buggy | lumo | pip)' },
+          { name: 'model_name', type: 'VARCHAR(120)', tags: ['NN'], desc: '응답 생성 로컬 LLM 모델명' },
+          { name: 'question', type: 'VARCHAR(500)', tags: ['NN'], desc: '방문자 질문 원문 (최대 500자)' },
+          { name: 'answer', type: 'TEXT', tags: ['V4'], desc: '생성된 답변 전문 (최대 2,000자)' },
+          { name: 'referenced_slugs', type: 'VARCHAR(300)', tags: ['V4'], desc: 'RAG 참고 문서 슬러그 목록' },
+          { name: 'status', type: 'VARCHAR(30)', tags: ['NN'], desc: 'SUCCESS | ERROR (BUSY/429 미적재)' },
+          { name: 'feedback', type: 'VARCHAR(10)', tags: ['V4'], desc: 'UP | DOWN | NULL' },
+          { name: 'feedback_token', type: 'VARCHAR(36)', tags: ['V4'], desc: 'UUID 피드백 검증 토큰 (상수 시간 비교)' },
+          { name: 'latency_ms', type: 'INT', tags: ['NN'], desc: '전체 응답 소요 시간 (ms)' },
+          { name: 'admin_request', type: 'BOOLEAN', tags: ['NN'], desc: '관리자 공개 테스트 여부' },
+          { name: 'created_at', type: 'DATETIME', tags: ['NN'], desc: '질의 시각 (매일 03:30 90일 초과분 자동 삭제)' },
+        ],
+        constraints: [
+          'IDX: idx_ai_query_log_created_at (created_at)',
+          'IDX: idx_ai_query_log_model_name (model_name)',
+          'IDX: idx_ai_query_log_buddy_id (buddy_id)',
+          'IDX: idx_ai_query_log_feedback (feedback) [V4]',
+        ],
+        note: '방문자 IP는 DB에 절대 저장하지 않으며, 관리자 전용 루이(Louis) 프라이빗 대화(/api/v1/admin/ai/chat/stream)는 이 테이블에 기록하지 않아 완전 격리됩니다.',
+      },
+      diary: {
+        name: 'diary',
+        group: 'personal',
+        version: 'V3',
+        scope: 'PRIVATE',
+        summary: '관리자 전용 날짜별 다이어리 (1일 1건 유니크, 기분 태그 및 캘린더 연동)',
+        previewCols: ['id', 'entry_date', 'title', 'mood'],
+        columns: [
+          { name: 'id', type: 'BIGINT', tags: ['PK'], desc: 'AUTO_INCREMENT 기본키' },
+          { name: 'entry_date', type: 'DATE', tags: ['UK', 'NN'], desc: '작성 일자 (하루 1건 제한)' },
+          { name: 'title', type: 'VARCHAR(200)', tags: ['NN'], desc: '일기 제목' },
+          { name: 'content', type: 'MEDIUMTEXT', tags: ['NN'], desc: '일기 마크다운 본문' },
+          { name: 'mood', type: 'VARCHAR(30)', tags: [], desc: '기분 태그 (GREAT | GOOD | NEUTRAL | TIRED | BAD)' },
+          { name: 'created_at / updated_at', type: 'DATETIME', tags: ['NN'], desc: '생성/수정 시각 (KST)' },
+        ],
+        constraints: [
+          'UK: uk_diary_entry_date (entry_date) — 중복 시 409',
+        ],
+        note: '관리자 인증 + Cloudflare Access 이중 보호 구역에서만 접근 가능하며, 로컬 Private AI 비서(루이) 주간 회고/자유 대화(옵션 ON 시)에만 내부 LAN 추론으로 참조됩니다.',
+      },
+      schedule: {
+        name: 'schedule',
+        group: 'personal',
+        version: 'V3',
+        scope: 'PRIVATE',
+        summary: '관리자 전용 캘린더 일정 (MariaDB DATETIME(0) 반열린 구간 [start, nextDay) 조회)',
+        previewCols: ['id', 'title', 'start_at', 'end_at', 'all_day'],
+        columns: [
+          { name: 'id', type: 'BIGINT', tags: ['PK'], desc: 'AUTO_INCREMENT 기본키' },
+          { name: 'title', type: 'VARCHAR(200)', tags: ['NN'], desc: '일정 제목' },
+          { name: 'start_at', type: 'DATETIME', tags: ['NN'], desc: '시작 일시 (KST)' },
+          { name: 'end_at', type: 'DATETIME', tags: ['NN'], desc: '종료 일시 (end_at >= start_at)' },
+          { name: 'all_day', type: 'BOOLEAN', tags: ['NN'], desc: '종일 일정 여부' },
+          { name: 'memo', type: 'TEXT', tags: [], desc: '일정 메모' },
+          { name: 'created_at / updated_at', type: 'DATETIME', tags: ['NN'], desc: '생성/수정 시각 (KST)' },
+        ],
+        constraints: [
+          'IDX: idx_schedule_range (start_at ASC, end_at ASC)',
+          'CHECK: chk_schedule_time (end_at >= start_at)',
+        ],
+        note: '월간 조회 시 LocalTime.MAX 반올림으로 다음 달 1일 00:00 일정이 섞이는 버그를 막기 위해 반열린 구간(start_at < nextDayStart) 쿼리를 사용합니다.',
+      },
+      todo: {
+        name: 'todo',
+        group: 'personal',
+        version: 'V3',
+        scope: 'PRIVATE',
+        summary: '관리자 전용 할 일(TODO) — 우선순위·마감일·완료 시각 관리 및 캘린더 통합 노출',
+        previewCols: ['id', 'title', 'due_date', 'priority', 'done'],
+        columns: [
+          { name: 'id', type: 'BIGINT', tags: ['PK'], desc: 'AUTO_INCREMENT 기본키' },
+          { name: 'title', type: 'VARCHAR(200)', tags: ['NN'], desc: '할 일 내용' },
+          { name: 'due_date', type: 'DATE', tags: [], desc: '마감일 (캘린더 자동 연동)' },
+          { name: 'priority', type: 'VARCHAR(16)', tags: ['NN'], desc: 'HIGH | MEDIUM | LOW (기본 MEDIUM)' },
+          { name: 'done', type: 'BOOLEAN', tags: ['NN'], desc: '완료 여부 (기본 FALSE)' },
+          { name: 'done_at', type: 'DATETIME', tags: [], desc: '완료 처리 시각 (주간 회고 집계 기준)' },
+          { name: 'created_at / updated_at', type: 'DATETIME', tags: ['NN'], desc: '생성/수정 시각 (KST)' },
+        ],
+        constraints: [
+          'IDX: idx_todo_done_due (done ASC, due_date ASC, id DESC)',
+          'CHECK: chk_todo_priority (priority IN (HIGH, MEDIUM, LOW))',
+        ],
+        note: '루이 AI 비서의 자연어 메모 추출(/admin/assistant)로 일정·TODO 초안 카드를 생성해 바로 저장할 수 있습니다.',
+      },
     };
 
     const RELATIONS = [
-      { from: 'category', to: 'post', label: '1 : N  RESTRICT', rule: 'restrict', field: 'category_id' },
-      { from: 'media', to: 'post', label: '0..1 : N  SET NULL', rule: 'setnull', field: 'thumbnail_id' },
-      { from: 'media', to: 'project', label: '0..1 : N  SET NULL', rule: 'setnull', field: 'thumbnail_id' }
+      { from: 'category', to: 'post', type: 'restrict', label: '1:N RESTRICT' },
+      { from: 'media', to: 'post', type: 'setnull', label: '1:N SET NULL' },
+      { from: 'media', to: 'project', type: 'setnull', label: '1:N SET NULL' },
     ];
 
-    let selectedTable = 'post';
+    let selectedId = 'post';
     let currentFilter = 'all';
 
-    function renderKeyBadges(keys) {
-      return keys.map(k => {
-        if (k === 'PK') return '<span class="px-1.5 py-0.5 rounded font-mono text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">PK</span>';
-        if (k === 'FK') return '<span class="px-1.5 py-0.5 rounded font-mono text-xs font-semibold border border-[var(--warning)] text-[var(--warning)]">FK</span>';
-        if (k === 'UK') return '<span class="px-1.5 py-0.5 rounded font-mono text-xs font-semibold border border-[var(--border)] text-[var(--foreground)]">UK</span>';
-        return '<span class="px-1.5 py-0.5 rounded font-mono text-xs border border-[var(--border)] text-[var(--muted-foreground)]">CHK</span>';
-      }).join(' ');
+    function renderTag(tag) {
+      if (tag === 'PK') {
+        return '<span class="px-1.5 py-0.5 rounded font-mono text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">PK</span>';
+      }
+      if (tag === 'FK') {
+        return '<span class="px-1.5 py-0.5 rounded font-mono text-xs font-semibold border border-[var(--warning)] text-[var(--warning)]">FK</span>';
+      }
+      if (tag === 'UK') {
+        return '<span class="px-1.5 py-0.5 rounded font-mono text-xs font-semibold border border-[var(--border)] text-[var(--foreground)]">UK</span>';
+      }
+      if (tag === 'V2' || tag === 'V4') {
+        return `<span class="px-1.5 py-0.5 rounded font-mono text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)]">${tag}</span>`;
+      }
+      return `<span class="text-xs font-mono text-[var(--muted-foreground)]">${tag}</span>`;
     }
 
-    function renderCard(key) {
-      const t = TABLES[key];
-      const isSelected = selectedTable === key;
-      const isDimmed = currentFilter !== 'all' && t.group !== currentFilter;
-      const previewCols = t.columns.slice(0, 9);
-      const hiddenCount = t.columns.length - previewCols.length;
+    function renderCard(t) {
+      const isPrivate = t.scope === 'PRIVATE';
+      const scopeBadge = isPrivate
+        ? '<span class="px-1.5 py-0.5 rounded text-xs font-semibold border border-[var(--error)] text-[var(--error)]">PRIVATE</span>'
+        : `<span class="px-1.5 py-0.5 rounded text-xs font-mono bg-[var(--secondary)] text-[var(--secondary-foreground)]">${t.version}</span>`;
+
+      const rows = t.previewCols.map((colName) => {
+        const col = t.columns.find((c) => c.name === colName) || { name: colName, type: '', tags: [] };
+        const badges = col.tags.filter((x) => x !== 'NN').map(renderTag).join(' ');
+        return `
+          <div class="flex items-center justify-between gap-2 py-1 text-xs">
+            <span class="font-mono text-[var(--foreground)] truncate">${col.name}</span>
+            <span class="flex items-center gap-1 shrink-0">${badges}<span class="font-mono text-[var(--muted-foreground)]">${col.type}</span></span>
+          </div>
+        `;
+      }).join('');
+
+      const extraCount = t.columns.length - t.previewCols.length;
+      const footer = extraCount > 0
+        ? `<div class="pt-1.5 mt-1 border-t border-[var(--border)] text-xs text-[var(--muted-foreground)]">+ ${extraCount}개 컬럼 더 보기</div>`
+        : '';
 
       return `
-        <button type="button" data-table="${key}" class="erd-card w-full text-left rounded-lg border border-[var(--border)] bg-[var(--background)] overflow-hidden cursor-pointer ${isSelected ? 'is-selected' : ''} ${isDimmed ? 'is-dimmed' : ''}">
-          <div class="px-3 py-2 bg-[var(--secondary)] border-b border-[var(--border)] flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2 min-w-0">
-              <span class="font-mono text-xs font-bold text-[var(--foreground)] truncate">${t.name}</span>
-              <span class="text-xs text-[var(--muted-foreground)] truncate">${t.label}</span>
-            </div>
-            <span class="shrink-0 px-1.5 py-0.5 rounded text-xs font-medium bg-[var(--card)] text-[var(--muted-foreground)] border border-[var(--border)]">${t.badge}</span>
+        <button type="button" data-table="${t.name}"
+          class="erd-card w-full text-left rounded-lg border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] p-3 cursor-pointer">
+          <div class="flex items-center justify-between gap-2 pb-2 mb-1.5 border-b border-[var(--border)]">
+            <span class="font-mono text-sm font-bold text-[var(--foreground)]">${t.name}</span>
+            ${scopeBadge}
           </div>
-          <ul class="divide-y divide-[var(--card-border)] px-3 py-1">
-            ${previewCols.map(c => `
-              <li class="py-1 flex items-center justify-between gap-2 text-xs">
-                <div class="flex items-center gap-1.5 min-w-0">
-                  <span class="font-mono ${c.keys.includes('PK') || c.keys.includes('FK') ? 'font-semibold text-[var(--foreground)]' : 'text-[var(--foreground)]'} truncate">${c.name}</span>
-                  ${c.keys.length ? `<span class="shrink-0 inline-flex gap-1">${renderKeyBadges(c.keys)}</span>` : ''}
-                </div>
-                <span class="font-mono text-xs text-[var(--muted-foreground)] shrink-0">${c.type}${c.nullable ? '?' : ''}</span>
-              </li>
-            `).join('')}
-            ${hiddenCount > 0 ? `<li class="py-1 text-xs text-[var(--link)] font-medium">+ ${hiddenCount}개 컬럼 더 보기 (클릭)</li>` : ''}
-          </ul>
+          <div class="divide-y divide-[var(--border)]/60">${rows}</div>
+          ${footer}
         </button>
       `;
     }
 
-    function renderDetail(key) {
-      const t = TABLES[key];
-      const panel = document.getElementById('detail-panel');
-      panel.innerHTML = `
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[var(--border)]">
-          <div>
-            <div class="flex flex-wrap items-center gap-2">
-              <h2 class="font-mono text-base font-bold text-[var(--foreground)]">${t.name}</h2>
-              <span class="text-xs font-medium text-[var(--muted-foreground)]">${t.label}</span>
-              <span class="px-2 py-0.5 rounded-full text-xs bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)]">${t.reqs}</span>
-            </div>
-            <p class="text-xs text-[var(--muted-foreground)] mt-1">${t.summary}</p>
-          </div>
-          <span class="text-xs font-mono text-[var(--muted-foreground)] shrink-0">총 ${t.columns.length}개 컬럼 · 인덱스 ${t.indexes.length}개</span>
-        </div>
+    function mountCards() {
+      Object.values(TABLES).forEach((t) => {
+        const slot = document.getElementById('card-' + t.name);
+        if (slot) slot.innerHTML = renderCard(t);
+      });
 
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
-                <th class="py-2 pr-3 font-semibold">컬럼명</th>
-                <th class="py-2 px-3 font-semibold">타입</th>
-                <th class="py-2 px-3 font-semibold">Null</th>
-                <th class="py-2 px-3 font-semibold">기본값</th>
-                <th class="py-2 px-3 font-semibold">키/제약</th>
-                <th class="py-2 pl-3 font-semibold">설명</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-[var(--card-border)]">
-              ${t.columns.map(c => `
-                <tr>
-                  <td class="py-2 pr-3 font-mono font-semibold text-[var(--foreground)] whitespace-nowrap">${c.name}</td>
-                  <td class="py-2 px-3 font-mono text-[var(--muted-foreground)] whitespace-nowrap">${c.type}</td>
-                  <td class="py-2 px-3 whitespace-nowrap">${c.nullable ? '<span class="text-[var(--muted-foreground)]">NULL</span>' : '<span class="font-medium text-[var(--foreground)]">NOT NULL</span>'}</td>
-                  <td class="py-2 px-3 font-mono text-[var(--muted-foreground)] whitespace-nowrap">${c.defaultVal}</td>
-                  <td class="py-2 px-3 whitespace-nowrap">${c.keys.length ? renderKeyBadges(c.keys) : '<span class="text-[var(--muted-foreground)]">-</span>'}</td>
-                  <td class="py-2 pl-3 text-[var(--foreground)]">${c.note}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        </div>
-
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
-          <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3.5 space-y-2">
-            <h3 class="text-xs font-semibold text-[var(--foreground)]">인덱스 및 조회 패턴</h3>
-            <ul class="space-y-1.5 text-xs">
-              ${t.indexes.map(idx => `
-                <li class="flex flex-col gap-0.5">
-                  <span class="font-mono text-[var(--foreground)]">${idx.name}</span>
-                  <span class="text-[var(--muted-foreground)]">↳ ${idx.purpose}</span>
-                </li>
-              `).join('')}
-            </ul>
-          </div>
-          <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3.5 space-y-2">
-            <h3 class="text-xs font-semibold text-[var(--foreground)]">설계·보안 체크포인트</h3>
-            <ul class="list-disc pl-4 space-y-1.5 text-xs text-[var(--foreground)]">
-              ${t.notes.map(n => `<li>${n}</li>`).join('')}
-            </ul>
-          </div>
-        </div>
-      `;
+      document.querySelectorAll('.erd-card').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectedId = btn.dataset.table;
+          updateUI();
+        });
+      });
     }
 
     function drawRelations() {
       const stage = document.getElementById('erd-stage');
       const svg = document.getElementById('erd-svg');
+      if (!stage || !svg) return;
       const stageRect = stage.getBoundingClientRect();
       svg.setAttribute('viewBox', `0 0 ${stageRect.width} ${stageRect.height}`);
 
-      const styles = getComputedStyle(document.documentElement);
-      const colorRestrict = styles.getPropertyValue('--error').trim() || '#ef4444';
-      const colorSetNull = styles.getPropertyValue('--link').trim() || '#3b82f6';
-      const colorCard = styles.getPropertyValue('--card').trim() || '#ffffff';
-      const colorFg = styles.getPropertyValue('--foreground').trim() || '#111827';
-      const colorBorder = styles.getPropertyValue('--border').trim() || '#d1d5db';
+      const paths = RELATIONS.map((rel) => {
+        const fromEl = stage.querySelector(`[data-table="${rel.from}"]`);
+        const toEl = stage.querySelector(`[data-table="${rel.to}"]`);
+        if (!fromEl || !toEl) return '';
 
-      let html = `
-        <defs>
-          <marker id="arrow-restrict" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="${colorRestrict}" />
-          </marker>
-          <marker id="arrow-setnull" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="${colorSetNull}" />
-          </marker>
-        </defs>
-      `;
+        const f = fromEl.getBoundingClientRect();
+        const t = toEl.getBoundingClientRect();
 
-      RELATIONS.forEach((rel, i) => {
-        const fromEl = document.querySelector(`[data-table="${rel.from}"]`);
-        const toEl = document.querySelector(`[data-table="${rel.to}"]`);
-        if (!fromEl || !toEl) return;
+        const x1 = f.right - stageRect.left;
+        const y1 = f.top + f.height * 0.45 - stageRect.top;
+        const x2 = t.left - stageRect.left;
+        const y2 = t.top + t.height * 0.45 - stageRect.top;
+        const cx = (x1 + x2) / 2;
 
-        const r1 = fromEl.getBoundingClientRect();
-        const r2 = toEl.getBoundingClientRect();
-
-        const x1 = r1.right - stageRect.left;
-        const y1 = r1.top - stageRect.top + (rel.from === 'media' && rel.to === 'post' ? 38 : r1.height * 0.42);
-        const x2 = r2.left - stageRect.left;
-        const y2 = r2.top - stageRect.top + (rel.from === 'media' && rel.to === 'post' ? 76 : 42);
+        const isHighlighted = selectedId === rel.from || selectedId === rel.to;
+        const isDimmed = currentFilter !== 'all' && currentFilter !== 'content';
+        const stroke = rel.type === 'restrict' ? 'var(--error)' : 'var(--link)';
+        const dash = rel.type === 'setnull' ? 'stroke-dasharray="6 4"' : '';
+        const opacity = isDimmed ? 0.15 : (isHighlighted ? 1 : 0.55);
+        const width = isHighlighted ? 2.5 : 1.75;
 
         const midX = (x1 + x2) / 2;
-        const pathD = `M ${x1} ${y1} C ${midX} ${y1}, ${midX} ${y2}, ${x2 - 2} ${y2}`;
+        const midY = (y1 + y2) / 2 - 6;
 
-        const active = selectedTable === rel.from || selectedTable === rel.to;
-        const dimmed = currentFilter === 'system';
-        const stroke = rel.rule === 'restrict' ? colorRestrict : colorSetNull;
-        const opacity = dimmed ? 0.18 : (active ? 1 : 0.65);
-        const width = active ? 2.5 : 1.75;
-        const dash = rel.rule === 'setnull' ? '6 4' : '';
-
-        const labelX = midX;
-        const labelY = (y1 + y2) / 2 + (i === 1 ? -14 : 0);
-        const pillW = rel.rule === 'restrict' ? 108 : 118;
-
-        html += `
-          <g style="opacity:${opacity}">
-            <path d="${pathD}" fill="none" stroke="${stroke}" stroke-width="${width}" ${dash ? `stroke-dasharray="${dash}"` : ''} marker-end="url(#arrow-${rel.rule})" class="rel-path" />
-            <circle cx="${x1}" cy="${y1}" r="3.5" fill="${stroke}" />
-            <rect x="${labelX - pillW / 2}" y="${labelY - 11}" width="${pillW}" height="22" rx="11" fill="${colorCard}" stroke="${active ? stroke : colorBorder}" stroke-width="1" />
-            <text x="${labelX}" y="${labelY + 4}" text-anchor="middle" font-size="12" font-weight="600" fill="${active ? stroke : colorFg}">${rel.label}</text>
-          </g>
+        return `
+          <path class="rel-path" d="M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}"
+            fill="none" stroke="${stroke}" stroke-width="${width}" stroke-opacity="${opacity}" ${dash} />
+          <circle cx="${x1}" cy="${y1}" r="3.5" fill="${stroke}" fill-opacity="${opacity}" />
+          <circle cx="${x2}" cy="${y2}" r="3.5" fill="${stroke}" fill-opacity="${opacity}" />
+          <text x="${midX}" y="${midY}" text-anchor="middle" font-size="12" font-family="ui-monospace, monospace"
+            fill="${stroke}" fill-opacity="${opacity}">${rel.label}</text>
         `;
-      });
+      }).join('');
 
-      svg.innerHTML = html;
+      svg.innerHTML = paths;
     }
 
-    function renderAll() {
-      Object.keys(TABLES).forEach(k => {
-        const slot = document.getElementById(`card-${k}`);
-        if (slot) slot.innerHTML = renderCard(k);
+    function renderInspector() {
+      const t = TABLES[selectedId];
+      if (!t) return;
+      document.getElementById('ins-title').textContent = t.name;
+      document.getElementById('ins-version').textContent = 'Flyway ' + t.version;
+      const scopeEl = document.getElementById('ins-scope');
+      scopeEl.textContent = t.scope;
+      scopeEl.className = t.scope === 'PRIVATE'
+        ? 'px-2 py-0.5 text-xs font-semibold rounded-full border border-[var(--error)] text-[var(--error)]'
+        : 'px-2 py-0.5 text-xs font-semibold rounded-full border border-[var(--success)] text-[var(--success)]';
+      document.getElementById('ins-summary').textContent = t.summary;
+
+      document.getElementById('ins-columns').innerHTML = t.columns.map((c) => `
+        <tr>
+          <td class="py-2 pr-3 font-mono font-semibold text-[var(--foreground)] whitespace-nowrap">${c.name}</td>
+          <td class="py-2 pr-3 font-mono text-[var(--muted-foreground)] whitespace-nowrap">${c.type}</td>
+          <td class="py-2 pr-3 whitespace-nowrap"><span class="inline-flex items-center gap-1">${c.tags.map(renderTag).join(' ')}</span></td>
+          <td class="py-2 text-[var(--muted-foreground)]">${c.desc}</td>
+        </tr>
+      `).join('');
+
+      document.getElementById('ins-constraints').innerHTML = t.constraints
+        .map((c) => `<li class="font-mono">${c}</li>`)
+        .join('');
+      document.getElementById('ins-note').textContent = t.note;
+    }
+
+    function updateUI() {
+      document.querySelectorAll('.erd-card').forEach((card) => {
+        const name = card.dataset.table;
+        const t = TABLES[name];
+        const matchFilter = currentFilter === 'all' || t.group === currentFilter;
+        card.classList.toggle('is-selected', name === selectedId);
+        card.classList.toggle('is-dimmed', !matchFilter);
       });
 
-      document.querySelectorAll('[data-table]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          selectedTable = btn.dataset.table;
-          renderAll();
-        });
+      document.querySelectorAll('.filter-btn').forEach((btn) => {
+        const active = btn.dataset.filter === currentFilter;
+        btn.className = active
+          ? 'filter-btn px-3 py-1.5 text-xs font-medium rounded-md border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer'
+          : 'filter-btn px-3 py-1.5 text-xs font-medium rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer';
       });
 
-      renderDetail(selectedTable);
+      renderInspector();
       requestAnimationFrame(drawRelations);
     }
 
-    document.querySelectorAll('.filter-btn').forEach(btn => {
+    document.querySelectorAll('.filter-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         currentFilter = btn.dataset.filter;
-        document.querySelectorAll('.filter-btn').forEach(b => {
-          const on = b === btn;
-          b.className = on
-            ? 'filter-btn px-3 py-1.5 text-xs font-medium rounded-md border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer'
-            : 'filter-btn px-3 py-1.5 text-xs font-medium rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer';
-        });
-        renderAll();
+        const firstMatch = Object.values(TABLES).find(
+          (t) => currentFilter === 'all' || t.group === currentFilter
+        );
+        if (firstMatch && TABLES[selectedId].group !== currentFilter && currentFilter !== 'all') {
+          selectedId = firstMatch.name;
+        }
+        updateUI();
       });
-    });
-
-    document.getElementById('toggle-v2').addEventListener('click', (e) => {
-      const sec = document.getElementById('v2-section');
-      const hidden = sec.classList.toggle('hidden');
-      e.currentTarget.textContent = hidden ? '2차 예정(V2) 보기' : '2차 예정(V2) 숨기기';
     });
 
     window.addEventListener('resize', drawRelations);
     window.addEventListener('themechange', drawRelations);
-    renderAll();
+
+    mountCards();
+    updateUI();
   </script>
 </body>
 </html>
