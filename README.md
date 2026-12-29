@@ -55,7 +55,7 @@ flowchart LR
 
 ### 1. 2-Pass 로컬 LLM RAG & 실운영 동시성 파이프라인
 - **2-Pass 하이브리드 라우팅 (`BuddyPersona`):** 명확한 도메인/형식 키워드는 0ms 규칙 확정, 복합·자유 질문은 Pass-1 초경량 LLM 분류기(`stream=false, max_tokens=12, temp=0.0`) → Pass-2 확정 페르소나별 상대 온도(`buggy -0.10` / `lumo +0.20` / `pip +0.00`)로 스트리밍.
-- **CPU Prefill 최적화 RAG + 근거 배지:** 마크다운 `#~###` 소제목과 750자 청크 단위로 본문 후반부까지 검색하되, 기술 질문 시 긴 경력 전문을 조건부 생략하고 상위 섹션을 정예화해 로컬 CPU TTFT 단축. SSE `meta` 이벤트에 실제 참조 섹션 배지(`citations`) 전달.
+- **CPU Prefill 최적화 RAG + 근거 배지:** 마크다운 `#~###` 소제목과 520자 청크 단위로 본문 후반부까지 검색하되, 기술 질문 시 긴 경력 전문을 조건부 생략하고 상위 섹션을 정예화해 로컬 CPU TTFT 단축. SSE `meta` 이벤트에 실제 참조 섹션 배지(`citations`) 전달.
 - **동시성·리소스·레이스 방어:**
   - `Semaphore` 동시 슬롯 제어 + Java 21 Virtual Threads + 5초 주기 SSE `keepalive`로 탭 이탈 조기 감지 및 업스트림 HTTP 스트림 실제 취소(`Future.cancel(true)` + stream close).
   - `SseEmitter` 생성 직후 초기 `:open` SSE 주석을 예약해 요청 스레드에서 응답 헤더(`Content-Type` + Spring Security 헤더)를 동기 커밋함으로써 가상 스레드와 `HeaderWriterFilter` 간 `ConcurrentModificationException` 레이스 원천 제거.
@@ -85,7 +85,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | **AI 한도 · 동시성 · 조회수 중복** | 인메모리 `AiDailyQuotaLimiter` · `Semaphore` · `ViewDeduplicator` | 단일 JVM에서 네트워크 홉·인프라 복잡도 0, IP 비저장(프라이버시) | Redis Sliding Window Rate Limit + 분산 세마포어 + Redis TTL 중복 키 |
 | **세션 관리** | Spring Security `HttpSession` (단일 관리자) | 별도 세션 스토어 없이 최소 메모리(`1.5GB` 컨테이너) 유지 | Spring Session Data Redis 도입 (애플리케이션 코드 변경 최소화) |
-| **RAG 검색** | MariaDB 전량 조회 + 소제목/750자 청크 토큰 스코어링 | 수십 편 이하 기술 블로그에서 벡터 DB 없이 0ms 수준 검색·예측 가능 | 문서 수백 편 이상 확장 시 MariaDB FTS 또는 로컬 임베딩 + `pgvector`/Qdrant 하이브리드 |
+| **RAG 검색** | MariaDB 전량 조회 + 소제목/520자 청크 토큰 스코어링 | 수십 편 이하 기술 블로그에서 벡터 DB 없이 0ms 수준 검색·예측 가능 | 문서 수백 편 이상 확장 시 MariaDB FTS 또는 로컬 임베딩 + `pgvector`/Qdrant 하이브리드 |
 | **로컬 LLM 추론** | 미니 PC 64GB RAM + CPU MoE (`Gemma 4 26B A4B Q4_0`) | GPU 대비 저전력·24시간 무소음 상시 가동 + 20~30B급 MoE 활성 파라미터 효율 | 트래픽 증가 시 추론 노드 수평 분리 + vLLM/OpenAI 호환 게이트웨이 라우팅 |
 
 ---

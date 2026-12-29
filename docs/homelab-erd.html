@@ -269,7 +269,7 @@
           'IDX: idx_post_public_category (status, category_id, published_at DESC, id DESC)',
           'CHECK: status IN (DRAFT, PUBLISHED)',
         ],
-        note: '공개 AI 버디 RAG는 status = PUBLISHED 게시글만 스캔해 소제목(#~###)·750자 청크 단위로 검색·인용합니다. 조회수 증가는 updated_at을 덮어쓰지 않도록 별도 JPQL로 갱신합니다.',
+        note: '공개 AI 버디 RAG는 status = PUBLISHED 게시글만 스캔해 소제목(#~###)·520자 청크 단위로 검색·인용합니다. 조회수 증가는 updated_at을 덮어쓰지 않도록 별도 JPQL로 갱신합니다.',
       },
       project: {
         name: 'project',
