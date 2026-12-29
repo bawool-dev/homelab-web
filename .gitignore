@@ -22,6 +22,8 @@ uploads/
 logs/
 data/
 *.log
+.pull-deploy.lock
+.pull-deploy-failed
 
 # ============================================================================
 # Java / Spring Boot / Gradle / Maven
